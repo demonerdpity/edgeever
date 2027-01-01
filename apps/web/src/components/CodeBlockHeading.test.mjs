@@ -21,7 +21,7 @@ describe("code block heading", () => {
     );
     expect(headingSource.match(/className=\{DESCRIPTION_TOOLTIP_CONTENT_CLASS\}/g)).toHaveLength(2);
     expect(headingSource).toContain("tabIndex={descriptionTruncated ? 0 : undefined}");
-    expect(headingSource).toContain("border-border bg-card");
+    expect(headingSource).toContain("border-[var(--ee-diagram-border)] bg-[var(--ee-diagram-chrome-bg)]");
     expect(headingSource).not.toContain("border-slate-200");
   });
 

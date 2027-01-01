@@ -2,7 +2,7 @@ import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useS
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronsDownUp, ChevronsUpDown, CircleAlert, Code2, Copy, Maximize2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { MERMAID_THEME_PALETTES, useAppearanceTheme, useMermaidTheme } from "./ThemeProvider";
+import { useAppearanceTheme, useMermaidTheme } from "./ThemeProvider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -19,16 +19,33 @@ import { useCodeBlockCollapsePreference } from "@/lib/code-block-collapse-prefer
 import { AllCodeBlocksCollapseContext } from "@/lib/all-code-blocks-collapse";
 import { CodeCollapseMinLinesContext } from "@/lib/code-collapse-min-lines";
 import { deleteCodeBlockAt, getCodeBlockLanguageValue, insertBlankLineBetweenCodeBlocks, rememberCodeBlockLanguage, syncNoteCodeBlockLanguages } from "@/lib/code-block";
-import { scheduleBackgroundDiagramRender } from "@/lib/diagram-render-scheduler";
+import {
+  DIAGRAM_PRIORITY_BACKGROUND,
+  DIAGRAM_PRIORITY_NEARBY,
+  DIAGRAM_PRIORITY_VISIBLE,
+  enqueueDiagramRenderTask,
+  type DiagramRenderPriority,
+  type DiagramRenderTaskHandle,
+} from "@/lib/diagram-render-scheduler";
+import { buildDiagramCacheKey, getCachedDiagramSvg, getCachedDiagramSvgSync, setCachedDiagramSvg } from "@/lib/diagram-svg-cache";
 import { compensateScrollForHeightDelta } from "@/lib/editor-scroll-anchor";
 import { mermaidDisplayScale } from "@/lib/mermaid-svg";
-import { resolveSemanticDiagramColors } from "@/lib/mermaid-theme";
+import { resolveMermaidThemePalette, resolveSemanticDiagramColors } from "@/lib/mermaid-theme";
 import { getVerticalScrollContainer } from "@/lib/workspace-shell";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 
 const MermaidViewer = lazyWithRetry(() =>
   import("./MermaidViewer").then((module) => ({ default: module.MermaidViewer })),
 );
+
+// The family the phone preview and WeChat copy render with, so a diagram keeps
+// the same label metrics wherever it is shown.
+const MERMAID_DIAGRAM_FONT = "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
+const MERMAID_DIAGRAM_PADDING = 24;
+
+// A diagram whose source is being edited waits for the typist to pause; a
+// diagram the reader merely arrived at starts on the spot.
+const DIAGRAM_SOURCE_EDIT_DEBOUNCE_MS = 250;
 
 const CodeBlockGapButton = ({ label, onInsert }: { label: string; onInsert: () => void }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -79,11 +96,15 @@ const CodeBlockGapButton = ({ label, onInsert }: { label: string; onInsert: () =
 
 export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: NodeViewProps) => {
   const { t } = useTranslation();
-  const { mermaidTheme } = useMermaidTheme();
+  const { mermaidTheme, mermaidThemePreference } = useMermaidTheme();
   const { appPalette, resolvedTheme } = useAppearanceTheme();
+  const themePalette = useMemo(
+    () => resolveMermaidThemePalette({ mermaidThemePreference, mermaidTheme, appPalette, resolvedTheme }),
+    [appPalette, mermaidTheme, mermaidThemePreference, resolvedTheme],
+  );
   const semanticColors = useMemo(
-    () => resolveSemanticDiagramColors({ mermaidTheme, appPalette, resolvedTheme }),
-    [appPalette, mermaidTheme, resolvedTheme],
+    () => resolveSemanticDiagramColors({ mermaidThemePreference, mermaidTheme, appPalette, resolvedTheme }),
+    [appPalette, mermaidTheme, mermaidThemePreference, resolvedTheme],
   );
   const rawLanguage = typeof node.attrs.language === "string" ? node.attrs.language : null;
   const language = getCodeBlockLanguageValue(rawLanguage);
@@ -120,6 +141,8 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     editor,
     selector: ({ editor: activeEditor }) => activeEditor?.isEditable ?? false,
   });
+  // Runs on every transaction of a long note, so it reads the neighbour
+  // directly instead of resolving a position just to look at it.
   const canInsertBlankLineAfter = useEditorState({
     editor,
     selector: ({ editor: activeEditor }) => {
@@ -128,25 +151,27 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       if (typeof position !== "number") return false;
       const current = activeEditor.state.doc.nodeAt(position);
       if (current?.type.name !== "codeBlock" || current.attrs.language === FRONT_MATTER_LANGUAGE) return false;
-      const boundary = position + current.nodeSize;
-      if (boundary >= activeEditor.state.doc.content.size) return false;
-      const $boundary = activeEditor.state.doc.resolve(boundary);
-      return $boundary.nodeBefore === current
-        && $boundary.nodeAfter?.type.name === "codeBlock"
-        && $boundary.nodeAfter.attrs.language !== FRONT_MATTER_LANGUAGE;
+      const following = activeEditor.state.doc.nodeAt(position + current.nodeSize);
+      return following?.type.name === "codeBlock" && following.attrs.language !== FRONT_MATTER_LANGUAGE;
     },
+    equalityFn: (previous, next) => previous === next,
   });
-  const [svg, setSvg] = useState("");
+  const cacheKey = isDiagram && source
+    ? buildDiagramCacheKey({ language, mermaidThemePreference, mermaidTheme, appPalette, resolvedTheme, source })
+    : null;
+  // A cache hit is read while the first render is still being built, so a
+  // diagram that has been drawn once never flashes "rendering" again.
+  const [svg, setSvg] = useState(() => (cacheKey ? getCachedDiagramSvgSync(cacheKey) ?? "" : ""));
   const [sourceVisible, setSourceVisible] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
-  const [renderState, setRenderState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [renderState, setRenderState] = useState<"idle" | "loading" | "ready" | "error">(
+    () => (svg ? "ready" : "idle"),
+  );
   const [renderError, setRenderError] = useState("");
-  const [isInViewport, setIsInViewport] = useState(
+  const [isStrictlyVisible, setIsStrictlyVisible] = useState(
     () => typeof IntersectionObserver === "undefined",
   );
-  // Only ever turns on: a diagram that has been drawn keeps its SVG, so
-  // scrolling past it never tears the render down and back up.
-  const [shouldRender, setShouldRender] = useState(
+  const [isNearby, setIsNearby] = useState(
     () => typeof IntersectionObserver === "undefined",
   );
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
@@ -167,6 +192,17 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   const previewRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const renderedKeyRef = useRef<string | null>(null);
+  const renderedSourceRef = useRef<string | null>(null);
+  const taskHandleRef = useRef<DiagramRenderTaskHandle | null>(null);
+  // Height the last ResizeObserver pass saw, kept across effect restarts so a
+  // diagram that grows is still compensated for.
+  const lastHeightRef = useRef<number | null>(null);
+  // Priority 0 = in the real viewport, 1 = within 2x of it, 2 = far off screen.
+  const priority: DiagramRenderPriority = isStrictlyVisible
+    ? DIAGRAM_PRIORITY_VISIBLE
+    : isNearby ? DIAGRAM_PRIORITY_NEARBY : DIAGRAM_PRIORITY_BACKGROUND;
+  const priorityRef = useRef(priority);
+  priorityRef.current = priority;
 
   // One effect owns both inputs: the setting has to re-apply to blocks already on screen,
   // and a share page batch action has to reach them too. Reading both here keeps the
@@ -195,44 +231,58 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     };
   }, [collapsible, editor, getPos, isEditable, node.nodeSize]);
 
+  // Two thresholds, two priorities: what the reader actually sees, and the 2x
+  // band around it that is worth pre-rendering. Anything else waits its turn.
   useEffect(() => {
     const usesFallback = typeof IntersectionObserver === "undefined";
-    if (!isDiagram || !source || usesFallback) {
-      setIsInViewport(usesFallback);
+    if (!isDiagram || usesFallback) {
+      setIsStrictlyVisible(usesFallback);
+      setIsNearby(usesFallback);
       return;
     }
     const preview = previewRef.current;
     if (!preview) return;
 
-    const observer = new IntersectionObserver(
+    const visibleObserver = new IntersectionObserver(
       (entries) => {
         const latest = entries.at(-1);
         if (!latest) return;
-        setIsInViewport(latest.isIntersecting);
+        setIsStrictlyVisible(latest.isIntersecting);
+      },
+      { rootMargin: "0px" },
+    );
+    const nearbyObserver = new IntersectionObserver(
+      (entries) => {
+        const latest = entries.at(-1);
+        if (!latest) return;
+        setIsNearby(latest.isIntersecting);
       },
       // A full viewport of margin on each side: a note that was just opened
       // renders every diagram within 2x the viewport first, not a 160px sliver.
       { rootMargin: "100% 0px" },
     );
-    observer.observe(preview);
-    return () => observer.disconnect();
-  }, [isDiagram, source]);
+    visibleObserver.observe(preview);
+    nearbyObserver.observe(preview);
+    return () => {
+      visibleObserver.disconnect();
+      nearbyObserver.disconnect();
+    };
+  }, [isDiagram]);
 
-  // Everything outside that first screen is handed to the background queue, so
-  // the reader's first seconds belong to the text instead of to diagrams they
-  // cannot see yet.
+  // A diagram promoted by scrolling or an outline jump keeps its queued task
+  // and only changes its rank, so it renders next instead of restarting.
   useEffect(() => {
-    if (!isDiagram || !source || shouldRender) return;
-    if (isInViewport) {
-      setShouldRender(true);
-      return;
-    }
-    return scheduleBackgroundDiagramRender(() => setShouldRender(true));
-  }, [isDiagram, isInViewport, shouldRender, source]);
+    if (!isDiagram) return;
+    taskHandleRef.current?.updatePriority(priority);
+  }, [isDiagram, priority]);
 
-  useEffect(() => {
+  // One observer owns both jobs: sizing the SVG to the reading column, and
+  // handing the height change to the scroll anchor so a diagram that finishes
+  // above the reader never moves the text underneath them.
+  useLayoutEffect(() => {
     const preview = previewRef.current;
-    if (!preview || !svg) return;
+    const block = wrapperRef.current;
+    if (!isDiagram || !preview || !block || typeof ResizeObserver === "undefined") return;
 
     const applySize = () => {
       const root = preview.querySelector("svg");
@@ -251,11 +301,23 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       preview.style.setProperty("--mermaid-display-height", `${Math.round(viewBox.height * scale)}px`);
     };
 
-    applySize();
-    const observer = new ResizeObserver(applySize);
+    // The effect restarts whenever the SVG does, so the last height has to
+    // survive it or the growth that just happened would be forgotten.
+    lastHeightRef.current ??= preview.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      applySize();
+      const previousHeight = lastHeightRef.current ?? preview.offsetHeight;
+      const nextHeight = preview.offsetHeight;
+      lastHeightRef.current = nextHeight;
+      const deltaHeight = nextHeight - previousHeight;
+      if (!deltaHeight) return;
+      const scrollContainer = getVerticalScrollContainer(block);
+      if (scrollContainer) compensateScrollForHeightDelta(scrollContainer, block, deltaHeight);
+    });
     observer.observe(preview.parentElement ?? preview);
+    applySize();
     return () => observer.disconnect();
-  }, [svg]);
+  }, [isDiagram, svg]);
 
   useEffect(() => {
     if (copyState === "idle") return;
@@ -302,84 +364,110 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   }, [editor, getPos, isCollapsed, isEditable, node.nodeSize]);
 
   useEffect(() => {
-    if (!isDiagram || !source) {
+    if (!cacheKey) {
       renderedKeyRef.current = null;
+      renderedSourceRef.current = null;
       setSvg("");
       setRenderError("");
       setRenderState("idle");
       return;
     }
-    const renderKey = `${language}\n${mermaidTheme}\n${appPalette}\n${resolvedTheme}\n${source}`;
-    if (!shouldRender || renderedKeyRef.current === renderKey) {
+
+    // 0ms path: this exact diagram has already been painted.
+    const cachedSvg = getCachedDiagramSvgSync(cacheKey);
+    if (cachedSvg !== null) {
+      renderedKeyRef.current = cacheKey;
+      renderedSourceRef.current = source;
+      setSvg(cachedSvg);
+      setRenderError("");
+      setRenderState("ready");
       return;
     }
+    if (renderedKeyRef.current === cacheKey) return;
 
     let cancelled = false;
-    const timer = window.setTimeout(() => {
-      setRenderState("loading");
-      setRenderError("");
-      const palette = MERMAID_THEME_PALETTES[mermaidTheme];
 
-      const render = isD2
-        ? import("@/lib/d2-renderer").then(({ renderThemedD2Svg }) =>
-            renderThemedD2Svg(source, { colors: semanticColors }),
-          )
-        : import("@/lib/mermaid-renderer").then(({ renderThemedMermaidSvg }) =>
-            renderThemedMermaidSvg(source, {
-              palette,
-              font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
-              padding: 24,
-              semanticColors,
-              shouldStart: () => !cancelled,
-            }),
-          );
+    const renderDiagram = async () => {
+      if (isD2) {
+        const { renderThemedD2Svg } = await import("@/lib/d2-renderer");
+        return renderThemedD2Svg(source, { colors: semanticColors });
+      }
+      const { renderThemedMermaidSvg } = await import("@/lib/mermaid-renderer");
+      return renderThemedMermaidSvg(source, {
+        palette: themePalette,
+        font: MERMAID_DIAGRAM_FONT,
+        padding: MERMAID_DIAGRAM_PADDING,
+        semanticColors,
+        shouldStart: () => !cancelled,
+        cacheKey,
+      });
+    };
 
-      void render
-        .then((nextSvg) => {
-          if (!cancelled) {
-            renderedKeyRef.current = renderKey;
+    const queueRender = () => {
+      if (cancelled) return;
+      taskHandleRef.current?.cancel();
+      taskHandleRef.current = enqueueDiagramRenderTask({
+        priority: priorityRef.current,
+        run: async () => {
+          if (cancelled) return;
+          try {
+            const nextSvg = await renderDiagram();
+            // Cached even if the block was unmounted meanwhile: the work is
+            // done, and a twin block must paint from L1 instead of redoing it.
+            setCachedDiagramSvg(cacheKey, nextSvg);
+            if (cancelled) return;
+            renderedKeyRef.current = cacheKey;
+            renderedSourceRef.current = source;
             setSvg(nextSvg);
             setRenderState("ready");
+          } catch (error: unknown) {
+            if (cancelled) return;
+            if (error instanceof Error && error.name === "MermaidRenderSkippedError") {
+              setRenderState((current) => (current === "loading" ? "idle" : current));
+              return;
+            }
+            renderedKeyRef.current = cacheKey;
+            renderedSourceRef.current = source;
+            setSvg("");
+            setRenderError(isD2 && error instanceof Error ? error.message : "");
+            setRenderState("error");
           }
-        })
-        .catch((error: unknown) => {
-          if (cancelled) return;
-          if (error instanceof Error && error.name === "MermaidRenderSkippedError") {
-            setRenderState((current) => (current === "loading" ? "idle" : current));
-            return;
-          }
-          renderedKeyRef.current = renderKey;
-          setSvg("");
-          setRenderError(isD2 && error instanceof Error ? error.message : "");
-          setRenderState("error");
-        });
-    }, 300);
+        },
+      });
+    };
+
+    const start = () => {
+      if (cancelled) return;
+      setRenderState("loading");
+      setRenderError("");
+      // The persisted tier is checked outside the queue: a diagram kept from an
+      // earlier visit never waits behind the diagrams in front of it.
+      void getCachedDiagramSvg(cacheKey).then((persistedSvg) => {
+        if (cancelled) return;
+        if (persistedSvg !== null) {
+          renderedKeyRef.current = cacheKey;
+          renderedSourceRef.current = source;
+          setSvg(persistedSvg);
+          setRenderState("ready");
+          return;
+        }
+        queueRender();
+      });
+    };
+
+    // Only an edit waits for the typist to stop typing; a first mount, a note
+    // switch and a theme change all start immediately.
+    const isSourceEdit = renderedSourceRef.current !== null && renderedSourceRef.current !== source;
+    const timer = isSourceEdit ? window.setTimeout(start, DIAGRAM_SOURCE_EDIT_DEBOUNCE_MS) : null;
+    if (timer === null) start();
 
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
+      if (timer !== null) window.clearTimeout(timer);
+      taskHandleRef.current?.cancel();
+      taskHandleRef.current = null;
     };
-  }, [appPalette, isDiagram, isD2, language, mermaidTheme, resolvedTheme, semanticColors, shouldRender, source]);
-
-  // A diagram that appears or grows below the top of the reading area pushes
-  // the text down by its own height. Hand that delta to the scroll anchor so
-  // the paragraph in front of the reader stays exactly where it was.
-  useLayoutEffect(() => {
-    const preview = previewRef.current;
-    const block = wrapperRef.current;
-    if (!isDiagram || !preview || !block || typeof ResizeObserver === "undefined") return;
-    let lastHeight = preview.offsetHeight;
-    const observer = new ResizeObserver(() => {
-      const nextHeight = preview.offsetHeight;
-      const deltaHeight = nextHeight - lastHeight;
-      lastHeight = nextHeight;
-      if (!deltaHeight) return;
-      const scrollContainer = getVerticalScrollContainer(block);
-      if (scrollContainer) compensateScrollForHeightDelta(scrollContainer, block, deltaHeight);
-    });
-    observer.observe(preview);
-    return () => observer.disconnect();
-  }, [isDiagram]);
+  }, [cacheKey, isD2, semanticColors, source, themePalette]);
 
   return (
     <NodeViewWrapper

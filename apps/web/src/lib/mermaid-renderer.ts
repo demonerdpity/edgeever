@@ -1,5 +1,8 @@
+import type { MermaidConfig } from "mermaid";
 import type { MermaidThemePalette } from "../components/ThemeProvider";
+import { getCachedDiagramSvgSync } from "./diagram-svg-cache";
 import {
+  getMermaidDiagramHeader,
   getOfficialMermaidThemeVariables,
   hasMermaidCustomLayout,
   injectMermaidSemanticClasses,
@@ -11,11 +14,20 @@ let officialQueue: Promise<unknown> = Promise.resolve();
 let renderSequence = 0;
 let elkLayoutsRegistered = false;
 let elkLayoutsPromise: Promise<void> | undefined;
+let lastInitConfigKey: string | null = null;
+
+const FLOWCHART_HEADER = /^(?:flowchart|graph)\b/;
+const SUBGRAPH_PATTERN = /^\s*subgraph\b/m;
+
+// ELK untangles crowded flowcharts, but it blocks the main thread for several
+// times as long as the built-in dagre layout. Only flowcharts that actually
+// need it (nested subgraphs, or one long enough to get tangled) pay for it.
+export const MERMAID_ELK_MIN_SOURCE_LINES = 22;
 
 const ensureElkLayouts = async (mermaid: typeof import("mermaid")["default"]) => {
   if (elkLayoutsRegistered) return;
-  // Layout loaders are registered once globally; load ELK lazily so notes that
-  // never render a diagram do not pay for it.
+  // Layout loaders are registered once globally; load ELK lazily so diagrams
+  // that stay on dagre never download or parse it.
   elkLayoutsPromise ??= import("@mermaid-js/layout-elk")
     .then(({ default: layouts }) => {
       mermaid.registerLayoutLoaders(layouts);
@@ -26,6 +38,27 @@ const ensureElkLayouts = async (mermaid: typeof import("mermaid")["default"]) =>
       throw error;
     });
   await elkLayoutsPromise;
+};
+
+const countSourceLines = (source: string): number => source
+  .replace(/\r\n?/g, "\n")
+  .split("\n")
+  .filter((line) => {
+    const trimmed = line.trim();
+    return trimmed.length > 0 && !trimmed.startsWith("%%");
+  })
+  .length;
+
+/**
+ * Simple flowcharts get dagre, which lays them out just as clearly 5-10x faster;
+ * nested or long flowcharts and every other diagram family keep ELK, which is
+ * what they render with today. Null when the source pins its own layout.
+ */
+export const resolveMermaidLayout = (source: string): "elk" | "dagre" | null => {
+  if (hasMermaidCustomLayout(source)) return null;
+  if (!FLOWCHART_HEADER.test(getMermaidDiagramHeader(source))) return "elk";
+  if (SUBGRAPH_PATTERN.test(source)) return "elk";
+  return countSourceLines(source) >= MERMAID_ELK_MIN_SOURCE_LINES ? "elk" : "dagre";
 };
 
 const yieldAfterQueuedRender = () => new Promise<void>((resolve) => {
@@ -43,27 +76,45 @@ export class MermaidRenderSkippedError extends Error {
   }
 }
 
+export interface RenderMermaidOptions {
+  palette: MermaidThemePalette;
+  font: string;
+  padding: number;
+  shouldStart?: () => boolean;
+  semanticColors?: SemanticDiagramColors;
+  /**
+   * Shared diagram cache key, read here and written by the caller. A hit
+   * returns immediately and never touches the render queue.
+   */
+  cacheKey?: string;
+}
+
 export const renderThemedMermaidSvg = (
   source: string,
-  { palette, font, padding, shouldStart, semanticColors }: {
-    palette: MermaidThemePalette;
-    font: string;
-    padding: number;
-    shouldStart?: () => boolean;
-    semanticColors?: SemanticDiagramColors;
-  },
+  { palette, font, padding, shouldStart, semanticColors, cacheKey }: RenderMermaidOptions,
 ) => {
+  if (cacheKey) {
+    const cached = getCachedDiagramSvgSync(cacheKey);
+    if (cached !== null) return Promise.resolve(cached);
+  }
+
   // Mermaid configuration is global. Serialize initialization and rendering
   // so concurrent previews and exports keep their own appearance.
   const result = officialQueue.then(async () => {
     if (shouldStart && !shouldStart()) {
       throw new MermaidRenderSkippedError();
     }
+    // Another block may have rendered the same diagram while this one waited.
+    const queuedHit = cacheKey ? getCachedDiagramSvgSync(cacheKey) : null;
+    if (queuedHit !== null) return queuedHit;
+
     const mermaid = await (officialModule ??= import("mermaid").then(({ default: module }) => module));
     if (shouldStart && !shouldStart()) {
       throw new MermaidRenderSkippedError();
     }
-    await ensureElkLayouts(mermaid);
+    // Only diagrams that stay on ELK wait for the layout module to load.
+    const layout = resolveMermaidLayout(source);
+    if (layout === "elk") await ensureElkLayouts(mermaid);
     if (shouldStart && !shouldStart()) {
       throw new MermaidRenderSkippedError();
     }
@@ -78,14 +129,15 @@ export const renderThemedMermaidSvg = (
           text: semanticColors.focusText,
         }
       : undefined;
-    mermaid.initialize({
+    const config: MermaidConfig = {
       startOnLoad: false,
       securityLevel: "strict",
       suppressErrorRendering: true,
       theme: "base",
-      // Prefer ELK for a layered layout, unless the note pins its own layout
-      // through frontmatter or an `%%{init:…}%%` directive.
-      ...(hasMermaidCustomLayout(source) ? {} : { layout: "elk" }),
+      // A note can pin its own layout through frontmatter or an `%%{init:…}%%`
+      // directive. Mermaid's own default is ELK, so `dagre` is spelled out for
+      // the simple flowcharts that opt into it.
+      ...(layout ? { layout } : {}),
       fontFamily: font,
       themeVariables: getOfficialMermaidThemeVariables(palette, accentColors),
       flowchart: {
@@ -102,9 +154,18 @@ export const renderThemedMermaidSvg = (
         .edgeLabel .labelBkg { border-radius: 3px; }
         .edgeLabel rect { opacity: 1; rx: 3px; ry: 3px; }
       `,
-    });
+    };
+    // Re-initializing for every diagram costs real time in a long note; the
+    // configuration only changes with the theme, the font or the layout choice.
+    const initConfigKey = JSON.stringify(config);
+    if (initConfigKey !== lastInitConfigKey) {
+      mermaid.initialize(config);
+      lastInitConfigKey = initConfigKey;
+    }
+    // `contain: strict` keeps the measurement host fully isolated: without it,
+    // appending it into a 70 KB note re-lays out the whole document.
     const host = document.createElement("div");
-    host.style.cssText = "position:fixed;left:0;top:0;visibility:hidden";
+    host.style.cssText = "position:fixed;left:-99999px;top:0;visibility:hidden;contain:strict;pointer-events:none;width:1200px;height:1200px";
     // Mermaid measures HTML labels in viewport pixels but sizes them in SVG
     // units. Keep the temporary measurement host at 1×, including when the
     // document is scaled. The returned SVG still follows the user's zoom.

@@ -7,6 +7,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { createEdgeEverDetailsExtensions } from "./details";
 import { FileAttachment } from "./file-attachment";
+import { EdgeEverGitHubAlerts } from "./github-alerts";
 import { ImageGallery } from "./image-gallery";
 import { MergeDivider } from "./merge-divider";
 import { LeeefExcerptTimestamps } from "./leeef-excerpt-timestamps";
@@ -81,6 +82,7 @@ export const createEdgeEverDocumentExtensions = (
   ...withOptional(options.file, FileAttachment),
   MergeDivider,
   LeeefExcerptTimestamps,
+  EdgeEverGitHubAlerts,
   ...createEdgeEverDetailsExtensions(),
   ...withOptional(options.pluginEmbed, PluginEmbed),
   ...withOptional(options.videoEmbed, VideoEmbed),

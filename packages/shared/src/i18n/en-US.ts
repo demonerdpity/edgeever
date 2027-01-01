@@ -1362,7 +1362,7 @@ export const enUS = {
       },
     },
     mermaidThemes: {
-      auto: "Follow app appearance",
+      auto: "Follow theme palette",
       "zinc-light": "Light",
       "zinc-dark": "Dark",
     },

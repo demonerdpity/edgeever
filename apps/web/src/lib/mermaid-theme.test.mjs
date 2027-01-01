@@ -1,15 +1,65 @@
 import { describe, expect, test } from "bun:test";
 import { readGlobalsCss } from "../styles/read-globals-css.mjs";
 import { renderMermaidSVG, THEMES } from "beautiful-mermaid";
-import { MERMAID_THEME_PALETTES } from "../components/ThemeProvider";
+import { APP_PALETTE_IDS, MERMAID_THEME_PALETTES } from "../components/ThemeProvider";
 import { contrastRatio } from "./color-contrast";
-import { getOfficialMermaidThemeVariables } from "./mermaid-theme";
+import {
+  APP_PALETTE_MERMAID_PALETTES,
+  getOfficialMermaidThemeVariables,
+  resolveMermaidThemePalette,
+  resolveSemanticDiagramColors,
+} from "./mermaid-theme";
 
 const SEQUENCE_SOURCE = `sequenceDiagram
   participant User as 用户
   participant App as 客户端
   User->>App: 保存笔记
   App-->>User: 保存成功`;
+
+describe("Mermaid palettes that follow the app palette", () => {
+  test("auto picks the app palette for the resolved light or dark mode", () => {
+    for (const appPalette of APP_PALETTE_IDS) {
+      for (const resolvedTheme of ["light", "dark"]) {
+        const palette = resolveMermaidThemePalette({
+          mermaidThemePreference: "auto",
+          mermaidTheme: resolvedTheme === "dark" ? "zinc-dark" : "zinc-light",
+          appPalette,
+          resolvedTheme,
+        });
+        expect(palette).toEqual(APP_PALETTE_MERMAID_PALETTES[appPalette][resolvedTheme]);
+        // The palette is never the plain zinc canvas, which reads as a foreign panel.
+        expect(palette.bg).not.toBe(MERMAID_THEME_PALETTES["zinc-light"].bg);
+      }
+    }
+  });
+
+  test("an explicit preference keeps its own zinc palette", () => {
+    for (const mermaidTheme of ["zinc-light", "zinc-dark"]) {
+      expect(resolveMermaidThemePalette({
+        mermaidThemePreference: mermaidTheme,
+        mermaidTheme,
+        appPalette: "claude-warm",
+        resolvedTheme: "light",
+      })).toBe(MERMAID_THEME_PALETTES[mermaidTheme]);
+      expect(resolveSemanticDiagramColors({
+        mermaidThemePreference: mermaidTheme,
+        mermaidTheme,
+        appPalette: "claude-warm",
+        resolvedTheme: "light",
+      }).canvas).toBe(MERMAID_THEME_PALETTES[mermaidTheme].bg);
+    }
+  });
+
+  test("keeps the followed palettes readable", () => {
+    for (const [appPalette, modes] of Object.entries(APP_PALETTE_MERMAID_PALETTES)) {
+      for (const [mode, palette] of Object.entries(modes)) {
+        expect(contrastRatio(palette.fg, palette.bg), `${appPalette} ${mode} text`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(palette.muted, palette.bg), `${appPalette} ${mode} secondary text`).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(palette.fg, palette.surface), `${appPalette} ${mode} node text`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+});
 
 describe("official Mermaid theme variables", () => {
   test("maps every built-in theme across flowchart, sequence, and state diagrams", () => {

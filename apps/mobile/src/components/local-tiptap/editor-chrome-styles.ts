@@ -439,6 +439,47 @@ export const getEditorChromeStyles = (
     background: var(--ee-accent-soft);
     color: var(--ee-text-secondary);
   }
+  /* GitHub Alerts stay plain standard Markdown; these rules only skin the
+     decoration the shared editor adds. Soft tints read calmly on the warm
+     paper surface and in dark mode. The attribute selector outranks the
+     accent-bar blockquote above. */
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind] {
+    border-left: 3px solid var(--ee-callout-border);
+    border-radius: 6px;
+    padding: 10px 14px;
+    background: var(--ee-callout-bg);
+  }
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind="note"] {
+    --ee-callout-border: ${theme === "dark" ? "#6E9BC8" : "#4B78A6"};
+    --ee-callout-bg: ${theme === "dark" ? "rgba(75, 120, 166, 0.14)" : "#EEF3F8"};
+    --ee-callout-title: ${theme === "dark" ? "#95BCE2" : "#365E87"};
+  }
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind="tip"] {
+    --ee-callout-border: ${theme === "dark" ? "#68B28B" : "#3A7D5B"};
+    --ee-callout-bg: ${theme === "dark" ? "rgba(58, 125, 91, 0.14)" : "#EEF5F0"};
+    --ee-callout-title: ${theme === "dark" ? "#8CCCA9" : "#2B6246"};
+  }
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind="important"] {
+    --ee-callout-border: ${theme === "dark" ? "#A98AD6" : "#7A57A8"};
+    --ee-callout-bg: ${theme === "dark" ? "rgba(122, 87, 168, 0.15)" : "#F3EFF9"};
+    --ee-callout-title: ${theme === "dark" ? "#C3ABEA" : "#5E3F88"};
+  }
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind="warning"] {
+    --ee-callout-border: ${theme === "dark" ? "#DBA148" : "#B8781A"};
+    --ee-callout-bg: ${theme === "dark" ? "rgba(184, 120, 26, 0.15)" : "#FBF4E5"};
+    --ee-callout-title: ${theme === "dark" ? "#EAB96B" : "#8E5A0E"};
+  }
+  .edgeever-editor-shell .edgeever-editor-content blockquote.edgeever-callout[data-callout-kind="caution"] {
+    --ee-callout-border: ${theme === "dark" ? "#DB7982" : "#B84750"};
+    --ee-callout-bg: ${theme === "dark" ? "rgba(184, 71, 80, 0.15)" : "#FAEEEE"};
+    --ee-callout-title: ${theme === "dark" ? "#EA9AA1" : "#923139"};
+  }
+  .edgeever-editor-shell .edgeever-editor-content .edgeever-callout-tag {
+    color: var(--ee-callout-title);
+    font-size: 0.85em;
+    font-weight: 650;
+    letter-spacing: 0.03em;
+  }
   .edgeever-editor-shell .edgeever-editor-content pre {
     border: 1px solid var(--ee-border);
     border-radius: 12px;

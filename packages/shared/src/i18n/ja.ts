@@ -1376,7 +1376,7 @@ export const ja = {
       },
     },
     mermaidThemes: {
-      auto: "アプリの外観に合わせる",
+      auto: "テーマの配色に合わせる",
       "zinc-light": "ライト",
       "zinc-dark": "ダーク",
     },

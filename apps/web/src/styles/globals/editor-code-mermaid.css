@@ -254,9 +254,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.25rem;
-  border: 1px solid rgb(var(--slate-300-rgb) / 0.7);
+  border: 1px solid var(--ee-diagram-border);
   border-radius: 6px;
-  background: rgb(255 255 255 / 0.88);
+  background: var(--ee-diagram-chrome-bg);
   padding: 0 0.35rem 0 0.5rem;
   color: #475569;
   font: inherit;
@@ -286,9 +286,9 @@
 
 .ProseMirror .edgeever-code-language-select:hover,
 .ProseMirror .edgeever-code-language-select:focus-visible {
-  border-color: #1a1d21;
-  background: rgb(255 255 255 / 0.96);
-  color: #1a1d21;
+  border-color: var(--brand-green-border);
+  background: var(--ee-diagram-surface);
+  color: var(--brand-green-text);
   box-shadow: 0 1px 4px rgb(26 29 33 / 0.08);
 }
 
@@ -312,13 +312,13 @@
 }
 
 .ProseMirror .edgeever-code-description-input:hover {
-  border-color: rgb(var(--slate-300-rgb) / 0.5);
-  background: rgb(255 255 255 / 0.5);
+  border-color: var(--ee-diagram-border);
+  background: var(--ee-diagram-chrome-bg);
 }
 
 .ProseMirror .edgeever-code-description-input:focus {
-  border-color: rgb(var(--slate-400-rgb) / 0.8);
-  background: rgb(255 255 255 / 0.92);
+  border-color: var(--ee-diagram-border);
+  background: var(--ee-diagram-chrome-bg);
   box-shadow: 0 1px 4px rgb(26 29 33 / 0.08);
 }
 
@@ -443,10 +443,10 @@
   margin: 0 0 0 auto;
   gap: 0.25rem;
   padding: 0.25rem;
-  border: 1px solid #e3ece7;
+  border: 1px solid var(--ee-diagram-border);
   border-radius: 7px;
-  background: rgb(255 255 255 / 0.94);
-  box-shadow: 0 1px 3px rgb(15 23 42 / 0.08);
+  background: var(--ee-diagram-chrome-bg);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
   backdrop-filter: blur(6px);
 }
 
@@ -480,8 +480,8 @@
 .ProseMirror .edgeever-mermaid-tool-button:hover,
 .ProseMirror .edgeever-mermaid-tool-button:focus-visible,
 .ProseMirror .edgeever-mermaid-tool-button[aria-pressed="true"] {
-  background: #eaf5ee;
-  color: #0f766e;
+  background: var(--brand-green-soft);
+  color: var(--brand-green-text);
   outline: none;
 }
 
@@ -507,9 +507,9 @@
   overscroll-behavior-x: contain;
   overscroll-behavior-y: auto;
   padding: 1rem;
-  border: 1px solid #e3ece7;
+  border: 1px solid var(--ee-diagram-border);
   border-radius: 8px;
-  background: var(--workspace-editor);
+  background: var(--ee-diagram-surface);
   scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 

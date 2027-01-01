@@ -1529,7 +1529,7 @@ export const de = {
       }
     },
     "mermaidThemes": {
-      "auto": "App-Erscheinungsbild folgen",
+      "auto": "Themen-Palette folgen",
       "zinc-light": "Hell",
       "zinc-dark": "Dunkel"
     },

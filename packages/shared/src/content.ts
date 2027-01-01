@@ -5,6 +5,7 @@ import {
 } from "./document-extensions";
 import { MERGE_DIVIDER_NODE_TYPE } from "./merge-divider";
 import { DEFAULT_MEMO_TITLE } from "./memo-title";
+import { restoreGitHubAlertMarkers } from "./github-alerts";
 import { PDF_ATTACHMENT_NODE_TYPE, upgradeStandalonePdfLinks } from "./pdf-attachment";
 import { FILE_ATTACHMENT_NODE_TYPE, upgradeStandaloneFileLinks } from "./file-attachment";
 import {
@@ -621,7 +622,7 @@ export const docToMarkdown = (doc: unknown): string => {
   const serializableDoc = protectLiteralDollarPairs(prepareImageListsForMarkdown(projectNativeUnknownContentForMarkdown(
     stripEditorOnlyNodes(body) as TiptapDoc
   ))) as TiptapDoc;
-  const markdown = serializeDocMarkdown(serializableDoc)
+  const markdown = restoreGitHubAlertMarkers(serializeDocMarkdown(serializableDoc))
     .replaceAll(LITERAL_DOLLAR_PLACEHOLDER, "\\$");
   return properties === null ? markdown : `---\n${properties}\n---\n\n${markdown}`;
 };

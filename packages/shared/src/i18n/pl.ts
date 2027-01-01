@@ -1376,7 +1376,7 @@ export const pl = {
       },
     },
     mermaidThemes: {
-      auto: "Zgodnie z wyglądem aplikacji",
+      auto: "Zgodnie z paletą motywu",
       "zinc-light": "Jasny",
       "zinc-dark": "Ciemny",
     },

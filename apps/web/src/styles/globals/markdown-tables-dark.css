@@ -494,9 +494,9 @@
 }
 
 :root.dark .ProseMirror .edgeever-mermaid-toolbar {
-  border-color: var(--workspace-divider);
-  background: rgb(var(--dark-surface-rgb) / 0.94);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.28);
+  border-color: var(--ee-diagram-border);
+  background: var(--ee-diagram-chrome-bg);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.24);
 }
 
 :root.dark .ProseMirror .edgeever-mermaid-tool-button {
@@ -529,8 +529,8 @@
 
 :root.dark .ProseMirror .edgeever-code-language-select,
 :root.dark .ProseMirror .edgeever-code-description-input {
-  border-color: rgb(255 255 255 / 0.16);
-  background: rgb(24 27 34 / 0.86);
+  border-color: var(--ee-diagram-border);
+  background: var(--ee-diagram-chrome-bg);
   color: #cbd5e1;
 }
 
@@ -538,8 +538,8 @@
 :root.dark .ProseMirror .edgeever-code-language-select:focus-visible,
 :root.dark .ProseMirror .edgeever-code-description-input:hover,
 :root.dark .ProseMirror .edgeever-code-description-input:focus {
-  border-color: rgb(255 255 255 / 0.3);
-  background: rgb(36 40 50 / 0.96);
+  border-color: var(--brand-green-border);
+  background: var(--ee-diagram-surface);
   color: hsl(var(--foreground));
 }
 
@@ -558,8 +558,8 @@
 }
 
 :root.dark .ProseMirror .edgeever-mermaid-preview {
-  border-color: var(--workspace-divider);
-  background: var(--workspace-editor);
+  border-color: var(--ee-diagram-border);
+  background: var(--ee-diagram-surface);
 }
 
 :root.dark .markdown-content {

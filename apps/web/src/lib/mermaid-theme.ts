@@ -3,10 +3,59 @@ import {
   type AppPaletteId,
   type MermaidThemeName,
   type MermaidThemePalette,
+  type MermaidThemePreference,
   type ResolvedTheme,
 } from "../components/ThemeProvider";
 
 export type SemanticDiagramMode = "light" | "dark";
+
+/**
+ * Low-saturation diagram palettes that follow the app palette. `auto` uses
+ * these so a diagram sits in the note like another layer of the page instead of
+ * a neutral (or pure white) panel dropped on top of it.
+ */
+export const APP_PALETTE_MERMAID_PALETTES: Record<AppPaletteId, Record<SemanticDiagramMode, MermaidThemePalette>> = {
+  "claude-warm": {
+    light: { bg: "#FBF9F4", surface: "#F2EDE3", border: "#D8CFC0", fg: "#3D3B37", line: "#7D7568", muted: "#69645C", accent: "#5B7285" },
+    dark: { bg: "#23221E", surface: "#2C2A25", border: "#444038", fg: "#E6E1D8", line: "#9C9486", muted: "#B5AEA2", accent: "#8CA3B8" },
+  },
+  "morandi-blue": {
+    light: { bg: "#FCFDFE", surface: "#EFF4F8", border: "#CBD8E3", fg: "#2D3A46", line: "#657B8F", muted: "#586B7D", accent: "#4A7298" },
+    dark: { bg: "#242D39", surface: "#2C3746", border: "#3F5066", fg: "#E1E8F0", line: "#8CA2B8", muted: "#A7B9CB", accent: "#7AA2C9" },
+  },
+  "mist-violet": {
+    light: { bg: "#FDFCFE", surface: "#F3EFF8", border: "#D8CEE6", fg: "#352F42", line: "#776A8E", muted: "#655B78", accent: "#7B63A6" },
+    dark: { bg: "#2A2638", surface: "#332E44", border: "#4B4362", fg: "#E6E1F0", line: "#9D91B5", muted: "#B5ABC9", accent: "#A792D1" },
+  },
+  "linear-slate": {
+    light: { bg: "#FAFBFC", surface: "#F2F4F7", border: "#D6DBE4", fg: "#262B36", line: "#687182", muted: "#596170", accent: "#5E6AD2" },
+    dark: { bg: "#20242B", surface: "#282D36", border: "#3C4352", fg: "#E3E6EC", line: "#8E96A6", muted: "#A7AEBC", accent: "#818CF8" },
+  },
+  "everforest-sage": {
+    light: { bg: "#FDFCF7", surface: "#F1F2E8", border: "#D1D6C5", fg: "#363D34", line: "#6E7B6A", muted: "#5C6858", accent: "#5B8A68" },
+    dark: { bg: "#2E3630", surface: "#374039", border: "#4D5A50", fg: "#E3E8DF", line: "#95A495", muted: "#AEBCAD", accent: "#83B08E" },
+  },
+};
+
+/**
+ * The palette a diagram draws with. `auto` follows the app palette and the
+ * resolved light/dark mode; an explicit preference keeps its own zinc palette.
+ */
+export const resolveMermaidThemePalette = ({
+  mermaidThemePreference = "auto",
+  mermaidTheme,
+  appPalette,
+  resolvedTheme,
+}: {
+  mermaidThemePreference?: MermaidThemePreference;
+  mermaidTheme: MermaidThemeName;
+  appPalette: AppPaletteId;
+  resolvedTheme: ResolvedTheme;
+}): MermaidThemePalette => {
+  if (mermaidThemePreference !== "auto") return MERMAID_THEME_PALETTES[mermaidTheme];
+  return APP_PALETTE_MERMAID_PALETTES[appPalette]?.[resolvedTheme]
+    ?? APP_PALETTE_MERMAID_PALETTES["claude-warm"][resolvedTheme];
+};
 
 /**
  * Accent tokens used by semantic diagram classes. Mirrors the --brand-green-*
@@ -149,22 +198,26 @@ export const defaultSemanticDiagramColors = (
 };
 
 export const resolveSemanticDiagramColors = ({
+  mermaidThemePreference = "auto",
   mermaidTheme,
   appPalette,
   resolvedTheme,
 }: {
+  mermaidThemePreference?: MermaidThemePreference;
   mermaidTheme: MermaidThemeName;
   appPalette: AppPaletteId;
   resolvedTheme: ResolvedTheme;
 }): SemanticDiagramColors => {
-  const mode: SemanticDiagramMode = mermaidTheme === "zinc-dark" ? "dark" : "light";
+  const mode: SemanticDiagramMode = mermaidThemePreference === "auto"
+    ? resolvedTheme
+    : mermaidTheme === "zinc-dark" ? "dark" : "light";
   // Follow the page's live --brand-green tokens while the diagram mode matches
   // the page theme; an explicit Mermaid theme override keeps its own contrast.
   const accent = mode === resolvedTheme
     ? getAccentColorSet(appPalette, resolvedTheme)
     : APP_PALETTE_ACCENTS[appPalette]?.[mode] ?? APP_PALETTE_ACCENTS["claude-warm"][mode];
   return createSemanticDiagramColors(
-    MERMAID_THEME_PALETTES[mermaidTheme],
+    resolveMermaidThemePalette({ mermaidThemePreference, mermaidTheme, appPalette, resolvedTheme }),
     accent,
     mode,
   );

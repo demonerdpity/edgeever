@@ -317,6 +317,21 @@
   --ee-text-muted: #9e988e;
 }
 
+/* Diagram chrome (Mermaid block, its toolbar and its language dropdown) is a
+ * single soft step away from the editor surface, so it reads as a layer of the
+ * page instead of a white cut-out. Mixed from the active palette, so every
+ * palette keeps its own tint. */
+:root {
+  --ee-diagram-surface: color-mix(in srgb, var(--workspace-editor) 62%, white);
+  --ee-diagram-chrome-bg: color-mix(in srgb, var(--workspace-editor) 78%, var(--workspace-divider));
+  --ee-diagram-border: var(--workspace-divider);
+}
+
+:root.dark {
+  --ee-diagram-surface: color-mix(in srgb, var(--workspace-editor) 92%, white);
+  --ee-diagram-chrome-bg: color-mix(in srgb, var(--workspace-editor) 84%, white);
+}
+
 :root .ProseMirror mark[data-ee-highlight],
 :root .markdown-content mark[data-ee-highlight] {
   border-radius: 2px;
@@ -1229,4 +1244,84 @@ html[data-edgeever-window-transparent="true"] body {
 
 :root.dark .edgeever-search-highlight {
   background: rgb(var(--amber-500-rgb) / 0.45);
+}
+
+/* GitHub Alerts (`> [!NOTE]` … `> [!CAUTION]`) stay plain standard Markdown;
+ * an editor decoration only adds these classes. The tints are deliberately soft
+ * so they sit calmly on the warm paper surfaces and in dark mode, and the
+ * `[!KIND]` marker keeps editing as literal text. The attribute selector keeps
+ * these rules above the ambient blockquote styling (editor-code-mermaid,
+ * phycat-surface, note quote styles). */
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind] {
+  border-left: 3px solid var(--ee-callout-border);
+  border-radius: 6px;
+  padding: 10px 14px;
+  background: var(--ee-callout-bg);
+}
+
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind="note"] {
+  --ee-callout-border: #4B78A6;
+  --ee-callout-bg: #EEF3F8;
+  --ee-callout-title: #365E87;
+}
+
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind="tip"] {
+  --ee-callout-border: #3A7D5B;
+  --ee-callout-bg: #EEF5F0;
+  --ee-callout-title: #2B6246;
+}
+
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind="important"] {
+  --ee-callout-border: #7A57A8;
+  --ee-callout-bg: #F3EFF9;
+  --ee-callout-title: #5E3F88;
+}
+
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind="warning"] {
+  --ee-callout-border: #B8781A;
+  --ee-callout-bg: #FBF4E5;
+  --ee-callout-title: #8E5A0E;
+}
+
+:root .ProseMirror blockquote.edgeever-callout[data-callout-kind="caution"] {
+  --ee-callout-border: #B84750;
+  --ee-callout-bg: #FAEEEE;
+  --ee-callout-title: #923139;
+}
+
+:root.dark .ProseMirror blockquote.edgeever-callout[data-callout-kind="note"] {
+  --ee-callout-border: #6E9BC8;
+  --ee-callout-bg: rgba(75, 120, 166, 0.14);
+  --ee-callout-title: #95BCE2;
+}
+
+:root.dark .ProseMirror blockquote.edgeever-callout[data-callout-kind="tip"] {
+  --ee-callout-border: #68B28B;
+  --ee-callout-bg: rgba(58, 125, 91, 0.14);
+  --ee-callout-title: #8CCCA9;
+}
+
+:root.dark .ProseMirror blockquote.edgeever-callout[data-callout-kind="important"] {
+  --ee-callout-border: #A98AD6;
+  --ee-callout-bg: rgba(122, 87, 168, 0.15);
+  --ee-callout-title: #C3ABEA;
+}
+
+:root.dark .ProseMirror blockquote.edgeever-callout[data-callout-kind="warning"] {
+  --ee-callout-border: #DBA148;
+  --ee-callout-bg: rgba(184, 120, 26, 0.15);
+  --ee-callout-title: #EAB96B;
+}
+
+:root.dark .ProseMirror blockquote.edgeever-callout[data-callout-kind="caution"] {
+  --ee-callout-border: #DB7982;
+  --ee-callout-bg: rgba(184, 71, 80, 0.15);
+  --ee-callout-title: #EA9AA1;
+}
+
+:root .ProseMirror .edgeever-callout-tag {
+  color: var(--ee-callout-title);
+  font-size: 0.85em;
+  font-weight: 650;
+  letter-spacing: 0.03em;
 }

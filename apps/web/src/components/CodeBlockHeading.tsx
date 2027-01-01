@@ -89,7 +89,7 @@ const CodeBlockLanguageCombobox = ({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className="edgeever-code-language-popover w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border-border bg-card p-0 shadow-md"
+        className="edgeever-code-language-popover w-56 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border-[var(--ee-diagram-border)] bg-[var(--ee-diagram-chrome-bg)] p-0 shadow-md"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           inputRef.current?.focus();
@@ -101,7 +101,7 @@ const CodeBlockLanguageCombobox = ({
           value={highlightedValue}
           onValueChange={setActiveValue}
           loop
-          className="bg-card"
+          className="bg-transparent"
         >
           <CommandInput
             ref={inputRef}

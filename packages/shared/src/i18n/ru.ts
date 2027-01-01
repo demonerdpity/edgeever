@@ -1387,7 +1387,7 @@ export const ru = {
       },
     },
     mermaidThemes: {
-      auto: "Как в приложении",
+      auto: "Следовать палитре темы",
       "zinc-light": "Светлая",
       "zinc-dark": "Тёмная",
     },

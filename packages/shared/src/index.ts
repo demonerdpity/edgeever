@@ -48,6 +48,7 @@ export * from "./notebook-site";
 export * from "./sync";
 export * from "./desktop-rpc";
 export * from "./details";
+export * from "./github-alerts";
 export * from "./deployment-metadata";
 export * from "./diagram";
 export * from "./diagram-canvas";

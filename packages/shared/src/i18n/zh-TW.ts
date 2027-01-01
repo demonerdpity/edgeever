@@ -1387,7 +1387,7 @@ export const zhTW = {
       },
     },
     mermaidThemes: {
-      auto: "跟隨應用外觀",
+      auto: "跟隨主題配色",
       "zinc-light": "淺色",
       "zinc-dark": "深色",
     },

@@ -1387,7 +1387,7 @@ export const zhCN = {
       },
     },
     mermaidThemes: {
-      auto: "跟随应用外观",
+      auto: "跟随主题配色",
       "zinc-light": "浅色",
       "zinc-dark": "深色",
     },
