@@ -45,11 +45,13 @@ import {
 } from "@/lib/app-helpers";
 import type { DesktopFocusWidthLayout } from "@/lib/editor-reading-gutter";
 import { isLocalMemoId } from "@/lib/local-mirror";
+import { useEditorTabs } from "@/lib/editor-tabs-store";
 import { updateMemoReadingStyle } from "@/lib/memo-reading-style";
 import { statusSettleMotion } from "@/lib/motion";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "./EditorPaneChrome";
+import { EditorTabBar } from "./EditorTabBar";
 import { EditorPaneMoreMenu } from "./EditorPaneMoreMenu";
 import { EditorSaveRecoveryBanner } from "./EditorSaveRecoveryBanner";
 import { EditorVoiceRecorderBar } from "./EditorVoiceRecorderBar";
@@ -225,6 +227,8 @@ export type EditorPaneHeaderProps = {
   onAdoptCloudAndReload: () => void;
   onCopyLocalDraft: () => void;
   onRetrySave: () => void;
+  onSelectTabMemo?: (memoId: string) => void;
+  onCloseTabMemo?: (memoId: string) => void;
 };
 
 export const EditorPaneHeader = ({
@@ -372,8 +376,12 @@ export const EditorPaneHeader = ({
   onAdoptCloudAndReload,
   onCopyLocalDraft,
   onRetrySave,
+  onSelectTabMemo,
+  onCloseTabMemo,
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
+  const editorTabs = useEditorTabs();
+  const hasOpenEditorTabs = editorTabs.length > 0;
 
   return (
     <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
@@ -400,6 +408,7 @@ export const EditorPaneHeader = ({
           >
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 sm:flex-nowrap">
               <MemoEditorTopRowLeading
+                compact={hasOpenEditorTabs}
                 mobileBackButton={(
                   <Button
                     className="lg:hidden"
@@ -474,6 +483,11 @@ export const EditorPaneHeader = ({
                     )}
                   </>
                 )}
+              />
+              <EditorTabBar
+                activeMemoId={memo.id}
+                onSelectTab={onSelectTabMemo}
+                onCloseTab={onCloseTabMemo}
               />
             </div>
           </div>
@@ -821,26 +835,31 @@ export const EditorPaneHeader = ({
         </div>
       ) : null}
       {noteSearchOpen ? (
-        <Suspense fallback={null}>
-          <EditorNoteSearchBar
-            inputRef={noteSearchInputRef}
-            focusRequestToken={noteSearchFocusRequestToken}
-            query={noteSearchQuery}
-            replacement={noteSearchReplacement}
-            replaceOpen={noteSearchReplaceOpen}
-            readOnly={effectiveReadOnly}
-            regexEnabled={noteSearchRegexEnabled}
-            regexInvalid={noteSearchRegexInvalid}
-            matchCount={noteSearchMatchCount}
-            matchLabel={noteSearchMatchLabel}
-            onQueryChange={setNoteSearchQuery}
-            onReplacementChange={setNoteSearchReplacement}
-            onToggleRegex={toggleNoteSearchRegex}
-            onMoveMatch={moveNoteSearchMatch}
-            onReplaceAll={replaceAllNoteSearchMatches}
-            onClose={closeNoteSearch}
-          />
-        </Suspense>
+        <div
+          className="pointer-events-none absolute right-3 top-full z-30 mt-2 flex justify-end sm:right-5"
+          data-editor-note-search-overlay=""
+        >
+          <Suspense fallback={null}>
+            <EditorNoteSearchBar
+              inputRef={noteSearchInputRef}
+              focusRequestToken={noteSearchFocusRequestToken}
+              query={noteSearchQuery}
+              replacement={noteSearchReplacement}
+              replaceOpen={noteSearchReplaceOpen}
+              readOnly={effectiveReadOnly}
+              regexEnabled={noteSearchRegexEnabled}
+              regexInvalid={noteSearchRegexInvalid}
+              matchCount={noteSearchMatchCount}
+              matchLabel={noteSearchMatchLabel}
+              onQueryChange={setNoteSearchQuery}
+              onReplacementChange={setNoteSearchReplacement}
+              onToggleRegex={toggleNoteSearchRegex}
+              onMoveMatch={moveNoteSearchMatch}
+              onReplaceAll={replaceAllNoteSearchMatches}
+              onClose={closeNoteSearch}
+            />
+          </Suspense>
+        </div>
       ) : null}
       {((!isMobileViewport && desktopToolbarVisible) || (isMobileViewport && mobileToolbarOpen && !useMobilePlainTextEditor)) && (
         <EditorToolbar

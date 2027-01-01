@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import type { Editor } from "@tiptap/react";
 import {
   ANNOTATION_INLINE_CARD_CLASS,
   ANNOTATION_MARK_CLASS,
   collectDocumentAnnotations,
 } from "@edgeever/shared";
+import { getEditorTabViewState, saveEditorTabViewState } from "@/lib/editor-tabs-store";
 import { isEditorReady } from "./editor-pane-helpers";
 import { EDITOR_ANNOTATION_OPEN_EVENT } from "./editor-annotation-events";
 
@@ -21,6 +22,9 @@ const annotationIdFromTarget = (target: EventTarget | null) => {
  * `data-annotation-*` attributes so the theme CSS can highlight the sentence
  * without re-rendering ProseMirror marks.
  */
+const restoredOpenAnnotationIds = (memoId: string) =>
+  getEditorTabViewState(memoId)?.openAnnotationIds ?? [];
+
 export const useEditorAnnotations = ({
   editor,
   memoId,
@@ -34,13 +38,43 @@ export const useEditorAnnotations = ({
   /** Narrow layouts expand annotations as cards below the paragraph. */
   inlineMode: boolean;
 }) => {
-  const [openAnnotationIds, setOpenAnnotationIds] = useState<string[]>([]);
+  const [openAnnotationIds, setOpenAnnotationIds] = useState<string[]>(() => restoredOpenAnnotationIds(memoId));
   const [hoveredAnnotationId, setHoveredAnnotationId] = useState<string | null>(null);
 
+  // Switching notes restores the annotations that were open on that tab. The state
+  // is adjusted during render so effects below already attribute it to the new memo.
+  const restoredMemoIdRef = useRef(memoId);
+  // The editor reuses one document instance; until the new note hydrates, its marks belong to the old note.
+  const documentReadyForMemoRef = useRef(false);
+  if (restoredMemoIdRef.current !== memoId) {
+    restoredMemoIdRef.current = memoId;
+    documentReadyForMemoRef.current = false;
+    setOpenAnnotationIds(restoredOpenAnnotationIds(memoId));
+    setHoveredAnnotationId(null);
+  }
+
   useEffect(() => {
+    saveEditorTabViewState(memoId, { openAnnotationIds });
+  }, [memoId, openAnnotationIds]);
+
+  const previousInlineModeRef = useRef(inlineMode);
+  useEffect(() => {
+    if (previousInlineModeRef.current === inlineMode) return;
+    previousInlineModeRef.current = inlineMode;
     setOpenAnnotationIds([]);
     setHoveredAnnotationId(null);
-  }, [memoId, inlineMode]);
+  }, [inlineMode]);
+
+  const syncDocumentRef = useRef<() => void>(() => undefined);
+  // Hydration swaps the document after this component's effects run, so wait one
+  // frame before pruning restored ids against the document's marks.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      documentReadyForMemoRef.current = true;
+      syncDocumentRef.current();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [memoId, editor]);
 
   useEffect(() => {
     if (!isEditorReady(editor)) return;
@@ -131,15 +165,19 @@ export const useEditorAnnotations = ({
       }
     };
     const syncDocument = () => {
+      if (!isEditorReady(editor)) return;
       syncAttributes();
+      if (!documentReadyForMemoRef.current) return;
       const presentIds = new Set(collectDocumentAnnotations(editor.state.doc).map((annotation) => annotation.id));
       setOpenAnnotationIds((current) => (
         current.every((id) => presentIds.has(id)) ? current : current.filter((id) => presentIds.has(id))
       ));
     };
+    syncDocumentRef.current = syncDocument;
     syncDocument();
     editor.on("update", syncDocument);
     return () => {
+      syncDocumentRef.current = () => undefined;
       editor.off("update", syncDocument);
     };
   }, [editor, enabled, openAnnotationIds, hoveredAnnotationId]);

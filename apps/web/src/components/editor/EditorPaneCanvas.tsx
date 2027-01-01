@@ -288,7 +288,7 @@ export const EditorPaneCanvas = ({
           }
           className={cn(
             "flex transition-[padding] duration-200",
-            showAnnotationRail ? "gap-6" : "gap-8",
+            showAnnotationRail ? "gap-4" : "gap-8",
             useMarkdownSourceEditor
               ? "h-full min-h-0 flex-1 items-stretch px-0 py-0"
               : cn("min-h-full items-start py-2", MEMO_EDITOR_READING_GUTTER_CLASS_NAME),
@@ -302,10 +302,11 @@ export const EditorPaneCanvas = ({
           )}
           style={
             showAnnotationRail
-              // Symmetric Tufte row: 24px margins and gaps, equal side rails.
+              // Symmetric Tufte row: 16px outer margins, gaps and equal side rails,
+              // so opening annotations never narrows the article column.
               ? {
-                  "--editor-reading-gutter": "24px",
-                  "--editor-side-rail-width": "clamp(192px, 19%, 248px)",
+                  "--editor-reading-gutter": "16px",
+                  "--editor-side-rail-width": "clamp(160px, 14.5%, 192px)",
                 } as CSSProperties
               : (editorPaneTight || compactEditorReadingGutter) && !useMarkdownSourceEditor
                 ? { "--editor-reading-gutter": EDITOR_COMPACT_READING_GUTTER } as CSSProperties

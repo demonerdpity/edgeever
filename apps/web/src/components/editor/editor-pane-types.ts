@@ -65,6 +65,10 @@ export type EditorPaneProps = {
   pluginHost: EdgeEverPluginHost;
   pluginNavigationRequest?: { id: number; noteId: string; search?: string; heading?: string | null } | null;
   onOpenExecutionCenter: () => void;
+  /** Switches the editor to a note that already has an open tab. */
+  onSelectTabMemo?: (memoId: string) => void;
+  /** Closes a note tab; the caller decides whether to switch to the next tab. */
+  onCloseTabMemo?: (memoId: string) => void;
   demoMode?: boolean;
   readOnly?: boolean;
   sharedOwnerLabel?: string | null;

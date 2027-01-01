@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import mermaid from "mermaid";
-import { MermaidRenderSkippedError, renderThemedMermaidSvg } from "./mermaid-renderer.ts";
+import { MermaidRenderSkippedError, canUseFastMermaidWorker, renderThemedMermaidSvg } from "./mermaid-renderer.ts";
 
 test("official Mermaid accepts an implicit flowchart direction and reads the diagram configuration", async () => {
   const source = `%%{init: {"flowchart": {"curve": "linear"}}}%%
@@ -38,4 +38,33 @@ test("MermaidCodeBlock gates off-screen rendering behind IntersectionObserver", 
   expect(source).toContain("IntersectionObserver");
   expect(source).toContain("MermaidRenderSkippedError");
   expect(source).toContain("shouldStart");
+});
+
+test("canUseFastMermaidWorker routes supported families to the worker and the rest to official Mermaid", () => {
+  for (const source of [
+    "flowchart TD\n  A --> B",
+    "graph LR\n  A --> B",
+    "stateDiagram-v2\n  [*] --> Idle",
+    "sequenceDiagram\n  A->>B: hi",
+    "classDiagram\n  class Order",
+    "erDiagram\n  USER ||--o{ ORDER : places",
+    "xychart-beta\n  bar [1, 2]",
+    "%% note\nflowchart LR\n  A --> B",
+  ]) {
+    expect(canUseFastMermaidWorker(source), source).toBe(true);
+  }
+
+  for (const source of [
+    "mindmap\n  root((Root))",
+    "gantt\n  title Plan\n  section A\n  Task :a1, 2026-01-01, 3d",
+    "pie title Share\n  \"A\" : 60",
+    "gitGraph\n  commit",
+    "timeline\n  2026 : Launch",
+    "---\nconfig:\n  layout: elk\n---\nflowchart TD\n  A --> B",
+    "---\ntitle: Flow\n---\nflowchart TD\n  A --> B",
+    "%%{init: {\"theme\": \"base\"}}%%\nflowchart TD\n  A --> B",
+    "%% note\n%%{init: {\"layout\": \"dagre\"}}%%\nflowchart TD\n  A --> B",
+  ]) {
+    expect(canUseFastMermaidWorker(source), source).toBe(false);
+  }
 });

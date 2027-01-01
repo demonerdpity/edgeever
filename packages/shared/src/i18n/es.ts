@@ -1440,6 +1440,10 @@ export const es = {
     "editorCodeBlockCollapseTitle": "Contraer bloques de código por defecto",
     "editorCodeBlockCollapseDescription": "Los bloques de código contraíbles se abren contraídos al abrir una nota",
     "editorCodeBlockCollapseAria": "Contraer bloques de código por defecto",
+    "editorMaxOpenTabsTitle": "Límite de pestañas recordadas",
+    "editorMaxOpenTabsDescription": "Al superar el límite se cierra automáticamente la pestaña que lleva más tiempo sin visitarse",
+    "editorMaxOpenTabsUnlimited": "Sin límite",
+    "editorMaxOpenTabsCount": "{{count}} pestañas",
     "editorBodyCssTitle": "CSS personalizado",
     "editorBodyCssDescription": "Una única hoja de estilos. Las reglas claras establecen espaciado y color, y las reglas siguientes :root.dark solo anulan el color. El tamaño y el interlineado se mantienen en los controles anteriores.",
     "editorBodyCssPreviewLabel": "Vista previa",
@@ -3357,6 +3361,8 @@ export const es = {
     "iframeTitle": "Vídeo incrustado: {{label}}"
   },
   "editor": {
+    "closeTab": "Cerrar pestaña",
+    "tabsAria": "Pestañas de notas abiertas",
     "imageScale": "Escala de imagen",
     "imageAlignment": "Alineación de imagen",
     "imageAlignments": {

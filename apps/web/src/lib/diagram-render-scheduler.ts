@@ -1,7 +1,9 @@
-// One pull-based queue for every diagram in the open note. Each task is pulled
-// only after the previous one finished (plus a frame), so a 39-diagram note can
-// never flood the renderer with 39 concurrent Mermaid/ELK jobs and leave the
-// reader waiting behind a queue they cannot see.
+// One pull-based queue for every diagram in the open note. Visible and nearby
+// diagrams run in parallel up to the adaptive worker count, while background
+// diagrams wait for the reader to sit still and then run in small batches, so
+// a 39-diagram note warms every core without flooding the renderer.
+import { getAdaptiveMermaidWorkerCount } from "./mermaid-worker-pool";
+
 export const DIAGRAM_PRIORITY_VISIBLE = 0;
 export const DIAGRAM_PRIORITY_NEARBY = 1;
 export const DIAGRAM_PRIORITY_BACKGROUND = 2;
@@ -13,10 +15,12 @@ export type DiagramRenderPriority =
 
 // Background diagrams wait for the reader to sit still…
 export const DIAGRAM_USER_ACTIVITY_QUIET_MS = 600;
-// …and then still sleep between each other, so scrolling back stays smooth.
+// …and then still sleep between batches, so scrolling back stays smooth.
 export const DIAGRAM_BACKGROUND_COOLDOWN_MS = 180;
 // Forced idle deadline, and the fallback timer where requestIdleCallback is missing.
 export const DIAGRAM_PUMP_IDLE_TIMEOUT_MS = 80;
+// Idle background diagrams render two at a time before the cooldown.
+export const DIAGRAM_BACKGROUND_BATCH_SIZE = 2;
 
 const ACTIVITY_EVENTS = ["scroll", "wheel", "pointerdown", "keydown"] as const;
 
@@ -38,11 +42,15 @@ type IdleCallbackHost = typeof globalThis & {
 };
 
 let pendingTasks: RenderTask[] = [];
-let runningTask: RenderTask | null = null;
+// Value is true when the task was started as background work.
+const runningTasks = new Map<RenderTask, boolean>();
 let cancelIdlePump: (() => void) | null = null;
 let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
 let activityListenersAttached = false;
+let concurrencyOverride: number | null = null;
+
+const getMaxConcurrency = () => Math.max(1, concurrencyOverride ?? getAdaptiveMermaidWorkerCount());
 
 const requestIdle = (callback: () => void): (() => void) => {
   const host = globalThis as IdleCallbackHost;
@@ -80,7 +88,7 @@ const attachActivityListeners = () => {
 };
 
 const schedulePump = () => {
-  if (runningTask || cancelIdlePump) return;
+  if (cancelIdlePump || runningTasks.size >= getMaxConcurrency()) return;
   cancelIdlePump = requestIdle(() => {
     cancelIdlePump = null;
     pump();
@@ -96,41 +104,58 @@ const pickNextIndex = (): number => {
   return best;
 };
 
-const finishTask = async (task: RenderTask) => {
-  const isBackground = task.priority === DIAGRAM_PRIORITY_BACKGROUND;
+const countRunningBackground = () => {
+  let count = 0;
+  for (const isBackground of runningTasks.values()) {
+    if (isBackground) count += 1;
+  }
+  return count;
+};
+
+const finishTask = async (task: RenderTask, isBackground: boolean) => {
   try {
     await task.run();
   } catch {
     // One broken diagram must not stall the diagrams queued behind it.
   }
-  // Let the browser paint what the diagram just changed before the next one starts.
+  // Let the browser paint what the diagram just changed before reusing its slot.
   await yieldFrame();
-  runningTask = null;
+  runningTasks.delete(task);
 
   const nextIndex = pickNextIndex();
   if (nextIndex < 0) return;
-  if (isBackground && pendingTasks[nextIndex].priority === DIAGRAM_PRIORITY_BACKGROUND) {
-    cooldownTimer = setTimeout(() => {
-      cooldownTimer = null;
-      schedulePump();
-    }, DIAGRAM_BACKGROUND_COOLDOWN_MS);
+  const nextIsBackground = pendingTasks[nextIndex].priority === DIAGRAM_PRIORITY_BACKGROUND;
+  if (isBackground && nextIsBackground && countRunningBackground() === 0) {
+    if (cooldownTimer === null) {
+      cooldownTimer = setTimeout(() => {
+        cooldownTimer = null;
+        schedulePump();
+      }, DIAGRAM_BACKGROUND_COOLDOWN_MS);
+    }
     return;
   }
   schedulePump();
 };
 
 const pump = () => {
-  if (runningTask) return;
-  const index = pickNextIndex();
-  if (index < 0) return;
-  const task = pendingTasks[index];
-  // Visible and nearby diagrams always render, even mid-scroll; only background
-  // work waits for the reader to stop and for the previous one's cooldown.
-  if (task.priority === DIAGRAM_PRIORITY_BACKGROUND && (quietTimer !== null || cooldownTimer !== null)) return;
+  const limit = getMaxConcurrency();
+  const backgroundLimit = Math.min(DIAGRAM_BACKGROUND_BATCH_SIZE, limit);
+  while (runningTasks.size < limit) {
+    const index = pickNextIndex();
+    if (index < 0) return;
+    const task = pendingTasks[index];
+    // Visible and nearby diagrams always render, even mid-scroll; only background
+    // work waits for the reader to stop and for the previous batch's cooldown.
+    const isBackground = task.priority === DIAGRAM_PRIORITY_BACKGROUND;
+    if (isBackground) {
+      if (quietTimer !== null || cooldownTimer !== null) return;
+      if (countRunningBackground() >= backgroundLimit) return;
+    }
 
-  pendingTasks.splice(index, 1);
-  runningTask = task;
-  void finishTask(task);
+    pendingTasks.splice(index, 1);
+    runningTasks.set(task, isBackground);
+    void finishTask(task, isBackground);
+  }
 };
 
 export const enqueueDiagramRenderTask = ({
@@ -155,7 +180,7 @@ export const enqueueDiagramRenderTask = ({
       const index = pendingTasks.indexOf(task);
       if (index < 0) return;
       pendingTasks.splice(index, 1);
-      if (pendingTasks.length === 0 && !runningTask) {
+      if (pendingTasks.length === 0 && runningTasks.size === 0) {
         cancelIdlePump?.();
         cancelIdlePump = null;
         if (cooldownTimer !== null) {
@@ -167,10 +192,16 @@ export const enqueueDiagramRenderTask = ({
   };
 };
 
+/** Overrides the parallel limit so tests can pin serial or parallel behavior. */
+export const setDiagramRenderConcurrencyForTests = (limit: number | null): void => {
+  concurrencyOverride = limit;
+};
+
 /** Drops every queued task and pending timer, so a test starts from an empty scheduler. */
 export const resetDiagramRenderSchedulerForTests = (): void => {
   pendingTasks = [];
-  runningTask = null;
+  runningTasks.clear();
+  concurrencyOverride = null;
   cancelIdlePump?.();
   cancelIdlePump = null;
   if (cooldownTimer !== null) {

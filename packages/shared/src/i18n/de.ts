@@ -1440,6 +1440,10 @@ export const de = {
     "editorCodeBlockCollapseTitle": "Codeblöcke standardmäßig einklappen",
     "editorCodeBlockCollapseDescription": "Einklappbare Codeblöcke starten beim Öffnen einer Notiz eingeklappt",
     "editorCodeBlockCollapseAria": "Codeblöcke standardmäßig einklappen",
+    "editorMaxOpenTabsTitle": "Limit für gemerkte Tabs",
+    "editorMaxOpenTabsDescription": "Wird das Limit überschritten, wird der am längsten nicht besuchte Tab automatisch geschlossen",
+    "editorMaxOpenTabsUnlimited": "Kein Limit",
+    "editorMaxOpenTabsCount": "{{count}} Tabs",
     "editorBodyCssTitle": "Benutzerdefiniertes CSS",
     "editorBodyCssDescription": "Ein einziges Stylesheet. Helle Regeln legen Abstände und Farben fest, und die nachfolgenden :root.dark-Regeln überschreiben lediglich Farben. Größe und Zeilenhöhe bleiben bei den obigen Steuerelementen.",
     "editorBodyCssPreviewLabel": "Vorschau",
@@ -3357,6 +3361,8 @@ export const de = {
     "iframeTitle": "Eingebettetes Video: {{label}}"
   },
   "editor": {
+    "closeTab": "Tab schließen",
+    "tabsAria": "Offene Notiz-Tabs",
     "imageScale": "Bildskalierung",
     "imageAlignment": "Bildausrichtung",
     "imageAlignments": {

@@ -168,12 +168,6 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     () => (svg ? "ready" : "idle"),
   );
   const [renderError, setRenderError] = useState("");
-  const [isStrictlyVisible, setIsStrictlyVisible] = useState(
-    () => typeof IntersectionObserver === "undefined",
-  );
-  const [isNearby, setIsNearby] = useState(
-    () => typeof IntersectionObserver === "undefined",
-  );
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyTooltipOpen, setCopyTooltipOpen] = useState(false);
   const [caretInside, setCaretInside] = useState(false);
@@ -197,12 +191,22 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   // Height the last ResizeObserver pass saw, kept across effect restarts so a
   // diagram that grows is still compensated for.
   const lastHeightRef = useRef<number | null>(null);
+  // Visibility only ranks queued work, so it lives in refs: scrolling past a
+  // block updates its priority without triggering a React render.
+  const isStrictlyVisibleRef = useRef(typeof IntersectionObserver === "undefined");
+  const isNearbyRef = useRef(typeof IntersectionObserver === "undefined");
   // Priority 0 = in the real viewport, 1 = within 2x of it, 2 = far off screen.
-  const priority: DiagramRenderPriority = isStrictlyVisible
-    ? DIAGRAM_PRIORITY_VISIBLE
-    : isNearby ? DIAGRAM_PRIORITY_NEARBY : DIAGRAM_PRIORITY_BACKGROUND;
-  const priorityRef = useRef(priority);
-  priorityRef.current = priority;
+  const priorityRef = useRef<DiagramRenderPriority>(
+    typeof IntersectionObserver === "undefined" ? DIAGRAM_PRIORITY_VISIBLE : DIAGRAM_PRIORITY_BACKGROUND,
+  );
+  const syncPriority = () => {
+    const nextPriority: DiagramRenderPriority = isStrictlyVisibleRef.current
+      ? DIAGRAM_PRIORITY_VISIBLE
+      : isNearbyRef.current ? DIAGRAM_PRIORITY_NEARBY : DIAGRAM_PRIORITY_BACKGROUND;
+    if (priorityRef.current === nextPriority) return;
+    priorityRef.current = nextPriority;
+    taskHandleRef.current?.updatePriority(nextPriority);
+  };
 
   // One effect owns both inputs: the setting has to re-apply to blocks already on screen,
   // and a share page batch action has to reach them too. Reading both here keeps the
@@ -233,13 +237,17 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
 
   // Two thresholds, two priorities: what the reader actually sees, and the 2x
   // band around it that is worth pre-rendering. Anything else waits its turn.
+  // Once the SVG is painted both observers are disconnected, so scrolling the
+  // note costs zero observer callbacks and zero re-renders per diagram.
   useEffect(() => {
     const usesFallback = typeof IntersectionObserver === "undefined";
     if (!isDiagram || usesFallback) {
-      setIsStrictlyVisible(usesFallback);
-      setIsNearby(usesFallback);
+      isStrictlyVisibleRef.current = usesFallback;
+      isNearbyRef.current = usesFallback;
+      syncPriority();
       return;
     }
+    if (renderState === "ready") return;
     const preview = previewRef.current;
     if (!preview) return;
 
@@ -247,7 +255,8 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       (entries) => {
         const latest = entries.at(-1);
         if (!latest) return;
-        setIsStrictlyVisible(latest.isIntersecting);
+        isStrictlyVisibleRef.current = latest.isIntersecting;
+        syncPriority();
       },
       { rootMargin: "0px" },
     );
@@ -255,7 +264,8 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       (entries) => {
         const latest = entries.at(-1);
         if (!latest) return;
-        setIsNearby(latest.isIntersecting);
+        isNearbyRef.current = latest.isIntersecting;
+        syncPriority();
       },
       // A full viewport of margin on each side: a note that was just opened
       // renders every diagram within 2x the viewport first, not a 160px sliver.
@@ -267,14 +277,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       visibleObserver.disconnect();
       nearbyObserver.disconnect();
     };
-  }, [isDiagram]);
-
-  // A diagram promoted by scrolling or an outline jump keeps its queued task
-  // and only changes its rank, so it renders next instead of restarting.
-  useEffect(() => {
-    if (!isDiagram) return;
-    taskHandleRef.current?.updatePriority(priority);
-  }, [isDiagram, priority]);
+  }, [isDiagram, renderState]);
 
   // One observer owns both jobs: sizing the SVG to the reading column, and
   // handing the height change to the scroll anchor so a diagram that finishes
@@ -400,6 +403,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
         semanticColors,
         shouldStart: () => !cancelled,
         cacheKey,
+        priority: priorityRef.current,
       });
     };
 

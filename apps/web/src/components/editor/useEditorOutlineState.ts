@@ -11,6 +11,8 @@ import { getVerticalScrollContainer } from "@/lib/workspace-shell";
 import { mapCollapsedOutlinePositions, readOutlineSnapshot, restoreOutlinePositions, writeOutlineSnapshot, type OutlineSnapshot } from "@/lib/editor-outline-state";
 
 export const OUTLINE_INDENT = 12;
+/** Minimum gap between scroll-time outline heading scans. */
+export const OUTLINE_SCROLL_TRACK_THROTTLE_MS = 80;
 
 export const stripLeadingEmoji = (str: string): string => {
   const leadingEmojiRegex = /^(?:(?:[\u0030-\u0039#*]\uFE0F?\u20E3|\p{Extended_Pictographic}|[\u2460-\u24FF\u2600-\u27BF\u2B00-\u2BFF])[\uFE00-\uFE0F\u200D]*\s*)+/u;
@@ -282,9 +284,12 @@ export function useOutlineScrollTracking({
     };
 
     let frameId: number | null = null;
+    let trailingTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastScanAt = 0;
     const updateFromScroll = () => {
       frameId = null;
-      if (Date.now() < scrollTrackingPausedUntilRef.current) {
+      lastScanAt = Date.now();
+      if (lastScanAt < scrollTrackingPausedUntilRef.current) {
         return;
       }
 
@@ -298,9 +303,19 @@ export function useOutlineScrollTracking({
       }
     };
 
+    // Reading every heading's rect is the expensive part, so scans run at most
+    // every 80ms during a scroll and once more after the scroll settles.
     const scheduleUpdateFromScroll = () => {
-      if (frameId !== null) return;
-      frameId = requestAnimationFrame(updateFromScroll);
+      if (frameId !== null || trailingTimer !== null) return;
+      const elapsed = Date.now() - lastScanAt;
+      if (elapsed >= OUTLINE_SCROLL_TRACK_THROTTLE_MS) {
+        frameId = requestAnimationFrame(updateFromScroll);
+        return;
+      }
+      trailingTimer = setTimeout(() => {
+        trailingTimer = null;
+        frameId = requestAnimationFrame(updateFromScroll);
+      }, OUTLINE_SCROLL_TRACK_THROTTLE_MS - elapsed);
     };
 
     scrollContainer.addEventListener("scroll", scheduleUpdateFromScroll, { passive: true });
@@ -309,6 +324,9 @@ export function useOutlineScrollTracking({
       scrollContainer.removeEventListener("scroll", scheduleUpdateFromScroll);
       if (frameId !== null) {
         cancelAnimationFrame(frameId);
+      }
+      if (trailingTimer !== null) {
+        clearTimeout(trailingTimer);
       }
     };
   }, [editor, items, scrollContainer, fallbackToFirstOnScroll]);

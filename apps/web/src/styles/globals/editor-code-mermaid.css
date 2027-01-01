@@ -447,7 +447,6 @@
   border-radius: 7px;
   background: var(--ee-diagram-chrome-bg);
   box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
-  backdrop-filter: blur(6px);
 }
 
 @media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
@@ -499,13 +498,13 @@
 
 .ProseMirror .edgeever-mermaid-preview {
   display: flex;
-  max-height: min(70vh, 44rem);
+  contain: layout paint style;
   min-height: 6rem;
   align-items: flex-start;
   justify-content: flex-start;
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: visible;
   overscroll-behavior-x: contain;
-  overscroll-behavior-y: auto;
   padding: 1rem;
   border: 1px solid var(--ee-diagram-border);
   border-radius: 8px;

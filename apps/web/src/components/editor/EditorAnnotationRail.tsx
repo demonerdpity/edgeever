@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { ANNOTATION_MARK_CLASS, collectDocumentAnnotations } from "@edgeever/shared";
 import { cn } from "@/lib/utils";
 
-/** Matches the row's `gap-6`, so the dashed connectors only cross the gap. */
-const ANNOTATION_GAP_PX = 24;
+/** Matches the row's `gap-4`, so the dashed connectors only cross the gap. */
+const ANNOTATION_GAP_PX = 16;
 /** Tufte margin: a card never sits closer than this to the one above it. */
 const CARD_MIN_GAP_PX = 8;
 const CARD_ANCHOR_OFFSET_PX = 4;

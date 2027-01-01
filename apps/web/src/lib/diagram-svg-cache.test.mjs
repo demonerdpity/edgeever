@@ -171,7 +171,7 @@ describe("diagram SVG cache key", () => {
     const source = "graph TD\n  A[Client] --> B[API]";
     const key = keyFor(source);
 
-    expect(key.startsWith("v2:mermaid:auto:claude-warm:claude-warm:light:")).toBe(true);
+    expect(key.startsWith("v3:mermaid:auto:claude-warm:claude-warm:light:")).toBe(true);
     expect(key.endsWith(`:${source.length}:`)).toBe(false);
     expect(key).toBe(keyFor(source));
     expect(key.length).toBeLessThan(120);

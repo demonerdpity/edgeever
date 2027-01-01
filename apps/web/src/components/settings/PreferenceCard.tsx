@@ -78,6 +78,12 @@ import {
   useCodeBlockCollapsePreference,
   writeCodeBlockCollapsePreference,
 } from "@/lib/code-block-collapse-preference";
+import {
+  EDITOR_MAX_OPEN_TABS_OPTIONS,
+  useEditorMaxOpenTabsPreference,
+  writeEditorMaxOpenTabsPreference,
+} from "@/lib/editor-tabs-preference";
+import { enforceEditorTabsLimit } from "@/lib/editor-tabs-store";
 import { LoginItemSettingsItem } from "./LoginItemSettingsItem";
 import { MenuBarSettingsItem } from "./MenuBarSettingsItem";
 import { PicGoSettingsItem } from "./PicGoSettingsItem";
@@ -145,6 +151,7 @@ export const PreferenceCard = ({
   const { t } = useTranslation();
   const showDescendantNotes = useShowDescendantNotesPreference();
   const codeBlockCollapse = useCodeBlockCollapsePreference();
+  const editorMaxOpenTabs = useEditorMaxOpenTabsPreference();
   const {
     preference: appearancePreference,
     resolvedTheme,
@@ -816,6 +823,39 @@ export const PreferenceCard = ({
                 }}
                 aria-label={t("settings.spellcheckAria")}
               />
+            </div>
+          </div>
+
+          <div className="flex min-h-16 flex-col items-start gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <Layers className={SETTINGS_ITEM_ICON_CLASSNAME} />
+              <div className="min-w-0">
+                <div className={SETTINGS_ITEM_TITLE_CLASSNAME}>{t("settings.editorMaxOpenTabsTitle")}</div>
+                <div className={SETTINGS_ITEM_DESCRIPTION_CLASSNAME}>{t("settings.editorMaxOpenTabsDescription")}</div>
+              </div>
+            </div>
+            <div className="w-full shrink-0 sm:w-80">
+              <Select
+                value={String(editorMaxOpenTabs)}
+                onValueChange={(value) => {
+                  const next = Number(value);
+                  writeEditorMaxOpenTabsPreference(next);
+                  enforceEditorTabsLimit(next);
+                }}
+              >
+                <SelectTrigger aria-label={t("settings.editorMaxOpenTabsTitle")} className="h-9 bg-card">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {EDITOR_MAX_OPEN_TABS_OPTIONS.map((count) => (
+                    <SelectItem key={count} value={String(count)}>
+                      {count === 0
+                        ? t("settings.editorMaxOpenTabsUnlimited")
+                        : t("settings.editorMaxOpenTabsCount", { count })}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 

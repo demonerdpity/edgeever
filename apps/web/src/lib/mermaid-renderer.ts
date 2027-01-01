@@ -1,6 +1,6 @@
 import type { MermaidConfig } from "mermaid";
 import type { MermaidThemePalette } from "../components/ThemeProvider";
-import { getCachedDiagramSvgSync } from "./diagram-svg-cache";
+import { getCachedDiagramSvgSync, setCachedDiagramSvg } from "./diagram-svg-cache";
 import {
   getMermaidDiagramHeader,
   getOfficialMermaidThemeVariables,
@@ -8,6 +8,7 @@ import {
   injectMermaidSemanticClasses,
   type SemanticDiagramColors,
 } from "./mermaid-theme";
+import { renderMermaidInWorker } from "./mermaid-worker-pool";
 
 let officialModule: Promise<typeof import("mermaid")["default"]> | undefined;
 let officialQueue: Promise<unknown> = Promise.resolve();
@@ -18,6 +19,30 @@ let lastInitConfigKey: string | null = null;
 
 const FLOWCHART_HEADER = /^(?:flowchart|graph)\b/;
 const SUBGRAPH_PATTERN = /^\s*subgraph\b/m;
+// Diagram families beautiful-mermaid parses without a DOM.
+const FAST_MERMAID_HEADER = /^(?:flowchart|graph|stateDiagram(?:-v2)?|sequenceDiagram|classDiagram(?:-v2)?|erDiagram|xychart(?:-beta)?)\b/;
+
+const hasLeadingConfig = (source: string): boolean => {
+  const normalized = source.replace(/\r\n?/g, "\n");
+  let rest = normalized.trimStart();
+  if (rest.startsWith("---")) return true;
+  while (rest.startsWith("%%")) {
+    if (rest.startsWith("%%{")) return true;
+    const newline = rest.indexOf("\n");
+    rest = newline === -1 ? "" : rest.slice(newline + 1).trimStart();
+  }
+  return false;
+};
+
+/**
+ * True when the diagram can take the fast worker path: a supported header and
+ * no frontmatter or `%%{init:…}%%` directive whose Mermaid options
+ * beautiful-mermaid would ignore. Everything else stays on official Mermaid.
+ */
+export const canUseFastMermaidWorker = (source: string): boolean => {
+  if (hasLeadingConfig(source) || hasMermaidCustomLayout(source)) return false;
+  return FAST_MERMAID_HEADER.test(getMermaidDiagramHeader(source));
+};
 
 // ELK untangles crowded flowcharts, but it blocks the main thread for several
 // times as long as the built-in dagre layout. Only flowcharts that actually
@@ -87,15 +112,60 @@ export interface RenderMermaidOptions {
    * returns immediately and never touches the render queue.
    */
   cacheKey?: string;
+  /** Scheduler priority (0 = visible) used to order parallel worker renders. */
+  priority?: number;
 }
 
-export const renderThemedMermaidSvg = (
+const renderWithWorker = async (
   source: string,
-  { palette, font, padding, shouldStart, semanticColors, cacheKey }: RenderMermaidOptions,
-) => {
+  { palette, font, padding, semanticColors, priority }: Pick<
+    RenderMermaidOptions,
+    "palette" | "font" | "padding" | "semanticColors" | "priority"
+  >,
+): Promise<string | null> => {
+  const themedSource = semanticColors
+    ? injectMermaidSemanticClasses(source, semanticColors)
+    : source;
+  try {
+    return await renderMermaidInWorker(themedSource, {
+      bg: palette.bg,
+      fg: palette.fg,
+      line: palette.line,
+      accent: palette.accent,
+      muted: palette.muted,
+      surface: palette.surface,
+      border: palette.border,
+      font,
+      padding,
+    }, priority);
+  } catch {
+    return null;
+  }
+};
+
+export const renderThemedMermaidSvg = async (
+  source: string,
+  { palette, font, padding, shouldStart, semanticColors, cacheKey, priority }: RenderMermaidOptions,
+): Promise<string> => {
   if (cacheKey) {
     const cached = getCachedDiagramSvgSync(cacheKey);
-    if (cached !== null) return Promise.resolve(cached);
+    if (cached !== null) return cached;
+  }
+
+  // Off-main-thread fast path. Any failure resolves to null and falls through
+  // to the official Mermaid queue below without surfacing an error.
+  if (canUseFastMermaidWorker(source)) {
+    if (shouldStart && !shouldStart()) {
+      throw new MermaidRenderSkippedError();
+    }
+    const fastSvg = await renderWithWorker(source, { palette, font, padding, semanticColors, priority });
+    if (fastSvg !== null) {
+      if (cacheKey) setCachedDiagramSvg(cacheKey, fastSvg);
+      return fastSvg;
+    }
+    if (shouldStart && !shouldStart()) {
+      throw new MermaidRenderSkippedError();
+    }
   }
 
   // Mermaid configuration is global. Serialize initialization and rendering

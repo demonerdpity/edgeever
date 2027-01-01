@@ -9,6 +9,7 @@ import {
   enqueueDiagramRenderTask,
   markUserInteraction,
   resetDiagramRenderSchedulerForTests,
+  setDiagramRenderConcurrencyForTests,
 } from "./diagram-render-scheduler.ts";
 
 const flushMicrotasks = async () => {
@@ -42,6 +43,8 @@ const createHarness = () => {
 beforeEach(() => {
   jest.useFakeTimers();
   resetDiagramRenderSchedulerForTests();
+  // Serial by default so the ordering tests below stay deterministic.
+  setDiagramRenderConcurrencyForTests(1);
 });
 
 afterEach(() => {
@@ -217,5 +220,105 @@ describe("diagram render scheduler", () => {
     await expect(pull()).resolves.toBeUndefined();
     await pull();
     expect(runs).toEqual(["b"]);
+  });
+});
+
+describe("parallel diagram render scheduler", () => {
+  const createDeferredHarness = () => {
+    const events = [];
+    const releases = [];
+    const enqueueDeferred = (id, priority) => enqueueDiagramRenderTask({
+      priority,
+      run: () => new Promise((resolve) => {
+        events.push(`start:${id}`);
+        releases.push(() => {
+          events.push(`end:${id}`);
+          resolve();
+        });
+      }),
+    });
+    return { events, releases, enqueueDeferred };
+  };
+
+  test("runs up to the concurrency limit in parallel and refills a freed slot", async () => {
+    setDiagramRenderConcurrencyForTests(2);
+    const { events, releases, enqueueDeferred } = createDeferredHarness();
+    enqueueDeferred("a", DIAGRAM_PRIORITY_VISIBLE);
+    enqueueDeferred("b", DIAGRAM_PRIORITY_VISIBLE);
+    enqueueDeferred("c", DIAGRAM_PRIORITY_VISIBLE);
+
+    await pull();
+    expect(events).toEqual(["start:a", "start:b"]);
+
+    releases.shift()();
+    await flushMicrotasks();
+    await pull();
+    await pull();
+    expect(events).toEqual(["start:a", "start:b", "end:a", "start:c"]);
+  });
+
+  test("dispatches the freed slot to the highest-priority waiting diagram", async () => {
+    setDiagramRenderConcurrencyForTests(2);
+    const { events, releases, enqueueDeferred } = createDeferredHarness();
+    enqueueDeferred("a", DIAGRAM_PRIORITY_VISIBLE);
+    enqueueDeferred("b", DIAGRAM_PRIORITY_VISIBLE);
+    enqueueDeferred("background", DIAGRAM_PRIORITY_BACKGROUND);
+    const promoted = enqueueDeferred("promoted", DIAGRAM_PRIORITY_BACKGROUND);
+
+    await pull();
+    expect(events).toEqual(["start:a", "start:b"]);
+
+    // A diagram scrolled into view jumps ahead of the background queue.
+    promoted.updatePriority(DIAGRAM_PRIORITY_VISIBLE);
+    releases.shift()();
+    await flushMicrotasks();
+    await pull();
+    await pull();
+    expect(events).toEqual(["start:a", "start:b", "end:a", "start:promoted"]);
+  });
+
+  test("renders idle background diagrams in batches of two after the cooldown", async () => {
+    setDiagramRenderConcurrencyForTests(4);
+    const { runs, enqueue } = createHarness();
+    enqueue("a", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueue("b", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueue("c", DIAGRAM_PRIORITY_BACKGROUND);
+
+    await pull();
+    expect(runs).toEqual(["a", "b"]);
+
+    await pull();
+    expect(runs).toEqual(["a", "b"]);
+
+    await advance(DIAGRAM_BACKGROUND_COOLDOWN_MS);
+    await pull();
+    expect(runs).toEqual(["a", "b", "c"]);
+  });
+
+  test("never lets background work exceed its two-at-a-time batch", async () => {
+    setDiagramRenderConcurrencyForTests(4);
+    const { events, enqueueDeferred } = createDeferredHarness();
+    enqueueDeferred("a", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueueDeferred("b", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueueDeferred("c", DIAGRAM_PRIORITY_BACKGROUND);
+
+    await pull();
+    expect(events).toEqual(["start:a", "start:b"]);
+  });
+
+  test("visible diagrams run alongside a background batch without waiting for its cooldown", async () => {
+    setDiagramRenderConcurrencyForTests(3);
+    const { events, releases, enqueueDeferred } = createDeferredHarness();
+    enqueueDeferred("a", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueueDeferred("b", DIAGRAM_PRIORITY_BACKGROUND);
+    enqueueDeferred("c", DIAGRAM_PRIORITY_VISIBLE);
+
+    await pull();
+    expect(events).toEqual(["start:c", "start:a", "start:b"]);
+
+    releases.shift()();
+    await flushMicrotasks();
+    await pull();
+    expect(events).toContain("end:c");
   });
 });

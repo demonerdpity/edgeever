@@ -9,6 +9,7 @@ import { useMemoReadingStyle } from "@/lib/memo-reading-style";
 import { readAiSpaceShortcutPreference } from "@/lib/ai-space-shortcut-preference";
 import { useStandaloneMobileEditor } from "@/hooks/useStandaloneMobileEditor";
 import { useEditorSpellcheckPreference } from "@/lib/editor-spellcheck-preference";
+import { useEditorTabScrollMemory } from "./editor/useEditorTabScrollMemory";
 import { useMarkdownTheme } from "./ThemeProvider";
 import { AiSidebar } from "./ai-sidebar/AiSidebar";
 import { AiSidebarErrorBoundary } from "./ai-sidebar/AiSidebarErrorBoundary";
@@ -140,6 +141,8 @@ const RichEditorPane = ({
   onOpenExecutionCenter,
   demoMode = false,
   onRequestMobileNativeEdit,
+  onSelectTabMemo,
+  onCloseTabMemo,
 }: RichEditorPaneProps) => {
   const { t, i18n } = useTranslation();
   const { markdownTheme } = useMarkdownTheme();
@@ -524,6 +527,14 @@ const RichEditorPane = ({
     openNoteSearchWithQuery: noteSearch.openWithQuery,
   });
 
+  useEditorTabScrollMemory({
+    memoId: memo?.id ?? null,
+    hydrated: editorIsHydratedForCurrentMemo,
+    scrollContainer: layout.editorScrollContainer,
+    scrollContainerRef: editorScrollContainerRef,
+    currentMemoIdRef: memoRef,
+  });
+
   const docActions = useEditorDocumentActions({
     canShareMemo: Boolean(memo && !prefs.readOnly),
     documentActionRequest,
@@ -842,6 +853,8 @@ const RichEditorPane = ({
           onAdoptCloudAndReload={persistence.handleAdoptCloudAndReload}
           onCopyLocalDraft={persistence.handleCopyLocalDraft}
           onRetrySave={persistence.mutateSave}
+          onSelectTabMemo={onSelectTabMemo}
+          onCloseTabMemo={onCloseTabMemo}
         />
 
         <EditorPaneCanvas

@@ -1,4 +1,4 @@
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { getWorkspaceSession } from "@/lib/api";
 import { useTranslation } from "react-i18next";
@@ -22,6 +22,12 @@ import type {
   ShortcutSettings,
 } from "@/lib/app-helpers";
 import { prefersChineseContent } from "@/lib/bilingual-content-locale";
+import {
+  closeEditorTab,
+  openOrActivateEditorTab,
+  removeEditorTabsByIds,
+  updateEditorTabMeta,
+} from "@/lib/editor-tabs-store";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 import { putLocalMemo } from "@/lib/local-mirror";
 import type { EdgeEverPluginHost } from "@/lib/plugins/plugin-host";
@@ -202,6 +208,50 @@ export const WorkspaceEditorSurface = ({
   const isReadOnlyStructuredNote = Boolean(
     selectedMemo && (memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted || instanceReadOnly),
   );
+
+  // Only regular notebook notes become tabs; structured editors and trash stay out.
+  const openRichEditorMemo = selectedMemo
+    && memoView === "notebook"
+    && !selectedMemo.isDeleted
+    && !selectedDiagram
+    && !selectedPosterNote
+    && !selectedWhiteboardNote
+    && !selectedInfographicNote
+    && !selectedTableNote
+    ? selectedMemo
+    : null;
+  const openRichEditorMemoId = openRichEditorMemo?.id ?? null;
+  const openRichEditorMemoTitle = openRichEditorMemo?.title ?? "";
+  const openRichEditorMemoNotebookId = openRichEditorMemo?.notebookId ?? null;
+
+  // Every opened note joins the tab strip; switching tabs reuses this same editor.
+  useEffect(() => {
+    if (!openRichEditorMemoId) return;
+    openOrActivateEditorTab({
+      memoId: openRichEditorMemoId,
+      title: openRichEditorMemoTitle,
+      notebookId: openRichEditorMemoNotebookId,
+    });
+    // Only opening a different note bumps its access time; edits are synced below.
+  }, [openRichEditorMemoId]);
+
+  useEffect(() => {
+    if (!openRichEditorMemoId) return;
+    updateEditorTabMeta(openRichEditorMemoId, {
+      title: openRichEditorMemoTitle,
+      notebookId: openRichEditorMemoNotebookId,
+    });
+  }, [openRichEditorMemoId, openRichEditorMemoTitle, openRichEditorMemoNotebookId]);
+
+  const handleSelectTabMemo = (memoId: string) => {
+    if (memoId === openRichEditorMemoId) return;
+    void onOpenLinkedMemo(memoId);
+  };
+
+  const handleCloseTabMemo = (memoId: string) => {
+    const nextMemoId = closeEditorTab(memoId, openRichEditorMemoId);
+    if (nextMemoId) void onOpenLinkedMemo(nextMemoId);
+  };
 
   const beforeCompanionApply = async () => {
     const { assertCompanionChangesSynced } = await import("@/lib/companion-actions");
@@ -452,9 +502,11 @@ export const WorkspaceEditorSurface = ({
             })
           }
           onDeleted={async (memoId) => {
+            removeEditorTabsByIds([memoId]);
             onDeleteMemo(memoId);
           }}
           onPermanentDeleted={async (memoId) => {
+            removeEditorTabsByIds([memoId]);
             setMemoDeleteConfirmation({ kind: "single", memoIds: [memoId], permanent: true });
           }}
           onRestored={onRestoreMemo}
@@ -463,6 +515,8 @@ export const WorkspaceEditorSurface = ({
           onDuplicateMemo={onDuplicateMemo}
           onOpenInNewWindow={noteWindowsAvailable && memoView === "notebook" ? onOpenMemoInNewWindow : undefined}
           onRegisterPendingSave={onRegisterPendingEditorSave}
+          onSelectTabMemo={handleSelectTabMemo}
+          onCloseTabMemo={handleCloseTabMemo}
         />
       )}
     </EditorPaneErrorBoundary>

@@ -2,7 +2,9 @@
 // diagram it shows; the L1 map makes returning to a note (or re-mounting a
 // block) paint instantly with zero layout jump, and the IndexedDB tier keeps
 // those SVGs across reloads so Mermaid/ELK only ever runs once per source.
-export const DIAGRAM_SVG_CACHE_VERSION = "v2";
+// v3: the fast worker renderer emits pure SVG <text> (no <foreignObject>), so
+// older cached markup is refreshed instead of reused.
+export const DIAGRAM_SVG_CACHE_VERSION = "v3";
 
 // L1: synchronous, so a node view can read it while building its first state.
 export const DIAGRAM_SVG_MEMORY_CACHE_LIMIT = 400;

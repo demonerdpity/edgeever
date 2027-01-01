@@ -1440,6 +1440,10 @@ export const fr = {
     editorCodeBlockCollapseTitle: "Replier les blocs de code par défaut",
     editorCodeBlockCollapseDescription: "Les blocs de code repliables s'ouvrent repliés à l'ouverture d'une note",
     editorCodeBlockCollapseAria: "Replier les blocs de code par défaut",
+    editorMaxOpenTabsTitle: "Limite d'onglets mémorisés",
+    editorMaxOpenTabsDescription: "Au-delà de la limite, l'onglet le moins récemment consulté se ferme automatiquement",
+    editorMaxOpenTabsUnlimited: "Sans limite",
+    editorMaxOpenTabsCount: "{{count}} onglets",
     editorBodyCssTitle: "CSS personnalisé",
     editorBodyCssDescription: "Feuille de style unique. Les règles du mode clair définissent l'espacement et la couleur, et les règles :root.dark suivantes redéfinissent uniquement la couleur. La taille et la hauteur de ligne se règlent avec les contrôles ci-dessus.",
     editorBodyCssPreviewLabel: "Aperçu",
@@ -3357,6 +3361,8 @@ export const fr = {
     iframeTitle: "Vidéo intégrée : {{label}}",
   },
   editor: {
+    closeTab: "Fermer l'onglet",
+    tabsAria: "Onglets de notes ouverts",
     imageScale: "Échelle de l'image",
     imageAlignment: "Alignement de l'image",
     imageAlignments: {
