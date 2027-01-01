@@ -6,14 +6,15 @@ import { contrastRatio } from "./color-contrast";
 const globals = readGlobalsCss();
 
 describe("application color system", () => {
-  test("uses the same restrained brand green throughout the application", () => {
+  test("uses one soft neutral slate accent throughout the application", () => {
     const mobileEditor = readFileSync(new URL("../styles/mobile-markdown-editor.css", import.meta.url), "utf8");
 
-    expect(globals).toContain("--brand-green: #16a06e;");
-    expect(globals).toContain("--brand-green-500-rgb: 22 160 110;");
+    expect(globals).toContain("--brand-green: #5b7285;");
+    expect(globals).toContain("--brand-green-500-rgb: 91 114 133;");
     expect(globals).not.toContain("--brand-green: #00a82d;");
+    expect(globals).not.toContain("--brand-green: #c96442;");
     expect(mobileEditor).toContain("color: #16a06e;");
-    expect(contrastRatio("#11694a", "#f0f8f4")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#44596a", "#eef2f5")).toBeGreaterThanOrEqual(4.5);
   });
 
   test("keeps menus, switches, solid buttons, and secondary icons in ink", () => {
@@ -25,15 +26,15 @@ describe("application color system", () => {
     expect(button).toContain('solid: "bg-primary/85 text-primary-foreground hover:bg-primary/95 border-primary/85"');
     expect(button).not.toContain("bg-emerald-500");
 
-    expect(globals).toContain("--primary: 213 13% 16%;");
-    expect(globals).toContain("--accent: 210 16% 89%;");
-    expect(globals).toContain("--accent-foreground: 213 13% 16%;");
+    expect(globals).toContain("--primary: 36 8% 14%;");
+    expect(globals).toContain("--accent: 40 20% 88%;");
+    expect(globals).toContain("--accent-foreground: 36 8% 12%;");
     expect(globals).not.toContain("--primary: 0 0% 9%;");
     expect(globals).not.toContain("--accent-foreground: 0 0% 7%;");
     expect(globals).not.toContain("--accent-foreground: 158 70% 25%;");
-    expect(globals).toContain("--switch-track-on: #525252;");
-    expect(globals).toContain("--checkbox-on: #525252;");
-    expect(globals).toContain("--switch-track-on: #e8e8e8;");
+    expect(globals).toContain("--switch-track-on: var(--brand-green-text);");
+    expect(globals).toContain("--checkbox-on: var(--brand-green-text);");
+    expect(globals).toContain("--switch-thumb-on: var(--workspace-editor);");
     expect(switchSource).toContain("data-[state=checked]:bg-[var(--switch-track-on)]");
     expect(switchSource).not.toContain("bg-emerald-500");
     expect(checkbox).toContain("data-[state=checked]:bg-[var(--checkbox-on)]");
@@ -65,27 +66,28 @@ describe("application color system", () => {
     expect(violations).toEqual([]);
   });
 
-  test("keeps the light workspace on a low-chroma charcoal palette while preserving text hierarchy", () => {
-    expect(globals).toContain("--workspace-canvas: #eef0f2;");
-    expect(globals).toContain("--workspace-sidebar: #ebedf0;");
-    expect(globals).toContain("--workspace-memo-list: #f5f6f7;");
-    expect(globals).toContain("--workspace-editor: #fcfcfd;");
-    expect(globals).toContain("--workspace-selection: #e4e7ea;");
-    expect(globals).toContain("--workspace-sidebar-selection: #dde0e5;");
+  test("keeps the light workspace on warm paper while preserving text hierarchy", () => {
+    expect(globals).toContain("--workspace-canvas: #f7f4ee;");
+    expect(globals).toContain("--workspace-sidebar: #f5f2eb;");
+    expect(globals).toContain("--workspace-memo-list: #f6f3ec;");
+    expect(globals).toContain("--workspace-editor: #f7f4ee;");
+    expect(globals).toContain("--workspace-selection: #e5e8ed;");
+    expect(globals).toContain("--workspace-sidebar-selection: #e5e8ed;");
     expect(globals).toContain("--workspace-selection: var(--workspace-sidebar-selection);");
     expect(globals).not.toContain("--tooltip-fg: #6b726e;");
-    // Panes step from darkest sidebar to brightest editor, and selection stays visible in each pane.
-    expect(contrastRatio("#ebedf0", "#f5f6f7")).toBeGreaterThanOrEqual(1.06);
-    expect(contrastRatio("#f5f6f7", "#fcfcfd")).toBeGreaterThanOrEqual(1.04);
-    expect(contrastRatio("#e4e7ea", "#f5f6f7")).toBeGreaterThanOrEqual(1.12);
-    expect(contrastRatio("#dde0e5", "#ebedf0")).toBeGreaterThanOrEqual(1.1);
+    // Panes stay within a hair of each other (no pure-white cut-out), yet the
+    // blue-gray selection still reads clearly on every pane.
+    expect(contrastRatio("#f5f2eb", "#f6f3ec")).toBeGreaterThanOrEqual(1.005);
+    expect(contrastRatio("#f6f3ec", "#f7f4ee")).toBeGreaterThanOrEqual(1.005);
+    expect(contrastRatio("#e5e8ed", "#f6f3ec")).toBeGreaterThanOrEqual(1.08);
+    expect(contrastRatio("#e5e8ed", "#f5f2eb")).toBeGreaterThanOrEqual(1.08);
     expect(globals).toContain("--color-workspace-canvas: var(--workspace-canvas);");
     expect(globals).toContain("--workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 40%, white);");
-    expect(globals).toContain(".edgeever-workspace-sidebar-footer {\n  background: var(--workspace-sidebar);");
-    expect(globals).toContain("--slate-500-rgb: 115 115 115;");
-    expect(globals).toContain("--slate-800-rgb: 54 60 68;");
-    expect(globals).toContain("--slate-900-rgb: 42 48 55;");
-    expect(globals).toContain("--slate-950-rgb: 36 41 47;");
+    expect(globals).toMatch(/\.edgeever-workspace-sidebar-footer \{\s*background: var\(--workspace-sidebar\);/);
+    expect(globals).toContain("--slate-500-rgb: 125 120 111;");
+    expect(globals).toContain("--slate-800-rgb: 73 70 64;");
+    expect(globals).toContain("--slate-900-rgb: 61 59 55;");
+    expect(globals).toContain("--slate-950-rgb: 46 45 42;");
     expect(globals).not.toContain("--slate-950-rgb: 10 10 10;");
     expect(globals).toContain("--amber-50-rgb: 255 251 235;");
     expect(globals).toContain("--amber-300-rgb: 252 211 77;");
@@ -96,22 +98,23 @@ describe("application color system", () => {
     expect(globals).not.toContain("--slate-500-rgb: 100 116 139;");
     expect(contrastRatio("#24292f", "#ffffff")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio("#737373", "#ffffff")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#2a3037", "#fcfcfd")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#737373", "#fcfcfd")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#666666", "#ebedf0")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#2e2d2a", "#f7f4ee")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#575350", "#f7f4ee")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#575350", "#f5f2eb")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#5b7285", "#f7f4ee")).toBeGreaterThanOrEqual(3);
   });
 
-  test("keeps dark workspace surfaces distinct and neutral", () => {
-    expect(globals).toContain("--workspace-canvas: #121315;");
-    expect(globals).toContain("--workspace-sidebar: #17181a;");
-    expect(globals).toContain("--workspace-memo-list: #1d1e20;");
-    expect(globals).toContain("--workspace-editor: #222325;");
-    expect(globals).toContain("--foreground: 0 0% 87%;");
-    expect(globals).toContain("--border: 0 0% 23%;");
+  test("keeps dark workspace surfaces distinct and warm", () => {
+    expect(globals).toContain("--workspace-canvas: #161513;");
+    expect(globals).toContain("--workspace-sidebar: #1c1b18;");
+    expect(globals).toContain("--workspace-memo-list: #201e1b;");
+    expect(globals).toContain("--workspace-editor: #23211e;");
+    expect(globals).toContain("--foreground: 40 12% 89%;");
+    expect(globals).toContain("--border: 40 9% 18%;");
     expect(globals).toContain("--amber-300-rgb: 180 83 9;");
     expect(globals).not.toContain("scrollbar-color: rgba(100, 116, 139, 0.18)");
-    expect(contrastRatio("#dedede", "#222325")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#a3a3a3", "#222325")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#a0a0a0", "#222325")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#e8e4dc", "#23211e")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#a3a3a3", "#23211e")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#a0a0a0", "#23211e")).toBeGreaterThanOrEqual(4.5);
   });
 });

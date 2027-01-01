@@ -208,7 +208,7 @@ export default defineConfig({
       ? false
       : {
           resolveDependencies: (_filename, dependencies) => dependencies.filter((dependency) =>
-            !/(?:vendor-code-highlight|vendor-(?:mermaid|D3|tiptap|prosemirror|floating|codemirror|x6|infographic|excalidraw|zod|streamdown)|vendor~(?:wasm|emacs-lisp)-|vendor-radix(?!-slot)|ui-primitives|ui-button-tooltip|i18n-(?:en-US|ja|pl|ru|zh-TW|es|de|fr)-)/.test(dependency),
+            !/(?:vendor-code-highlight|vendor-(?:mermaid|d2|D3|tiptap|prosemirror|floating|codemirror|x6|infographic|excalidraw|zod|streamdown)|vendor~(?:wasm|emacs-lisp)-|vendor-radix(?!-slot)|ui-primitives|ui-button-tooltip|i18n-(?:en-US|ja|pl|ru|zh-TW|es|de|fr)-)/.test(dependency),
           ),
         },
     rolldownOptions: {
@@ -451,6 +451,18 @@ export default defineConfig({
               test: /[\\/](?:@mermaid-js[\\/](?:parser|tiny)|katex|dompurify|stylis|dayjs|@iconify[\\/]utils)(?:@|[\\/])/,
               priority: 11,
               maxSize: TARGET_VENDOR_CHUNK_BYTES,
+            },
+            {
+              name: "vendor-d2",
+              test: /node_modules[\\/]@terrastruct[\\/]d2[\\/]/,
+              priority: 46,
+              // D2 embeds its WASM binary and worker in one module. Keep it
+              // atomic and lazy: only ```d2 blocks load this chunk.
+            },
+            {
+              name: "vendor-mermaid-elk",
+              test: /[\\/]@mermaid-js[\\/]layout-elk[\\/]/,
+              priority: 14,
             },
             {
               name: "vendor-beautiful-mermaid",

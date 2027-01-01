@@ -966,6 +966,18 @@ describe("EdgeEver client endpoint contract", () => {
     expect(calls[1].path).toBe("/api/v1/memos?");
   });
 
+  test("passes a title or content search scope to the memo list endpoint", async () => {
+    const { client, calls } = createRecordingClient(() => jsonResponse({ memos: [] }));
+
+    await client.listMemos({ q: "plan", searchScope: "title" });
+    await client.listMemos({ q: "plan", searchScope: "content" });
+    await client.listMemos({ q: "plan", searchScope: "all" });
+
+    expect(calls[0].path).toBe("/api/v1/memos?q=plan&searchScope=title");
+    expect(calls[1].path).toBe("/api/v1/memos?q=plan&searchScope=content");
+    expect(calls[2].path).toBe("/api/v1/memos?q=plan");
+  });
+
   test("maps failed JSON requests to ApiRequestError with server details", async () => {
     const { client } = createRecordingClient(() => jsonResponse(
       { error: { code: "conflict", message: "Revision changed", details: { revision: 4 } } },

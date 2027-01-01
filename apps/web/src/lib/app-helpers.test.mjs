@@ -11,6 +11,7 @@ import {
   NOTEBOOK_DRAG_MIME,
   buildNotebookTree,
   compareDateDesc,
+  createDoubleTapTracker,
   filterMemos,
   filterNotebookTree,
   focusNotebookTreeButton,
@@ -19,12 +20,14 @@ import {
   getMemoDragIds,
   getMemoFilterOptions,
   getMemoSortOptions,
+  getDoubleTapShortcutAction,
   getMemoTitle,
   getNotebookAncestorIds,
   getNotebookDropPosition,
   getNotebookDropSortOrder,
   getNotebookMoveOptions,
   getNotebookSortOptions,
+  handleDoubleTapKeyboardEvent,
   hasEdgeEverDragData,
   hasMemoDragData,
   hasNotebookDragData,
@@ -653,10 +656,11 @@ describe("workspace shortcut preferences", () => {
       alt: false,
     });
     expect(DEFAULT_SHORTCUT_SETTINGS.openQuickSwitcher).toEqual({
-      key: "o",
-      ctrlOrMeta: true,
+      key: "Shift",
+      ctrlOrMeta: false,
       shift: false,
       alt: false,
+      doubleTap: true,
     });
     expect(DEFAULT_SHORTCUT_SETTINGS.openPreviousMemo.key).toBe("[");
     expect(DEFAULT_SHORTCUT_SETTINGS.openNextMemo.key).toBe("]");
@@ -737,6 +741,114 @@ describe("workspace shortcut preferences", () => {
     expect(settings.toggleOutline).toEqual(DEFAULT_SHORTCUT_SETTINGS.toggleOutline);
   });
 
+  test("opens the quick switcher from a Double Shift and keeps full-text search on a chord", () => {
+    expect(formatShortcutBinding(DEFAULT_SHORTCUT_SETTINGS.openQuickSwitcher, "Win32")).toBe("Shift ×2");
+    expect(formatShortcutBinding(DEFAULT_SHORTCUT_SETTINGS.openQuickSwitcher, "MacIntel")).toBe("⇧ ×2");
+    expect(formatShortcutBinding(DEFAULT_SHORTCUT_SETTINGS.focusGlobalSearch, "Win32")).toBe("Ctrl + Shift + F");
+    expect(getDoubleTapShortcutAction(DEFAULT_SHORTCUT_SETTINGS)).toBe("openQuickSwitcher");
+    expect(getDoubleTapShortcutAction({
+      ...DEFAULT_SHORTCUT_SETTINGS,
+      openQuickSwitcher: { key: "o", ctrlOrMeta: true, shift: false, alt: false },
+      focusGlobalSearch: { key: "Shift", ctrlOrMeta: false, shift: false, alt: false, doubleTap: true },
+    })).toBe("focusGlobalSearch");
+    expect(shortcutBindingsEqual(
+      DEFAULT_SHORTCUT_SETTINGS.openQuickSwitcher,
+      { key: "shift", ctrlOrMeta: false, shift: false, alt: false },
+      "Win32",
+    )).toBe(false);
+  });
+
+  test("completes a Double Shift only after two clean taps within the interval", () => {
+    const tracker = createDoubleTapTracker();
+    const shift = (timeStamp, extra = {}) => ({
+      type: "keydown",
+      key: "Shift",
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      timeStamp,
+      ...extra,
+    });
+    const key = (type, name, timeStamp) => ({
+      type,
+      key: name,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      timeStamp,
+    });
+
+    // Two quick taps trigger, and the third tap starts a fresh count.
+    expect(handleDoubleTapKeyboardEvent(tracker, shift(0))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(tracker, key("keyup", "Shift", 30))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(tracker, shift(250))).toBe(true);
+    expect(handleDoubleTapKeyboardEvent(tracker, shift(600))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(tracker, shift(700))).toBe(true);
+
+    // A slow second tap only re-arms the timer.
+    const slow = createDoubleTapTracker();
+    expect(handleDoubleTapKeyboardEvent(slow, shift(0))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(slow, shift(400))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(slow, shift(500))).toBe(true);
+  });
+
+  test("Double Shift ignores IME composition, chords, and interleaved keys", () => {
+    const shift = (timeStamp, extra = {}) => ({
+      type: "keydown",
+      key: "Shift",
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      timeStamp,
+      ...extra,
+    });
+    const key = (type, name, timeStamp, extra = {}) => ({
+      type,
+      key: name,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      timeStamp,
+      ...extra,
+    });
+
+    const composing = createDoubleTapTracker();
+    expect(handleDoubleTapKeyboardEvent(composing, shift(0, { isComposing: true }))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(composing, shift(100))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(composing, shift(200, { keyCode: 229 }))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(composing, shift(300))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(composing, shift(400))).toBe(true);
+
+    const chord = createDoubleTapTracker();
+    expect(handleDoubleTapKeyboardEvent(chord, shift(0, { ctrlKey: true }))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(chord, shift(100))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(chord, shift(200, { metaKey: true }))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(chord, shift(300))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(chord, shift(400))).toBe(true);
+
+    // Shift+A between two Shift presses cancels the pending tap outright.
+    const typed = createDoubleTapTracker();
+    expect(handleDoubleTapKeyboardEvent(typed, shift(0))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(typed, key("keydown", "a", 100, { shiftKey: true }))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(typed, key("keyup", "a", 150))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(typed, shift(200))).toBe(false);
+    expect(handleDoubleTapKeyboardEvent(typed, shift(300))).toBe(true);
+  });
+
+  test("keeps a legacy Control+O quick switcher binding stored before Double Shift", () => {
+    const values = installLocalStorage();
+    values.set(SHORTCUT_SETTINGS_STORAGE_KEY, JSON.stringify({
+      openQuickSwitcher: { key: "o", ctrlOrMeta: true, shift: false, alt: false },
+    }));
+    const settings = readShortcutSettingsPreference();
+    expect(settings.openQuickSwitcher).toEqual({ key: "o", ctrlOrMeta: true, shift: false, alt: false });
+    expect(getShortcutActionForEvent(
+      { key: "o", ctrlKey: true, metaKey: false, shiftKey: false, altKey: false },
+      settings,
+      "Win32",
+    )).toBe("openQuickSwitcher");
+  });
+
   test("uses Control for default shortcuts on Windows and Linux", () => {
     const keyboardEvent = (key, modifiers = {}) => ({
       key,
@@ -756,7 +868,7 @@ describe("workspace shortcut preferences", () => {
       keyboardEvent("o", { ctrlKey: true }),
       DEFAULT_SHORTCUT_SETTINGS,
       "Linux",
-    )).toBe("openQuickSwitcher");
+    )).toBeNull();
     expect(getShortcutActionForEvent(
       keyboardEvent("]", { ctrlKey: true }),
       DEFAULT_SHORTCUT_SETTINGS,

@@ -11,6 +11,7 @@ import { ExternalLink, X } from "./icons";
 import { Pressable, Text } from "./LocalizedText";
 import { getMobileCatalog, useMobileLocale } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 
 const baseStyles = StyleSheet.create({
   footer: {
@@ -113,11 +114,13 @@ const baseStyles = StyleSheet.create({
 
 let styles = baseStyles;
 let stylesTheme: MobileResolvedTheme = "light";
+let stylesPalette: MobileAppPalette | null = null;
 
-const refreshStyles = (theme: MobileResolvedTheme) => {
-  if (stylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseStyles, theme);
+const refreshStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (stylesTheme !== theme || stylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseStyles, theme, appPalette);
     stylesTheme = theme;
+    stylesPalette = appPalette;
   }
 };
 
@@ -127,9 +130,9 @@ const openLegalUrl = (url: string) => {
 
 export const MobileLegalNoticeCard = () => {
   const [open, setOpen] = useState(false);
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const { resolvedLocale } = useMobileLocale();
-  refreshStyles(resolvedTheme);
+  refreshStyles(resolvedTheme, appPalette);
   const legal = getMobileCatalog(resolvedLocale).legal;
   const trademarkUrl = getEdgeEverTrademarkUrl(resolvedLocale);
 

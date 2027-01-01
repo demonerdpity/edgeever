@@ -71,12 +71,11 @@ export default function IndexScreen() {
 }
 
 const StartupPlaceholder = ({ showBrand = false }: { showBrand?: boolean }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const isDark = resolvedTheme === "dark";
+  const { paletteColors } = useMobileTheme();
   return (
-    <View style={[styles.loading, isDark ? styles.loadingDark : null]}>
-      {showBrand ? <Text style={[styles.brand, isDark ? styles.brandDark : null]}>EdgeEver</Text> : null}
-      <ActivityIndicator color={isDark ? "#eceff3" : "#2a3037"} />
+    <View style={[styles.loading, { backgroundColor: paletteColors.canvas }]}>
+      {showBrand ? <Text style={[styles.brand, { color: paletteColors.text }]}>EdgeEver</Text> : null}
+      <ActivityIndicator color={paletteColors.text} />
     </View>
   );
 };

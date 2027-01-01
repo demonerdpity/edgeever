@@ -637,6 +637,7 @@ export const createWebRepository = (scope: string): EdgeEverRepository => {
       // The scope reaches sub-notebooks only when it lists more than the notebook itself.
       includeDescendants: Boolean(params.notebookIds?.some((notebookId) => notebookId !== params.notebookId)),
       q: params.q,
+      searchScope: params.searchScope,
       tag: params.tag,
       trash: params.trash,
       filter: params.filter,

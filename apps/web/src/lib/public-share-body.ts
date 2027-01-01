@@ -78,7 +78,7 @@ const hasCollapsibleCodeBlockInNodes = (
       const resolved = Object.hasOwn(CODE_BLOCK_LANGUAGE_ALIASES, normalized)
         ? CODE_BLOCK_LANGUAGE_ALIASES[normalized]
         : normalized;
-      if (resolved === "mermaid") continue;
+      if (resolved === "mermaid" || resolved === "d2") continue;
       if (codeBlockText(node.content).split("\n").length > minLines) return true;
       continue;
     }

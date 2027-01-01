@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { NOTE_IMAGE_BACKGROUND_COLORS, NOTE_IMAGE_THEME_OPTIONS } from "@edgeever/shared/note-image-card";
-import { resolveMobileThemeStyles } from "./mobile-theme-colors";
+import { getMobilePaletteColors, resolveMobileThemeStyles } from "./mobile-theme-colors";
 
 // Exercise the actual native style declarations without loading React Native in Bun.
 const detailSource = readFileSync(new URL("../screens/WorkspaceMemoDetail.tsx", import.meta.url), "utf8");
@@ -39,7 +39,7 @@ describe("note detail and image share theme", () => {
     test(`${theme}: labels remain readable on settings, choices and preview surfaces`, () => {
       const s = resolveMobileThemeStyles(share, theme);
       const d = resolveMobileThemeStyles(detail, theme);
-      const surface = theme === "dark" ? "#1d1e20" : "#ffffff";
+      const surface = getMobilePaletteColors(theme, "claude-warm").card;
       for (const [foreground, background] of [
         [s.optionLabel.color, surface],
         [s.choiceText.color, surface],

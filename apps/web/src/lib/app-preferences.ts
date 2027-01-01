@@ -30,9 +30,9 @@ export const DEFAULT_MEMO_LIST_WIDTH_PX = 360;
 export const MIN_MEMO_LIST_WIDTH_PX = 300;
 export const MAX_MEMO_LIST_WIDTH_PX = 800;
 export const MIN_EDITOR_WIDTH_PX = 640;
-export const DEFAULT_NOTEBOOK_SIDEBAR_WIDTH_PX = 240;
+export const DEFAULT_NOTEBOOK_SIDEBAR_WIDTH_PX = 360;
 export const MIN_NOTEBOOK_SIDEBAR_WIDTH_PX = 180;
-export const MAX_NOTEBOOK_SIDEBAR_WIDTH_PX = 420;
+export const MAX_NOTEBOOK_SIDEBAR_WIDTH_PX = 520;
 export const EDITOR_LOCAL_SAVE_DELAY_MS = 1_200;
 
 export const getMemoSortOptions = (t: TFunction): Array<{ value: MemoSortMode; label: string }> => [

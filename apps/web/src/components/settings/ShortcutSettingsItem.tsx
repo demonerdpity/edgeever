@@ -3,10 +3,13 @@ import { RotateCcw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { ShortcutAction, ShortcutBinding, ShortcutSettings } from "@/lib/app-helpers";
 import {
+  createDoubleTapTracker,
   getDefaultShortcutSettings,
   formatShortcutBinding,
   getShortcutActionOptions,
   getShortcutActionForEvent,
+  handleDoubleTapKeyboardEvent,
+  resetDoubleTapTracker,
   resolvedShortcutModifiers,
   shortcutBindingFromKeyboardEvent,
   shortcutBindingsEqual,
@@ -22,6 +25,17 @@ interface ShortcutSettingsItemProps {
 }
 
 type GlobalShortcutTarget = "window" | "screenshot";
+
+/** Two clean Shift taps record a Double Shift binding rather than a chord. */
+const DOUBLE_TAP_SHIFT_BINDING: ShortcutBinding = {
+  key: "Shift",
+  ctrlOrMeta: false,
+  ctrl: false,
+  meta: false,
+  shift: false,
+  alt: false,
+  doubleTap: true,
+};
 
 const getConflictAction = (
   action: ShortcutAction,
@@ -86,6 +100,7 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
     import.meta.env.DEV && typeof window !== "undefined" && !window.edgeeverDesktop?.menuBar
   );
   const captureButtonRef = useRef<HTMLButtonElement | null>(null);
+  const doubleTapTrackerRef = useRef(createDoubleTapTracker());
   const shortcutActionOptions = useMemo(
     () => getShortcutActionOptions(t, { includeMenuBar: menuBarSupported }),
     [menuBarSupported, t],
@@ -121,6 +136,7 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
         setRecordingTarget(action);
         setGlobalMessage("");
       } else {
+        resetDoubleTapTracker(doubleTapTrackerRef.current);
         setRecordingAction(action);
         setCaptureMessage("");
       }
@@ -130,6 +146,7 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
   };
 
   const finishRecording = () => {
+    resetDoubleTapTracker(doubleTapTrackerRef.current);
     setRecordingAction(null);
     setRecordingTarget(null);
     void window.edgeeverDesktop?.captureGlobalShortcut(false);
@@ -213,7 +230,27 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
         return;
       }
 
-      const nextBinding = shortcutBindingFromKeyboardEvent(event);
+      const isBareShift = event.key === "Shift" && !event.ctrlKey && !event.metaKey && !event.altKey;
+      const doubleTapped = isBareShift && handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, {
+        type: "keydown",
+        key: event.key,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: event.altKey,
+        repeat: event.repeat,
+        isComposing: event.isComposing,
+        keyCode: event.keyCode,
+        timeStamp: event.timeStamp,
+      });
+      if (isBareShift) {
+        // The first Shift tap only arms the recorder; the second one completes it.
+        if (!doubleTapped) return;
+      } else {
+        // Any other key starts a fresh count, and this keydown is not a tap.
+        resetDoubleTapTracker(doubleTapTrackerRef.current);
+      }
+
+      const nextBinding = doubleTapped ? DOUBLE_TAP_SHIFT_BINDING : shortcutBindingFromKeyboardEvent(event);
       if (!nextBinding) {
         setCaptureMessage(t("shortcuts.requireModifier"));
         return;

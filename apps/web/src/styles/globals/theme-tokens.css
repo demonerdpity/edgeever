@@ -1,7 +1,7 @@
 @theme inline {
   /* Named CJK families would claim every shared Han character and pin one region's glyphs. */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  --font-sans: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Maple Mono NF CN", "Maple Mono", "JetBrains Mono", "Cascadia Code", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --shadow-panel: 0 1px 2px rgb(var(--slate-900-rgb) / 0.05), 0 16px 40px rgb(var(--slate-900-rgb) / 0.07);
   /* Tailwind 4 shifted shadow-sm and blur-sm up one step. Keep the weights this UI shipped with. */
   --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
@@ -285,61 +285,64 @@
 }
 
 @layer base {
+  /* Claude Warm Paper — the default palette. Other palettes override below. */
   :root {
-    --background: 0 0% 96%;
-    --foreground: 213 13% 16%;
-    --brand-green: #16a06e;
-    --brand-green-hover: #12845b;
-    --brand-green-muted: #def1e9;
-    --brand-green-soft: #f0f8f4;
-    --brand-green-border: #b8dfd0;
-    --brand-green-text: #11694a;
-    --brand-green-rgb: 22 160 110;
-    --brand-green-hover-rgb: 18 132 91;
-    --brand-green-50-rgb: 240 248 244;
-    --brand-green-100-rgb: 222 241 233;
-    --brand-green-200-rgb: 184 223 208;
-    --brand-green-300-rgb: 125 196 170;
-    --brand-green-400-rgb: 62 174 134;
-    --brand-green-500-rgb: 22 160 110;
-    --brand-green-600-rgb: 18 132 91;
-    --brand-green-700-rgb: 17 105 74;
-    --brand-green-800-rgb: 17 83 60;
-    --brand-green-900-rgb: 15 68 50;
-    --brand-green-950-rgb: 7 37 28;
-    --workspace-canvas: #eef0f2;
-    --workspace-sidebar: #ebedf0;
-    --workspace-memo-list: #f5f6f7;
-    --workspace-editor: #fcfcfd;
-    --workspace-divider: #e3e5e8;
-    --workspace-memo-divider: #e8eaed;
-    --workspace-selection: #e4e7ea;
-    --workspace-sidebar-selection: #dde0e5;
+    --background: 40 36% 95%;
+    --foreground: 36 8% 12%;
+    /* Soft neutral slate accent. Red, orange, yellow, green, purple and bright
+     * blue stay free for Callout semantics (NOTE/TIP/IMPORTANT/WARNING/CAUTION). */
+    --brand-green: #5b7285;
+    --brand-green-hover: #4b6072;
+    --brand-green-muted: #e6ecf1;
+    --brand-green-soft: #eef2f5;
+    --brand-green-border: #d3dce3;
+    --brand-green-text: #44596a;
+    --brand-green-rgb: 91 114 133;
+    --brand-green-hover-rgb: 75 96 114;
+    --brand-green-50-rgb: 238 242 245;
+    --brand-green-100-rgb: 230 236 241;
+    --brand-green-200-rgb: 211 220 227;
+    --brand-green-300-rgb: 176 191 203;
+    --brand-green-400-rgb: 145 164 179;
+    --brand-green-500-rgb: 91 114 133;
+    --brand-green-600-rgb: 75 96 114;
+    --brand-green-700-rgb: 68 89 106;
+    --brand-green-800-rgb: 55 73 87;
+    --brand-green-900-rgb: 42 57 69;
+    --brand-green-950-rgb: 25 34 42;
+    --workspace-canvas: #f7f4ee;
+    --workspace-sidebar: #f5f2eb;
+    --workspace-memo-list: #f6f3ec;
+    --workspace-editor: #f7f4ee;
+    --workspace-divider: #e6e0d5;
+    --workspace-memo-divider: #eae4da;
+    --workspace-selection: #e5e8ed;
+    --workspace-sidebar-selection: #e5e8ed;
     --workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 40%, white);
-    --tooltip-bg: #ffffff;
-    --tooltip-fg: #686d74;
-    --tooltip-border: #e3e5e8;
-    --tooltip-shadow: 0 1px 2px rgb(16 20 24 / 0.04), 0 8px 20px rgb(16 20 24 / 0.08);
-    --scrollbar-thumb: rgb(115 115 115 / 0.28);
-    --scrollbar-thumb-hover: rgb(115 115 115 / 0.42);
-    --search-match: rgb(254 240 138 / 0.8);
-    --search-match-active: rgb(251 191 36 / 0.9);
+    --tooltip-bg: color-mix(in srgb, hsl(var(--card)) 92%, white);
+    --tooltip-fg: hsl(var(--muted-foreground));
+    --tooltip-border: hsl(var(--border));
+    --tooltip-shadow: 0 1px 2px rgb(40 34 26 / 0.05), 0 8px 20px rgb(40 34 26 / 0.09);
+    --scrollbar-thumb: rgb(var(--slate-500-rgb) / 0.28);
+    --scrollbar-thumb-hover: rgb(var(--slate-500-rgb) / 0.45);
+    --search-match: rgb(var(--amber-400-rgb) / 0.35);
+    --search-match-active: rgb(var(--amber-500-rgb) / 0.55);
     --switch-thumb: #ffffff;
-    --switch-track-on: #525252;
-    --switch-thumb-on: #ffffff;
-    --checkbox-on: #525252;
-    --checkbox-mark: #ffffff;
-    --slate-50-rgb: 250 250 250;
-    --slate-100-rgb: 245 245 245;
-    --slate-200-rgb: 229 229 229;
-    --slate-300-rgb: 212 212 212;
-    --slate-400-rgb: 166 166 166;
-    --slate-500-rgb: 115 115 115;
-    --slate-600-rgb: 82 82 82;
-    --slate-700-rgb: 64 64 64;
-    --slate-800-rgb: 54 60 68;
-    --slate-900-rgb: 42 48 55;
-    --slate-950-rgb: 36 41 47;
+    --switch-track-on: var(--brand-green-text);
+    --switch-thumb-on: var(--workspace-editor);
+    --checkbox-on: var(--brand-green-text);
+    --checkbox-mark: var(--workspace-editor);
+    --slate-50-rgb: 247 244 238;
+    --slate-100-rgb: 240 236 227;
+    --slate-200-rgb: 230 224 213;
+    --slate-300-rgb: 209 202 190;
+    --slate-400-rgb: 166 159 148;
+    --slate-500-rgb: 125 120 111;
+    --slate-600-rgb: 105 100 92;
+    --slate-700-rgb: 87 83 76;
+    --slate-800-rgb: 73 70 64;
+    --slate-900-rgb: 61 59 55;
+    --slate-950-rgb: 46 45 42;
     --amber-50-rgb: 255 251 235;
     --amber-100-rgb: 254 243 199;
     --amber-200-rgb: 253 230 138;
@@ -363,41 +366,289 @@
     --blue-600-rgb: 37 99 235;
     --dark-surface-rgb: 255 255 255;
     --editor-body-font-size: 1rem;
-    --edgeever-system-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
+    --edgeever-system-font-family: "Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif;
     --editor-body-line-height: 1.65;
     --editor-paragraph-spacing: 0.35rem;
-    --memo-content-divider-color: #2c3138;
+    --memo-content-divider-color: #4b453b;
     --memo-content-divider-spacing: 1.5rem;
     --editor-outline-width: 300px;
-    --editor-content-max-width: 880px;
+    --editor-content-max-width: 1180px;
 
-    --card: 0 0% 100%;
-    --card-foreground: 213 13% 16%;
+    --card: 40 36% 95%;
+    --card-foreground: 36 8% 12%;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 213 13% 16%;
+    --popover: 40 40% 97%;
+    --popover-foreground: 36 8% 12%;
 
-    --primary: 213 13% 16%;
-    --primary-foreground: 0 0% 100%;
+    --primary: 36 8% 14%;
+    --primary-foreground: 45 33% 98%;
 
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 214 11% 20%;
+    --secondary: 42 24% 90%;
+    --secondary-foreground: 36 10% 20%;
 
-    --muted: 0 0% 95%;
-    --muted-foreground: 0 0% 40%;
+    --muted: 42 22% 90%;
+    --muted-foreground: 36 7% 40%;
 
-    --accent: 210 16% 89%;
-    --accent-foreground: 213 13% 16%;
+    --accent: 40 20% 88%;
+    --accent-foreground: 36 8% 12%;
 
     --destructive: 0 84.2% 60.2%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 0 0% 88%;
-    --input: 0 0% 88%;
-    --ring: 213 12% 24%;
+    --border: 40 20% 85%;
+    --input: 40 20% 85%;
+    --ring: 205 16% 44%;
 
     --radius: 0.5rem;
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * App palette: Morandi Blue (light)
+ * ------------------------------------------------------------------------- */
+:root[data-app-palette="morandi-blue"] {
+  --background: 212 27% 95%;
+  --foreground: 215 22% 17%;
+  --card: 210 40% 99%;
+  --card-foreground: 215 22% 17%;
+  --popover: 210 40% 99%;
+  --popover-foreground: 215 22% 17%;
+  --primary: 215 22% 18%;
+  --primary-foreground: 210 40% 99%;
+  --secondary: 213 22% 91%;
+  --secondary-foreground: 215 20% 22%;
+  --muted: 213 20% 92%;
+  --muted-foreground: 215 12% 42%;
+  --accent: 213 20% 88%;
+  --accent-foreground: 215 22% 17%;
+  --border: 213 22% 86%;
+  --input: 213 22% 86%;
+  --ring: 211 35% 44%;
+  --brand-green: #4a7298;
+  --brand-green-hover: #3d6080;
+  --brand-green-muted: #e1eaf2;
+  --brand-green-soft: #edf3f8;
+  --brand-green-border: #b9cfe0;
+  --brand-green-text: #355c7d;
+  --brand-green-rgb: 74 114 152;
+  --brand-green-hover-rgb: 61 96 128;
+  --brand-green-50-rgb: 238 244 249;
+  --brand-green-100-rgb: 225 234 242;
+  --brand-green-200-rgb: 198 216 230;
+  --brand-green-300-rgb: 163 190 212;
+  --brand-green-400-rgb: 127 163 192;
+  --brand-green-500-rgb: 74 114 152;
+  --brand-green-600-rgb: 61 96 128;
+  --brand-green-700-rgb: 53 92 125;
+  --brand-green-800-rgb: 44 69 92;
+  --brand-green-900-rgb: 36 56 75;
+  --brand-green-950-rgb: 21 34 45;
+  --workspace-canvas: #eff2f6;
+  --workspace-sidebar: #e7ecf2;
+  --workspace-memo-list: #f4f7fa;
+  --workspace-editor: #f9fbfd;
+  --workspace-divider: #dce3eb;
+  --workspace-memo-divider: #e1e7ee;
+  --workspace-selection: #e1e8ef;
+  --workspace-sidebar-selection: #d8e1ea;
+  --slate-50-rgb: 247 249 252;
+  --slate-100-rgb: 238 242 246;
+  --slate-200-rgb: 222 229 236;
+  --slate-300-rgb: 197 207 217;
+  --slate-400-rgb: 155 167 180;
+  --slate-500-rgb: 122 134 148;
+  --slate-600-rgb: 95 108 122;
+  --slate-700-rgb: 71 84 97;
+  --slate-800-rgb: 48 58 69;
+  --slate-900-rgb: 35 43 52;
+  --slate-950-rgb: 26 32 39;
+  --memo-content-divider-color: #35424f;
+}
+
+/* ---------------------------------------------------------------------------
+ * App palette: Mist Violet (light)
+ * ------------------------------------------------------------------------- */
+:root[data-app-palette="mist-violet"] {
+  --background: 258 27% 96%;
+  --foreground: 260 15% 15%;
+  --card: 270 40% 99%;
+  --card-foreground: 260 15% 15%;
+  --popover: 270 40% 99%;
+  --popover-foreground: 260 15% 15%;
+  --primary: 260 15% 16%;
+  --primary-foreground: 270 40% 99%;
+  --secondary: 260 18% 92%;
+  --secondary-foreground: 260 14% 21%;
+  --muted: 260 16% 92%;
+  --muted-foreground: 260 8% 41%;
+  --accent: 260 16% 89%;
+  --accent-foreground: 260 15% 15%;
+  --border: 260 16% 87%;
+  --input: 260 16% 87%;
+  --ring: 261 32% 50%;
+  --brand-green: #7b63a6;
+  --brand-green-hover: #6a538f;
+  --brand-green-muted: #eae2f4;
+  --brand-green-soft: #f3eff9;
+  --brand-green-border: #cbbbe2;
+  --brand-green-text: #5f4a85;
+  --brand-green-rgb: 123 99 166;
+  --brand-green-hover-rgb: 106 83 143;
+  --brand-green-50-rgb: 243 239 249;
+  --brand-green-100-rgb: 234 226 244;
+  --brand-green-200-rgb: 214 199 232;
+  --brand-green-300-rgb: 191 169 214;
+  --brand-green-400-rgb: 158 132 192;
+  --brand-green-500-rgb: 123 99 166;
+  --brand-green-600-rgb: 106 83 143;
+  --brand-green-700-rgb: 95 74 133;
+  --brand-green-800-rgb: 78 60 110;
+  --brand-green-900-rgb: 63 48 89;
+  --brand-green-950-rgb: 37 28 54;
+  --workspace-canvas: #f3f1f7;
+  --workspace-sidebar: #eae6f2;
+  --workspace-memo-list: #f7f4fb;
+  --workspace-editor: #fbf9fd;
+  --workspace-divider: #e2dcea;
+  --workspace-memo-divider: #e6e0ee;
+  --workspace-selection: #e7e1f0;
+  --workspace-sidebar-selection: #e0d9ec;
+  --slate-50-rgb: 249 247 252;
+  --slate-100-rgb: 240 237 246;
+  --slate-200-rgb: 225 220 235;
+  --slate-300-rgb: 200 194 214;
+  --slate-400-rgb: 160 153 176;
+  --slate-500-rgb: 130 123 147;
+  --slate-600-rgb: 104 98 122;
+  --slate-700-rgb: 80 75 97;
+  --slate-800-rgb: 60 56 74;
+  --slate-900-rgb: 44 41 55;
+  --slate-950-rgb: 30 28 40;
+  --memo-content-divider-color: #403b50;
+}
+
+/* ---------------------------------------------------------------------------
+ * App palette: Linear Slate (light)
+ * ------------------------------------------------------------------------- */
+:root[data-app-palette="linear-slate"] {
+  --background: 220 14% 95%;
+  --foreground: 220 12% 14%;
+  --card: 0 0% 100%;
+  --card-foreground: 220 12% 14%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 12% 14%;
+  --primary: 220 12% 15%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 12% 92%;
+  --secondary-foreground: 220 10% 20%;
+  --muted: 220 12% 92%;
+  --muted-foreground: 220 8% 42%;
+  --accent: 220 12% 89%;
+  --accent-foreground: 220 12% 14%;
+  --border: 220 12% 87%;
+  --input: 220 12% 87%;
+  --ring: 232 60% 60%;
+  --brand-green: #5e6ad2;
+  --brand-green-hover: #4d58bd;
+  --brand-green-muted: #e2e6f8;
+  --brand-green-soft: #eef0fb;
+  --brand-green-border: #c3c9f0;
+  --brand-green-text: #4650b0;
+  --brand-green-rgb: 94 106 210;
+  --brand-green-hover-rgb: 77 88 189;
+  --brand-green-50-rgb: 238 240 251;
+  --brand-green-100-rgb: 226 230 248;
+  --brand-green-200-rgb: 195 201 240;
+  --brand-green-300-rgb: 163 171 232;
+  --brand-green-400-rgb: 127 138 224;
+  --brand-green-500-rgb: 94 106 210;
+  --brand-green-600-rgb: 77 88 189;
+  --brand-green-700-rgb: 70 80 176;
+  --brand-green-800-rgb: 58 66 144;
+  --brand-green-900-rgb: 47 53 111;
+  --brand-green-950-rgb: 27 31 66;
+  --workspace-canvas: #f1f2f4;
+  --workspace-sidebar: #e9ebee;
+  --workspace-memo-list: #f4f5f7;
+  --workspace-editor: #ffffff;
+  --workspace-divider: #e0e3e8;
+  --workspace-memo-divider: #e5e8ec;
+  --workspace-selection: #e4e7ec;
+  --workspace-sidebar-selection: #dde1e7;
+  --slate-50-rgb: 247 248 250;
+  --slate-100-rgb: 237 239 242;
+  --slate-200-rgb: 219 223 229;
+  --slate-300-rgb: 190 196 205;
+  --slate-400-rgb: 145 152 165;
+  --slate-500-rgb: 113 120 133;
+  --slate-600-rgb: 89 95 107;
+  --slate-700-rgb: 66 71 82;
+  --slate-800-rgb: 45 49 57;
+  --slate-900-rgb: 32 35 41;
+  --slate-950-rgb: 22 24 29;
+  --memo-content-divider-color: #343a44;
+}
+
+/* ---------------------------------------------------------------------------
+ * App palette: Everforest Sage (light)
+ * ------------------------------------------------------------------------- */
+:root[data-app-palette="everforest-sage"] {
+  --background: 45 26% 92%;
+  --foreground: 90 9% 16%;
+  --card: 45 33% 97%;
+  --card-foreground: 90 9% 16%;
+  --popover: 45 33% 97%;
+  --popover-foreground: 90 9% 16%;
+  --primary: 90 9% 16%;
+  --primary-foreground: 45 33% 97%;
+  --secondary: 45 22% 89%;
+  --secondary-foreground: 90 7% 20%;
+  --muted: 45 20% 89%;
+  --muted-foreground: 90 6% 40%;
+  --accent: 45 20% 86%;
+  --accent-foreground: 90 9% 16%;
+  --border: 45 20% 83%;
+  --input: 45 20% 83%;
+  --ring: 130 20% 45%;
+  --brand-green: #5b8a68;
+  --brand-green-hover: #4c7758;
+  --brand-green-muted: #e1ebdf;
+  --brand-green-soft: #eff4ee;
+  --brand-green-border: #b9d0b8;
+  --brand-green-text: #476d54;
+  --brand-green-rgb: 91 138 104;
+  --brand-green-hover-rgb: 76 119 88;
+  --brand-green-50-rgb: 239 244 238;
+  --brand-green-100-rgb: 225 235 223;
+  --brand-green-200-rgb: 195 216 193;
+  --brand-green-300-rgb: 163 194 162;
+  --brand-green-400-rgb: 127 168 131;
+  --brand-green-500-rgb: 91 138 104;
+  --brand-green-600-rgb: 76 119 88;
+  --brand-green-700-rgb: 71 109 84;
+  --brand-green-800-rgb: 59 89 69;
+  --brand-green-900-rgb: 49 74 58;
+  --brand-green-950-rgb: 28 43 34;
+  --workspace-canvas: #f2efe4;
+  --workspace-sidebar: #e9e5d6;
+  --workspace-memo-list: #f5f2e8;
+  --workspace-editor: #faf8f0;
+  --workspace-divider: #ddd8c8;
+  --workspace-memo-divider: #e3dfd0;
+  --workspace-selection: #e6e1d2;
+  --workspace-sidebar-selection: #dfdac9;
+  --slate-50-rgb: 248 249 244;
+  --slate-100-rgb: 240 242 234;
+  --slate-200-rgb: 226 229 219;
+  --slate-300-rgb: 203 207 195;
+  --slate-400-rgb: 166 171 159;
+  --slate-500-rgb: 136 141 129;
+  --slate-600-rgb: 110 115 104;
+  --slate-700-rgb: 86 91 81;
+  --slate-800-rgb: 62 67 58;
+  --slate-900-rgb: 45 49 42;
+  --slate-950-rgb: 30 33 28;
+  --memo-content-divider-color: #454a3d;
 }
 
 :root {
@@ -408,61 +659,58 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Claude Warm Dark — the default dark palette. */
 :root.dark {
   color-scheme: dark;
-  --background: 0 0% 7%;
-  --foreground: 0 0% 87%;
-  --card: 0 0% 12%;
-  --card-foreground: 0 0% 87%;
-  --popover: 0 0% 13%;
-  --popover-foreground: 0 0% 87%;
-  --primary: 0 0% 92%;
-  --primary-foreground: 0 0% 7%;
-  --secondary: 0 0% 18%;
-  --secondary-foreground: 0 0% 90%;
-  --muted: 0 0% 18%;
-  --muted-foreground: 0 0% 63%;
-  --accent: 0 0% 18%;
-  --accent-foreground: 0 0% 93%;
+  --background: 40 8% 8%;
+  --foreground: 40 12% 89%;
+  --card: 40 6% 10%;
+  --card-foreground: 40 12% 89%;
+  --popover: 40 8% 13%;
+  --popover-foreground: 40 12% 89%;
+  --primary: 40 10% 90%;
+  --primary-foreground: 40 8% 8%;
+  --secondary: 40 6% 13%;
+  --secondary-foreground: 40 10% 88%;
+  --muted: 40 6% 15%;
+  --muted-foreground: 40 6% 60%;
+  --accent: 40 7% 17%;
+  --accent-foreground: 40 10% 92%;
   --destructive: 0 72% 51%;
   --destructive-foreground: 0 0% 96%;
-  --border: 0 0% 23%;
-  --input: 0 0% 23%;
-  --ring: 0 0% 75%;
-  --workspace-canvas: #121315;
-  --workspace-sidebar: #17181a;
-  --workspace-memo-list: #1d1e20;
-  --workspace-editor: #222325;
-  --workspace-divider: #323437;
-  --workspace-memo-divider: #383a3d;
-  --workspace-selection: #333638;
-  --workspace-sidebar-selection: #333638;
+  --border: 40 9% 18%;
+  --input: 40 9% 18%;
+  --ring: 205 18% 56%;
+  --workspace-canvas: #161513;
+  --workspace-sidebar: #1c1b18;
+  --workspace-memo-list: #201e1b;
+  --workspace-editor: #23211e;
+  --workspace-divider: #33302b;
+  --workspace-memo-divider: #383530;
+  --workspace-selection: #2e2b26;
+  --workspace-sidebar-selection: #302d28;
   --workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 90%, white);
-  --memo-content-divider-color: #62666b;
-  --tooltip-bg: #303234;
-  --tooltip-fg: #dedede;
-  --tooltip-border: #45474a;
+  --memo-content-divider-color: #5a564e;
+  --tooltip-bg: color-mix(in srgb, hsl(var(--card)) 88%, white);
+  --tooltip-fg: hsl(var(--muted-foreground));
+  --tooltip-border: hsl(var(--border));
   --tooltip-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 20px rgb(0 0 0 / 0.32);
-  --scrollbar-thumb: rgb(145 145 145 / 0.38);
-  --scrollbar-thumb-hover: rgb(145 145 145 / 0.55);
-  --search-match: rgb(22 160 110 / 0.32);
-  --search-match-active: rgb(36 185 134 / 0.48);
+  --scrollbar-thumb: rgb(var(--slate-500-rgb) / 0.32);
+  --scrollbar-thumb-hover: rgb(var(--slate-500-rgb) / 0.5);
+  --search-match: rgb(var(--amber-400-rgb) / 0.3);
+  --search-match-active: rgb(var(--amber-500-rgb) / 0.5);
   --switch-thumb: #f0f0f0;
-  --switch-track-on: #e8e8e8;
-  --switch-thumb-on: #121315;
-  --checkbox-on: #e8e8e8;
-  --checkbox-mark: #121315;
-  --slate-50-rgb: 17 17 17;
-  --slate-100-rgb: 25 25 25;
-  --slate-200-rgb: 43 43 43;
-  --slate-300-rgb: 116 116 116;
-  --slate-400-rgb: 140 140 140;
-  --slate-500-rgb: 161 161 161;
-  --slate-600-rgb: 188 188 188;
-  --slate-700-rgb: 208 208 208;
-  --slate-800-rgb: 226 226 226;
-  --slate-900-rgb: 238 238 238;
-  --slate-950-rgb: 244 244 244;
+  --slate-50-rgb: 17 16 15;
+  --slate-100-rgb: 25 23 21;
+  --slate-200-rgb: 51 48 43;
+  --slate-300-rgb: 100 95 87;
+  --slate-400-rgb: 130 124 114;
+  --slate-500-rgb: 155 149 139;
+  --slate-600-rgb: 180 174 164;
+  --slate-700-rgb: 200 195 185;
+  --slate-800-rgb: 218 214 206;
+  --slate-900-rgb: 232 228 220;
+  --slate-950-rgb: 240 237 231;
   --amber-50-rgb: 69 26 3;
   --amber-100-rgb: 80 30 5;
   --amber-200-rgb: 146 64 14;
@@ -481,26 +729,272 @@
   --rose-800-rgb: 254 205 211;
   --rose-950-rgb: 255 241 242;
   --blue-600-rgb: 147 197 253;
-  --dark-surface-rgb: 34 35 37;
-  --brand-green: #16a06e;
-  --brand-green-hover: #24b986;
-  --brand-green-muted: #183a31;
-  --brand-green-soft: #122a24;
-  --brand-green-border: #286451;
-  --brand-green-text: #68d6b0;
-  --brand-green-rgb: 22 160 110;
-  --brand-green-hover-rgb: 36 185 134;
-  --brand-green-50-rgb: 18 42 36;
-  --brand-green-100-rgb: 24 58 49;
-  --brand-green-200-rgb: 40 100 81;
-  --brand-green-300-rgb: 58 181 139;
-  --brand-green-400-rgb: 104 214 176;
-  --brand-green-500-rgb: 22 160 110;
-  --brand-green-600-rgb: 36 185 134;
-  --brand-green-700-rgb: 104 214 176;
-  --brand-green-800-rgb: 159 229 204;
-  --brand-green-900-rgb: 202 242 225;
-  --brand-green-950-rgb: 232 249 241;
+  --dark-surface-rgb: 35 33 30;
+  /* Misty slate blue keeps the dark workspace calm and leaves the Callout
+   * semantics (red/orange/yellow/green/purple/bright blue) untouched. */
+  --brand-green: #8ca3b8;
+  --brand-green-hover: #9db2c4;
+  --brand-green-muted: #2a323a;
+  --brand-green-soft: #222931;
+  --brand-green-border: #46545f;
+  --brand-green-text: #a8bccd;
+  --brand-green-rgb: 140 163 184;
+  --brand-green-hover-rgb: 157 178 196;
+  --brand-green-50-rgb: 30 36 41;
+  --brand-green-100-rgb: 38 46 52;
+  --brand-green-200-rgb: 60 71 80;
+  --brand-green-300-rgb: 84 99 111;
+  --brand-green-400-rgb: 116 134 150;
+  --brand-green-500-rgb: 140 163 184;
+  --brand-green-600-rgb: 157 178 196;
+  --brand-green-700-rgb: 168 188 205;
+  --brand-green-800-rgb: 187 204 217;
+  --brand-green-900-rgb: 212 224 234;
+  --brand-green-950-rgb: 236 243 248;
+}
+
+/* App palette: Morandi Blue (dark) */
+:root.dark[data-app-palette="morandi-blue"] {
+  --background: 214 22% 11%;
+  --foreground: 212 20% 88%;
+  --card: 214 22% 14%;
+  --card-foreground: 212 20% 88%;
+  --popover: 214 22% 16%;
+  --popover-foreground: 212 20% 88%;
+  --primary: 212 20% 90%;
+  --primary-foreground: 214 22% 11%;
+  --secondary: 214 20% 18%;
+  --secondary-foreground: 212 16% 88%;
+  --muted: 214 20% 17%;
+  --muted-foreground: 214 12% 62%;
+  --accent: 214 20% 20%;
+  --accent-foreground: 212 20% 90%;
+  --border: 214 18% 23%;
+  --input: 214 18% 23%;
+  --ring: 210 40% 63%;
+  --brand-green: #7aa2c9;
+  --brand-green-hover: #93b5d6;
+  --brand-green-muted: #22303f;
+  --brand-green-soft: #1a2634;
+  --brand-green-border: #3a5975;
+  --brand-green-text: #a6c6e2;
+  --brand-green-rgb: 122 162 201;
+  --brand-green-hover-rgb: 147 181 214;
+  --brand-green-50-rgb: 26 38 52;
+  --brand-green-100-rgb: 34 48 63;
+  --brand-green-200-rgb: 51 80 106;
+  --brand-green-300-rgb: 74 114 152;
+  --brand-green-400-rgb: 98 145 185;
+  --brand-green-500-rgb: 122 162 201;
+  --brand-green-600-rgb: 147 181 214;
+  --brand-green-700-rgb: 166 198 226;
+  --brand-green-800-rgb: 189 212 232;
+  --brand-green-900-rgb: 214 229 242;
+  --brand-green-950-rgb: 238 245 250;
+  --workspace-canvas: #161b22;
+  --workspace-sidebar: #1b222c;
+  --workspace-memo-list: #1d242d;
+  --workspace-editor: #202833;
+  --workspace-divider: #2c3745;
+  --workspace-memo-divider: #32404e;
+  --workspace-selection: #27313d;
+  --workspace-sidebar-selection: #29343f;
+  --slate-50-rgb: 17 20 25;
+  --slate-100-rgb: 25 29 35;
+  --slate-200-rgb: 45 53 63;
+  --slate-300-rgb: 92 101 114;
+  --slate-400-rgb: 122 132 145;
+  --slate-500-rgb: 150 160 173;
+  --slate-600-rgb: 176 185 197;
+  --slate-700-rgb: 196 204 214;
+  --slate-800-rgb: 214 221 230;
+  --slate-900-rgb: 228 234 240;
+  --slate-950-rgb: 238 242 246;
+  --dark-surface-rgb: 32 40 51;
+  --memo-content-divider-color: #4a5b6d;
+}
+
+/* App palette: Mist Violet (dark) */
+:root.dark[data-app-palette="mist-violet"] {
+  --background: 258 20% 11%;
+  --foreground: 260 16% 88%;
+  --card: 258 20% 14%;
+  --card-foreground: 260 16% 88%;
+  --popover: 258 20% 16%;
+  --popover-foreground: 260 16% 88%;
+  --primary: 260 14% 90%;
+  --primary-foreground: 258 20% 11%;
+  --secondary: 258 16% 18%;
+  --secondary-foreground: 260 12% 88%;
+  --muted: 258 16% 17%;
+  --muted-foreground: 260 9% 62%;
+  --accent: 258 16% 20%;
+  --accent-foreground: 260 14% 90%;
+  --border: 258 16% 23%;
+  --input: 258 16% 23%;
+  --ring: 261 45% 66%;
+  --brand-green: #a792d1;
+  --brand-green-hover: #b8a6dd;
+  --brand-green-muted: #2e2840;
+  --brand-green-soft: #241f34;
+  --brand-green-border: #514169;
+  --brand-green-text: #c7b7e6;
+  --brand-green-rgb: 167 146 209;
+  --brand-green-hover-rgb: 184 166 221;
+  --brand-green-50-rgb: 36 31 52;
+  --brand-green-100-rgb: 46 40 64;
+  --brand-green-200-rgb: 69 58 95;
+  --brand-green-300-rgb: 95 74 133;
+  --brand-green-400-rgb: 123 99 166;
+  --brand-green-500-rgb: 167 146 209;
+  --brand-green-600-rgb: 184 166 221;
+  --brand-green-700-rgb: 199 183 230;
+  --brand-green-800-rgb: 216 205 239;
+  --brand-green-900-rgb: 232 225 245;
+  --brand-green-950-rgb: 245 241 251;
+  --workspace-canvas: #181620;
+  --workspace-sidebar: #1f1c2a;
+  --workspace-memo-list: #221f2e;
+  --workspace-editor: #252232;
+  --workspace-divider: #332f42;
+  --workspace-memo-divider: #3a3549;
+  --workspace-selection: #2e2a3c;
+  --workspace-sidebar-selection: #312c40;
+  --slate-50-rgb: 20 18 27;
+  --slate-100-rgb: 29 26 38;
+  --slate-200-rgb: 51 47 64;
+  --slate-300-rgb: 96 90 114;
+  --slate-400-rgb: 126 119 146;
+  --slate-500-rgb: 155 148 175;
+  --slate-600-rgb: 181 175 198;
+  --slate-700-rgb: 201 197 214;
+  --slate-800-rgb: 219 215 229;
+  --slate-900-rgb: 232 229 239;
+  --slate-950-rgb: 241 239 246;
+  --dark-surface-rgb: 37 34 50;
+  --memo-content-divider-color: #4f4763;
+}
+
+/* App palette: Linear Slate (dark) */
+:root.dark[data-app-palette="linear-slate"] {
+  --background: 220 10% 7%;
+  --foreground: 220 10% 90%;
+  --card: 220 10% 9%;
+  --card-foreground: 220 10% 90%;
+  --popover: 220 12% 11%;
+  --popover-foreground: 220 10% 90%;
+  --primary: 220 10% 91%;
+  --primary-foreground: 220 10% 7%;
+  --secondary: 220 9% 13%;
+  --secondary-foreground: 220 8% 89%;
+  --muted: 220 9% 13%;
+  --muted-foreground: 220 7% 61%;
+  --accent: 220 10% 15%;
+  --accent-foreground: 220 10% 91%;
+  --border: 220 9% 17%;
+  --input: 220 9% 17%;
+  --ring: 232 80% 76%;
+  --brand-green: #818cf8;
+  --brand-green-hover: #99a2fa;
+  --brand-green-muted: #23264a;
+  --brand-green-soft: #1c1e38;
+  --brand-green-border: #39408a;
+  --brand-green-text: #aeb5fb;
+  --brand-green-rgb: 129 140 248;
+  --brand-green-hover-rgb: 153 162 250;
+  --brand-green-50-rgb: 28 30 56;
+  --brand-green-100-rgb: 35 38 74;
+  --brand-green-200-rgb: 52 58 117;
+  --brand-green-300-rgb: 74 82 166;
+  --brand-green-400-rgb: 100 111 208;
+  --brand-green-500-rgb: 129 140 248;
+  --brand-green-600-rgb: 153 162 250;
+  --brand-green-700-rgb: 174 181 251;
+  --brand-green-800-rgb: 196 201 252;
+  --brand-green-900-rgb: 219 222 253;
+  --brand-green-950-rgb: 238 240 255;
+  --workspace-canvas: #111215;
+  --workspace-sidebar: #16181d;
+  --workspace-memo-list: #181b20;
+  --workspace-editor: #1b1e24;
+  --workspace-divider: #262a32;
+  --workspace-memo-divider: #2b3039;
+  --workspace-selection: #22262e;
+  --workspace-sidebar-selection: #252a33;
+  --slate-50-rgb: 17 18 21;
+  --slate-100-rgb: 25 27 31;
+  --slate-200-rgb: 43 47 54;
+  --slate-300-rgb: 88 93 103;
+  --slate-400-rgb: 118 124 135;
+  --slate-500-rgb: 146 152 163;
+  --slate-600-rgb: 173 178 188;
+  --slate-700-rgb: 195 199 207;
+  --slate-800-rgb: 215 218 224;
+  --slate-900-rgb: 229 232 237;
+  --slate-950-rgb: 239 241 245;
+  --dark-surface-rgb: 27 30 36;
+  --memo-content-divider-color: #4a505c;
+}
+
+/* App palette: Everforest Sage (dark) */
+:root.dark[data-app-palette="everforest-sage"] {
+  --background: 150 7% 13%;
+  --foreground: 100 6% 87%;
+  --card: 150 7% 16%;
+  --card-foreground: 100 6% 87%;
+  --popover: 150 7% 18%;
+  --popover-foreground: 100 6% 87%;
+  --primary: 100 6% 89%;
+  --primary-foreground: 150 7% 13%;
+  --secondary: 140 6% 19%;
+  --secondary-foreground: 100 5% 87%;
+  --muted: 140 6% 18%;
+  --muted-foreground: 100 4% 61%;
+  --accent: 140 6% 21%;
+  --accent-foreground: 100 6% 89%;
+  --border: 140 7% 22%;
+  --input: 140 7% 22%;
+  --ring: 130 25% 55%;
+  --brand-green: #83b08e;
+  --brand-green-hover: #98c3a2;
+  --brand-green-muted: #25342a;
+  --brand-green-soft: #1e2a22;
+  --brand-green-border: #3d5a45;
+  --brand-green-text: #a7cfb0;
+  --brand-green-rgb: 131 176 142;
+  --brand-green-hover-rgb: 152 195 162;
+  --brand-green-50-rgb: 30 42 34;
+  --brand-green-100-rgb: 37 52 42;
+  --brand-green-200-rgb: 52 80 60;
+  --brand-green-300-rgb: 74 112 84;
+  --brand-green-400-rgb: 103 154 118;
+  --brand-green-500-rgb: 131 176 142;
+  --brand-green-600-rgb: 152 195 162;
+  --brand-green-700-rgb: 167 207 176;
+  --brand-green-800-rgb: 188 220 194;
+  --brand-green-900-rgb: 211 232 215;
+  --brand-green-950-rgb: 234 244 236;
+  --workspace-canvas: #1e2320;
+  --workspace-sidebar: #242a26;
+  --workspace-memo-list: #262c28;
+  --workspace-editor: #29302b;
+  --workspace-divider: #363d37;
+  --workspace-memo-divider: #3c443d;
+  --workspace-selection: #313833;
+  --workspace-sidebar-selection: #333a34;
+  --slate-50-rgb: 22 25 21;
+  --slate-100-rgb: 32 36 31;
+  --slate-200-rgb: 53 59 51;
+  --slate-300-rgb: 97 103 92;
+  --slate-400-rgb: 127 133 121;
+  --slate-500-rgb: 156 162 149;
+  --slate-600-rgb: 181 186 174;
+  --slate-700-rgb: 201 206 196;
+  --slate-800-rgb: 219 223 214;
+  --slate-900-rgb: 232 235 228;
+  --slate-950-rgb: 241 243 238;
+  --dark-surface-rgb: 41 48 43;
+  --memo-content-divider-color: #596052;
 }
 
 html,
@@ -564,4 +1058,16 @@ html[data-edgeever-window-transparent="true"] body {
 :root.dark ::selection {
   background-color: rgb(var(--brand-green-rgb) / 0.28);
   color: inherit;
+}
+
+/* Quick-switcher query highlight. Warm amber stays legible on every palette
+ * and on both light and dark surfaces, unlike a fixed light tint. */
+.edgeever-search-highlight {
+  border-radius: 3px;
+  background: rgb(var(--amber-400-rgb) / 0.38);
+  color: inherit;
+}
+
+:root.dark .edgeever-search-highlight {
+  background: rgb(var(--amber-500-rgb) / 0.45);
 }

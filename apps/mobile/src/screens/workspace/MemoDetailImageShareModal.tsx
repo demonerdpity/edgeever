@@ -13,6 +13,7 @@ import type { NoteImagePreferences } from "@edgeever/shared/note-image-preferenc
 import { SAFE_DOM_WEBVIEW_PROPS } from "../../lib/mobile-dom";
 import { formatMobileCopy, getMobileCatalog, type MobileLocale } from "../../lib/mobile-locale";
 import { resolveMobileThemeStyles } from "../../lib/mobile-theme";
+import type { MobileAppPalette } from "../../lib/preferences";
 import { getMobileNoteImageFontLabel } from "../../lib/note-image-font-options";
 import { styles } from "../workspace-styles";
 import type { ExportMemoImageOptions, MobilePreparedNoteImage } from "./useMemoImageExport";
@@ -39,6 +40,7 @@ export const MemoDetailImageShareModal = ({
   preparedNoteImage,
   resolvedLocale,
   resolvedTheme,
+  appPalette = "claude-warm",
   retryFontExport,
   safeAreaBottom,
   savePreparedNoteImage,
@@ -62,6 +64,7 @@ export const MemoDetailImageShareModal = ({
   preparedNoteImage: MobilePreparedNoteImage | null;
   resolvedLocale: MobileLocale;
   resolvedTheme: "light" | "dark";
+  appPalette?: MobileAppPalette;
   retryFontExport: () => void;
   safeAreaBottom: number;
   savePreparedNoteImage: (prepared: MobilePreparedNoteImage) => Promise<void>;
@@ -71,7 +74,7 @@ export const MemoDetailImageShareModal = ({
   sharePreparedNoteImage: (prepared: MobilePreparedNoteImage) => Promise<void>;
   viewerReady: boolean;
 }) => {
-  const imageShareStyles = useMemo(() => resolveMobileThemeStyles(baseImageShareStyles, resolvedTheme), [resolvedTheme]);
+  const imageShareStyles = useMemo(() => resolveMobileThemeStyles(baseImageShareStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   const {
     format: imageShareFormat,
     theme: imageShareTheme,

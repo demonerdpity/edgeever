@@ -10,7 +10,7 @@ import type {
   StartupNotebookPreference,
 } from "@edgeever/shared";
 import { EditorRecoveryPane } from "@/components/EditorPaneErrorBoundary";
-import { MemoSelectionActionBar } from "@/components/MemoListPane";
+import { MemoSelectionActionBar } from "@/components/memo-list/MemoSelectionActionBar";
 import { NoteInSeparateWindowPane } from "@/components/NoteInSeparateWindowPane";
 import { api } from "@/lib/api";
 import { localDb } from "@/lib/local-db";

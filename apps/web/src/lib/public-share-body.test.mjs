@@ -106,12 +106,13 @@ describe("hasCollapsibleCodeBlock", () => {
     expect(hasCollapsibleCodeBlock(nested, 4)).toBe(false);
   });
 
-  test("skips mermaid, mmd alias, and front-matter blocks", () => {
+  test("skips mermaid, mmd alias, d2, and front-matter blocks", () => {
     const doc = {
       type: "doc",
       content: [
         { type: "codeBlock", attrs: { language: "mermaid" }, content: [{ type: "text", text: "a\nb\nc\nd\ne" }] },
         { type: "codeBlock", attrs: { language: "mmd" }, content: [{ type: "text", text: "a\nb\nc\nd\ne" }] },
+        { type: "codeBlock", attrs: { language: "d2" }, content: [{ type: "text", text: "a\nb\nc\nd\ne" }] },
         { type: "codeBlock", attrs: { language: FRONT_MATTER_LANGUAGE }, content: [{ type: "text", text: "a\nb\nc\nd\ne" }] },
       ],
     };

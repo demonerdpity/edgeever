@@ -13,11 +13,11 @@ export const EDITOR_PANE_TIGHT_PX = 720;
 /** Tailwind `gap-8` between the article and an in-flow outline. */
 export const EDITOR_ARTICLE_ROW_GAP_PX = 32;
 
-/** Focus mode caps the article row. Matches `max-w-[1400px]` on that row. */
-export const EDITOR_FOCUS_ROW_MAX_PX = 1400;
+/** Focus mode caps the article row. Matches `max-w-[1680px]` on that row. */
+export const EDITOR_FOCUS_ROW_MAX_PX = 1680;
 
 /** Wide focus-mode page preset width in pixels. */
-export const EDITOR_FOCUS_WIDE_MAX_WIDTH_PX = 1200;
+export const EDITOR_FOCUS_WIDE_MAX_WIDTH_PX = 1360;
 
 export type DesktopFocusWidthLayout = {
   /** Explicit CSS max-width for focus mode, or null to inherit `--editor-content-max-width`. */
@@ -48,7 +48,7 @@ export const resolveDesktopFocusWidthLayout = (
   }
   return {
     contentMaxWidth: null,
-    articleMaxWidthPx: 880,
+    articleMaxWidthPx: 1180,
     constrainRow: true,
     forceCompactGutter: false,
   };

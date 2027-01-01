@@ -1620,7 +1620,7 @@ Web 与桌面端内置**插件与主题管理中心**，支持从官方市场、
 > 1. 点击右上角 **\`</>\`** 体验丝滑的双视图切换，或在顶部外观菜单尝试 **9 色可组合排版与杂志封面**；
 > 2. 浏览侧边栏中的 **AI 信息图**、**多维结构化表格（体验顶部命名视图切换与筛选排序）** 与 **视觉排版海报** 示例；
 > 3. 按下 **\`Cmd/Ctrl + E\`** 试一试阅读保护模式，锁定只读避免误改内容；
-> 4. 按下 **\`Cmd/Ctrl + O\`** 呼出快速切换器 (Quick Switcher)；
+> 4. 双击 **\`Shift\`** 按文件名呼出快速切换器 (Quick Switcher)，按下 **\`Cmd/Ctrl + Shift + F\`** 搜索全文正文；
 > 5. 体验分享与发布：单篇笔记分享支持自定义短链、密码、过期时间与可折叠大纲；右键笔记本可一键发布为独立知识库网站；
 > 6. 点击笔记菜单中的 **「带排版复制」**，一键复制适配微信公众号与主流自媒体后台的富文本；
 > 7. 点击 **「分享为图片」**，体验透明质感、金句、书摘、代码卡片等 9 款精选长图主题并导出；
@@ -1989,7 +1989,7 @@ Embed Word documents, PDFs, spreadsheets, archives, and media files directly in 
 > 1. Click **\`</>\`** in the top right to toggle dual views, or open the appearance menu to try **9 prose palettes and magazine covers**;
 > 2. Explore the **AI Infographic**, **Structured Table (try switching named views, filters & multi-sort at the top)**, and **Visual Poster** examples in the sidebar;
 > 3. Press **\`Cmd/Ctrl + E\`** to test reading protection mode against accidental edits;
-> 4. Press **\`Cmd/Ctrl + O\`** to summon the Quick Switcher;
+> 4. Double-tap **\`Shift\`** to summon the Quick Switcher by file name, or press **\`Cmd/Ctrl + Shift + F\`** to search full text;
 > 5. Try Sharing & Publishing: set custom slugs, passwords, expiry, and collapsible outlines on single notes, or right-click any notebook to publish a standalone knowledge base site;
 > 6. Click **"Copy with Formatting"** in the note menu to copy rich text ready for WeChat, Substack, or Medium;
 > 7. Click **"Share as Image"** to preview and export the 9 curated card themes including Glass, Quote, Book, and Code;

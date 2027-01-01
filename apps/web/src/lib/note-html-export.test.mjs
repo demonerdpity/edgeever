@@ -395,6 +395,44 @@ describe("code block preparation", () => {
     const remaining = Array.from(root.querySelectorAll("pre > code.language-mermaid"), (code) => code.textContent);
     expect(remaining).toEqual(["%%% not a diagram ((", "   "]);
   });
+
+  test("replaces valid D2 blocks with an SVG figure and keeps invalid ones as source", async () => {
+    const root = createRoot([
+      '<pre><code class="language-d2">A: OrderService -> B</code></pre>',
+      '<pre><code class="language-d2">A -> {</code></pre>',
+      '<pre><code class="language-d2">   </code></pre>',
+    ].join(""));
+
+    const sources = [];
+    await mod.renderD2BlocksForHtmlExport(root, async (source, options) => {
+      sources.push(source);
+      expect(options.colors.mode).toBe("light");
+      if (source === "A: OrderService -> B") {
+        return "<svg><text>OrderService</text></svg>";
+      }
+      throw new Error("Invalid D2 diagram");
+    });
+    expect(sources).toEqual(["A: OrderService -> B", "A -> {"]);
+
+    const figures = root.querySelectorAll("figure.edgeever-html-mermaid.edgeever-html-d2");
+    expect(figures).toHaveLength(1);
+    expect(figures[0].innerHTML).toContain("OrderService");
+    const remaining = Array.from(root.querySelectorAll("pre > code.language-d2"), (code) => code.textContent);
+    expect(remaining).toEqual(["A -> {", "   "]);
+  });
+
+  test("highlights regular code blocks but leaves D2 sources alone", () => {
+    const root = createRoot([
+      '<pre><code class="language-javascript">const answer = 42;</code></pre>',
+      '<pre><code class="language-d2">A -> B</code></pre>',
+    ].join(""));
+    mod.highlightCodeBlocksForHtmlExport(root);
+
+    const [js, d2] = root.querySelectorAll("pre > code");
+    expect(js.classList.contains("hljs")).toBe(true);
+    expect(d2.classList.contains("hljs")).toBe(false);
+    expect(d2.innerHTML).not.toContain("<span");
+  });
 });
 
 describe("prepareNoteBodyHtmlForExport and downloadNoteHtmlFile", () => {

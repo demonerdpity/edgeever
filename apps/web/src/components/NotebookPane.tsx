@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   ChevronLeft,
@@ -14,6 +15,7 @@ import {
   BookPlus,
   ArrowDownWideNarrow,
   Notebook as NotebookIcon,
+  Star,
   Tag,
   Paperclip,
   Trash2,
@@ -31,14 +33,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { CreateMemoTypeItems } from "./CreateMemoTypeItems";
+import { CreateMemoTypeContextMenuItems } from "./CreateMemoTypeItems";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { ClipboardCopyNotice } from "./ClipboardCopyNotice";
 import { SidebarStarMilestoneCard } from "./SidebarStarMilestoneCard";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { NotebookTreeItem } from "./NotebookTreeItem";
+import { MemoTypeIcon, NotebookTreeItem } from "./NotebookTreeItem";
 import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useShowDescendantNotesPreference } from "@/lib/descendant-notes-preference";
-import type { Notebook, AuthUser, CloudInstanceInfo, NoteCreateKind, TagSummary } from "@edgeever/shared";
+import type { Notebook, AuthUser, CloudInstanceInfo, MemoSummary, NoteCreateKind, TagSummary } from "@edgeever/shared";
 import type { NotebookDropPosition, NotebookSortMode } from "@/lib/app-helpers";
 import type { SyncQueueSummary } from "@/lib/sync-queue";
 import {
@@ -70,13 +82,13 @@ import {
 } from "@/lib/cloud-tier";
 import { DesktopUpdateNotice } from "./DesktopUpdateNotice";
 import { useDeployedUpdateNotice } from "@/hooks/useDeployedUpdateNotice";
-import { PluginToolbarMenu } from "./plugins/PluginToolbarMenu";
 import {
   SidebarCollapseButton,
   SidebarNavButton,
   SidebarRailButton,
   SidebarSectionLabel,
   SidebarShortcutButton,
+  SidebarTrashButton,
   SidebarTrashShortcut,
   renderPluginSidebarIcon,
 } from "./notebook-pane/SidebarPrimitives";
@@ -118,13 +130,24 @@ export const NotebookPane = ({
   onOpenImport,
   sidebar,
   pluginHost,
-  onOpenPluginManager,
+  onOpenPluginManager: _onOpenPluginManager,
   onOpenTrash,
   onEmptyTrash,
   onOpenSettings,
   onCreateMemo,
   canCreateMemo,
   isCreatingMemo,
+  isDesktop = false,
+  memos,
+  isLoadingMemos,
+  notebookMemos,
+  selectedMemoId,
+  selectedMemoNotebookId,
+  defaultMemoNotebookId,
+  onOpenMemo,
+  onToggleMemoPin,
+  onTrashMemo,
+  onRestoreMemo,
   syncSummary,
   isOnline,
   isSyncingQueuedChanges,
@@ -173,9 +196,20 @@ export const NotebookPane = ({
   onOpenTrash: () => void;
   onEmptyTrash: () => void;
   onOpenSettings: () => void;
-  onCreateMemo: (kind?: NoteCreateKind) => void;
+  onCreateMemo: (kind?: NoteCreateKind, targetNotebookId?: string | null) => void;
   canCreateMemo: boolean;
   isCreatingMemo: boolean;
+  isDesktop?: boolean;
+  memos: MemoSummary[];
+  isLoadingMemos: boolean;
+  notebookMemos: ReadonlyMap<string, MemoSummary[]>;
+  selectedMemoId: string | null;
+  selectedMemoNotebookId: string | null;
+  defaultMemoNotebookId: string | null;
+  onOpenMemo: (memoId: string) => void;
+  onToggleMemoPin: (memo: MemoSummary) => void;
+  onTrashMemo: (memoId: string) => void;
+  onRestoreMemo: (memoId: string) => void;
   syncSummary: SyncQueueSummary;
   isOnline: boolean;
   isSyncingQueuedChanges: boolean;
@@ -274,6 +308,7 @@ export const NotebookPane = ({
   const [notebookSortMode, setNotebookSortMode] = useState<NotebookSortMode>(readNotebookSortPreference);
   const [collapsedNotebookIds, setCollapsedNotebookIds] = useState<Set<string>>(readNotebookTreeCollapsedIdsPreference);
   const [notebookSectionCollapsed, setNotebookSectionCollapsed] = useState(readNotebookSectionCollapsedPreference);
+  const expandedMemoSelectionRef = useRef<string | null>(null);
 
   const [idCopyNotice, setIdCopyNotice] = useState<{ id: string; status: "copied" | "error" } | null>(null);
 
@@ -367,6 +402,24 @@ export const NotebookPane = ({
   const sharedNotebookIds = useMemo(() => new Set(notebookSharesQuery.data?.shares.map(share => share.notebookId) ?? []), [notebookSharesQuery.data]);
   const tree = useMemo(() => buildNotebookTree(notebooks, getNotebookSortComparator(notebookSortMode)), [notebooks, notebookSortMode]);
   const activeNotebookSortLabel = notebookSortOptions.find((option) => option.value === notebookSortMode)?.label ?? t("options.notebookSort.nameAsc");
+  const desktopMemoFilterView = isDesktop && (selectedTag !== null || view === "trash");
+
+  useEffect(() => {
+    if (!isDesktop || !selectedMemoId || !selectedMemoNotebookId) {
+      if (!selectedMemoId) expandedMemoSelectionRef.current = null;
+      return;
+    }
+    if (expandedMemoSelectionRef.current === selectedMemoId) return;
+    expandedMemoSelectionRef.current = selectedMemoId;
+
+    const toExpand = [...getNotebookAncestorIds(tree, selectedMemoNotebookId), selectedMemoNotebookId];
+    setCollapsedNotebookIds((current) => {
+      if (!toExpand.some((id) => current.has(id))) return current;
+      const next = new Set(current);
+      for (const id of toExpand) next.delete(id);
+      return next;
+    });
+  }, [isDesktop, selectedMemoId, selectedMemoNotebookId, tree]);
 
   useEffect(() => {
     writeNotebookSortPreference(notebookSortMode);
@@ -498,24 +551,12 @@ export const NotebookPane = ({
     { id: "tags", icon: <Tag className="h-4 w-4" />, label: t("mobileSheets.tags"), onClick: onOpenTags },
     { id: "assets", icon: <Paperclip className="h-4 w-4" />, label: t("mobileSheets.assets"), onClick: onOpenAssets },
     { id: "templates", icon: <LayoutTemplate className="h-4 w-4" />, label: t("nav.templates"), onClick: onOpenTemplates },
-    { id: "plugins" },
     { id: "trash", icon: <Trash2 className="h-4 w-4" />, label: t("notebookPane.trash"), onClick: onOpenTrash },
   ] as const, sidebar.shortcuts).filter(visible);
 
-  const renderShortcuts = (rail: boolean) => shortcuts.map(entry => {
-    if (entry.id === "plugins") {
-      return (
-        <PluginToolbarMenu
-          key={entry.id}
-          host={pluginHost}
-          onManage={onOpenPluginManager}
-          align="start"
-          side={rail ? "right" : undefined}
-          tooltipSide={rail ? "right" : undefined}
-          className={rail ? "h-9 w-9 text-slate-600" : "h-8 w-full rounded-md px-0 text-slate-600 hover:bg-slate-50 hover:text-slate-950"}
-        />
-      );
-    }
+  const desktopShortcuts = shortcuts.filter((entry) => entry.id === "tags" || entry.id === "trash");
+
+  const renderShortcuts = (rail: boolean) => (rail && isDesktop ? desktopShortcuts : shortcuts).map(entry => {
     if (rail) return <SidebarRailButton key={entry.id} active={entry.id === "trash" && view === "trash"} icon={entry.icon} label={entry.label} onClick={entry.onClick} />;
     if (entry.id === "trash") return <SidebarTrashShortcut key={entry.id} active={view === "trash"} onOpenTrash={onOpenTrash} onEmptyTrash={onEmptyTrash} />;
     return <SidebarShortcutButton key={entry.id} icon={entry.icon} label={entry.label} onClick={entry.onClick} />;
@@ -547,7 +588,7 @@ export const NotebookPane = ({
         </div>
       </header>
 
-      {secondaryEntries}
+      {!isDesktop && secondaryEntries}
 
       {window.edgeeverDesktop?.isAvailable && (
         <div className="px-3 pt-1">
@@ -562,6 +603,7 @@ export const NotebookPane = ({
         </div>
       )}
 
+      {!isDesktop && (
       <div className="hidden shrink-0 px-3 pb-1.5 pt-1 lg:block">
         <div className="edgeever-create-memo-split flex overflow-hidden rounded-xl border border-slate-200/90 bg-card shadow-[0_4px_12px_rgba(15,23,42,0.05)] transition-shadow duration-200 hover:shadow-[0_6px_16px_rgba(15,23,42,0.08)]">
           <button
@@ -598,7 +640,10 @@ export const NotebookPane = ({
           </DropdownMenu>
         </div>
       </div>
+      )}
 
+      <ContextMenu>
+      <ContextMenuTrigger asChild>
       <div
         ref={notebookScrollRef}
         className="flex-1 overflow-y-auto px-3 py-4 lg:pt-0"
@@ -617,6 +662,95 @@ export const NotebookPane = ({
         onDragOver={handleNotebookScrollDragOver}
         onDrop={stopNotebookDragAutoScroll}
       >
+        {desktopMemoFilterView ? (
+          <div className="flex min-h-0 flex-col pb-4" data-desktop-memo-filter>
+            <div className="mb-3 flex items-center gap-2 px-1">
+              <button
+                className="flex h-7 items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70"
+                type="button"
+                onClick={onBackToList}
+              >
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("notebookPane.backToTree")}
+              </button>
+              <span className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-slate-900">
+                {selectedTag !== null ? `#${selectedTag}` : t("notebookPane.trash")}
+              </span>
+            </div>
+            {view === "trash" ? (
+              <button
+                className="mb-2 flex h-8 w-full items-center justify-center gap-1.5 rounded-md border border-rose-200 bg-card text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70"
+                type="button"
+                onClick={onEmptyTrash}
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                {t("notebookPane.emptyTrash")}
+              </button>
+            ) : null}
+            {isLoadingMemos && memos.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-slate-500">{t("notebookPane.loading")}</div>
+            ) : memos.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-slate-500">
+                {view === "trash" ? t("memoList.trashEmptyTitle") : t("memoList.noFilteredTitle")}
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                {memos.map((memo) => {
+                  const memoSelected = memo.id === selectedMemoId;
+                  return (
+                    <div
+                      key={memo.id}
+                      className={cn(
+                        "group flex items-center gap-1 rounded-md px-2 py-1 transition-colors",
+                        memoSelected ? "edgeever-workspace-selection" : "hover:bg-slate-50",
+                      )}
+                    >
+                      <button
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-none"
+                        type="button"
+                        onClick={() => onOpenMemo(memo.id)}
+                      >
+                        <MemoTypeIcon memo={memo} className={memoSelected ? "text-slate-700" : "text-slate-400"} />
+                        <span className="min-w-0 flex-1">
+                          <span className={cn("block truncate text-xs", memoSelected ? "font-medium text-slate-950" : "text-slate-800")}>
+                            {memo.title?.trim() || t("memoCard.emptyMemo")}
+                          </span>
+                          {memo.excerpt ? (
+                            <span className="mt-0.5 block truncate text-[11px] leading-4 text-slate-500">{memo.excerpt}</span>
+                          ) : null}
+                        </span>
+                        {memo.isPinned ? <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" /> : null}
+                      </button>
+                      {view === "trash" ? (
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            className="flex h-6 w-6 items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70"
+                            type="button"
+                            title={t("memoList.restoreMemo")}
+                            aria-label={t("memoList.restoreMemo")}
+                            onClick={() => onRestoreMemo(memo.id)}
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <button
+                            className="flex h-6 w-6 items-center justify-center rounded-md text-rose-500 transition-colors hover:bg-rose-50 hover:text-rose-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70"
+                            type="button"
+                            title={t("memoList.permanentDelete")}
+                            aria-label={t("memoList.permanentDelete")}
+                            onClick={() => onTrashMemo(memo.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+        <>
         <nav className="mb-1 space-y-1" aria-label={t("notebookPane.entries")}>
           {navigation.map(({ id, ...props }) => <SidebarNavButton key={id} {...props} />)}
           {(demoMode || (import.meta.env.DEV && typeof __EDGEEVER_DEVELOPMENT_PROFILE__ !== "undefined" && __EDGEEVER_DEVELOPMENT_PROFILE__ === "local")) && onResetDemo && (
@@ -712,6 +846,12 @@ export const NotebookPane = ({
                 onExpandSiblings={handleExpandNotebookSiblings}
                 sharedNotebookIds={sharedNotebookIds}
                 showDescendantNotes={showDescendantNotes}
+                memosByNotebook={notebookMemos}
+                selectedMemoId={selectedMemoId}
+                onOpenMemo={onOpenMemo}
+                onToggleMemoPin={onToggleMemoPin}
+                onTrashMemo={onTrashMemo}
+                onCreateMemo={onCreateMemo}
               />
             ))}
           </div>
@@ -719,12 +859,37 @@ export const NotebookPane = ({
 
         <PinnedGroupDropLine markerRef={pinnedGroupDrag.notebooksEndRef} visible={pinnedGroupDrag.lineBelow} />
         {pinnedTagsSection.belowNotebooks && pinnedTagList}
+        </>
+        )}
       </div>
+      </ContextMenuTrigger>
+      {isDesktop ? (
+      <ContextMenuContent className="w-52 rounded-md border border-slate-200 bg-card py-1 shadow-md">
+        <ContextMenuItem
+          className="flex h-9 items-center gap-2 px-3 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer outline-none"
+          onClick={handleCreateRootNotebook}
+        >
+          <BookPlus className="h-4 w-4" />
+          {t("notebookPane.newNotebook")}
+        </ContextMenuItem>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger className="flex h-9 items-center gap-2 px-3 text-xs text-slate-700">
+            <Plus className="h-4 w-4" />
+            {t("notebookPane.newUncategorizedMemo")}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-60">
+            <CreateMemoTypeContextMenuItems onCreateMemo={(kind) => onCreateMemo(kind, defaultMemoNotebookId)} />
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+      </ContextMenuContent>
+      ) : null}
+      </ContextMenu>
       </div>
 
       {collapsed && onToggleCollapsed ? (
         <TooltipProvider delayDuration={0} skipDelayDuration={0}>
           <div className="flex min-h-0 flex-1 flex-col items-center px-1.5 pt-4" data-notebook-sidebar-rail>
+            {!isDesktop && (
             <div className="flex shrink-0 flex-col items-center gap-1">
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -765,9 +930,10 @@ export const NotebookPane = ({
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
+            )}
 
             <nav className="mt-3 flex min-h-0 flex-1 flex-col items-center gap-1" aria-label={t("notebookPane.entries")}>
-              {navigation.map(({ id, ...props }) => <SidebarRailButton key={id} {...props} />)}
+              {!isDesktop && navigation.map(({ id, ...props }) => <SidebarRailButton key={id} {...props} />)}
               <SidebarRailButton
                 active={!isPluginPanelActive && view === "notebook" && selectedNotebookId !== null}
                 icon={<NotebookIcon className="h-4 w-4" />}
@@ -914,7 +1080,10 @@ export const NotebookPane = ({
               ) : null}
             </button>
             <DesktopUpdateNotice />
-            {onToggleCollapsed ? (
+            {isDesktop ? (
+              <SidebarTrashButton active={view === "trash"} onOpenTrash={onOpenTrash} onEmptyTrash={onEmptyTrash} />
+            ) : null}
+            {!isDesktop && onToggleCollapsed ? (
               <SidebarCollapseButton collapsed={collapsed} onToggle={onToggleCollapsed} className="hidden lg:inline-flex" shortcutLabel={collapseShortcutLabel} />
             ) : null}
           </div>

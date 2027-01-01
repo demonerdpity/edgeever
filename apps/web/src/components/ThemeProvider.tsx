@@ -18,6 +18,36 @@ export type { CustomEditorTheme, ThemeColors } from "@/lib/custom-editor-theme";
 
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
+
+export const APP_PALETTE_IDS = [
+  "claude-warm",
+  "morandi-blue",
+  "mist-violet",
+  "linear-slate",
+  "everforest-sage",
+] as const;
+export type AppPaletteId = (typeof APP_PALETTE_IDS)[number];
+
+export const UI_SURFACE_STYLES = ["phycat", "classic"] as const;
+export type UiSurfaceStyle = (typeof UI_SURFACE_STYLES)[number];
+
+interface AppPaletteDefinition {
+  labelKey: string;
+  /** Paper/canvas tone used for the swatch and `theme-color` in light mode. */
+  light: string;
+  /** Editor tone used for the swatch and `theme-color` in dark mode. */
+  dark: string;
+  accent: string;
+}
+
+/** Single source of truth for palette labels, swatches, and theme-color. */
+export const APP_PALETTES: Record<AppPaletteId, AppPaletteDefinition> = {
+  "claude-warm": { labelKey: "settings.appPalettes.claude-warm", light: "#F7F4EE", dark: "#1A1917", accent: "#5B7285" },
+  "morandi-blue": { labelKey: "settings.appPalettes.morandi-blue", light: "#F9FBFD", dark: "#202833", accent: "#4A7298" },
+  "mist-violet": { labelKey: "settings.appPalettes.mist-violet", light: "#FBF9FD", dark: "#252232", accent: "#7B63A6" },
+  "linear-slate": { labelKey: "settings.appPalettes.linear-slate", light: "#FFFFFF", dark: "#1B1E24", accent: "#5E6AD2" },
+  "everforest-sage": { labelKey: "settings.appPalettes.everforest-sage", light: "#FAF8F0", dark: "#29302B", accent: "#5B8A68" },
+};
 export const MERMAID_THEME_NAMES = ["zinc-light", "zinc-dark"] as const;
 export type MermaidThemeName = (typeof MERMAID_THEME_NAMES)[number];
 export const MERMAID_THEME_PREFERENCES = ["auto", ...MERMAID_THEME_NAMES] as const;
@@ -111,6 +141,10 @@ interface AppearanceThemeContextValue {
   preference: ThemePreference;
   resolvedTheme: ResolvedTheme;
   setPreference: (preference: ThemePreference) => void;
+  appPalette: AppPaletteId;
+  setAppPalette: (palette: AppPaletteId) => void;
+  uiSurface: UiSurfaceStyle;
+  setUiSurface: (surface: UiSurfaceStyle) => void;
 }
 
 interface MermaidThemeContextValue {
@@ -139,13 +173,13 @@ interface ThemeProviderProps {
 }
 
 const THEME_STORAGE_KEY = "edgeever.theme";
+const APP_PALETTE_STORAGE_KEY = "edgeever.app-palette";
+const UI_SURFACE_STORAGE_KEY = "edgeever.ui-surface";
 const MERMAID_THEME_STORAGE_KEY = "edgeever.mermaid-theme";
 const MARKDOWN_THEME_STORAGE_KEY = "edgeever.markdown-theme";
 const EDITOR_THEME_STORAGE_KEY = "edgeever.editor-theme";
 const CUSTOM_EDITOR_THEME_STORAGE_KEY = "edgeever.custom-editor-theme";
 const CUSTOM_EDITOR_THEMES_STORAGE_KEY = "edgeever.custom-editor-themes";
-const LIGHT_THEME_COLOR = "#eef0f2";
-const DARK_THEME_COLOR = "#121315";
 const AppearanceThemeContext = createContext<AppearanceThemeContextValue | null>(null);
 const MermaidThemeContext = createContext<MermaidThemeContextValue | null>(null);
 const MarkdownThemeContext = createContext<MarkdownThemeContextValue | null>(null);
@@ -171,6 +205,20 @@ const readLocalStorageItem = (key: string): string | null => {
 export const getStoredThemePreference = (): ThemePreference => {
   const stored = readLocalStorageItem(THEME_STORAGE_KEY);
   return stored === "light" || stored === "dark" || stored === "system" ? stored : "system";
+};
+
+export const getStoredAppPalette = (): AppPaletteId => {
+  const stored = readLocalStorageItem(APP_PALETTE_STORAGE_KEY);
+  return (APP_PALETTE_IDS as readonly string[]).includes(stored ?? "")
+    ? (stored as AppPaletteId)
+    : "claude-warm";
+};
+
+export const getStoredUiSurface = (): UiSurfaceStyle => {
+  const stored = readLocalStorageItem(UI_SURFACE_STORAGE_KEY);
+  return (UI_SURFACE_STYLES as readonly string[]).includes(stored ?? "")
+    ? (stored as UiSurfaceStyle)
+    : "phycat";
 };
 
 const LEGACY_MERMAID_THEMES: Record<string, MermaidThemeName> = {
@@ -288,28 +336,43 @@ export const getStoredCustomEditorThemes = (): CustomEditorTheme[] => {
 };
 
 
-const applyThemeToDocument = (preference: ThemePreference) => {
+const applyThemeToDocument = (
+  preference: ThemePreference,
+  appPalette: AppPaletteId = getStoredAppPalette(),
+  uiSurface: UiSurfaceStyle = getStoredUiSurface(),
+) => {
   const resolvedTheme = resolveTheme(preference);
   const root = document.documentElement;
   root.classList.toggle("dark", resolvedTheme === "dark");
   root.style.colorScheme = resolvedTheme;
+  root.dataset.appPalette = appPalette;
+  root.dataset.uiSurface = uiSurface;
 
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  themeColor?.setAttribute("content", resolvedTheme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
+  const palette = APP_PALETTES[appPalette];
+  themeColor?.setAttribute("content", resolvedTheme === "dark" ? palette.dark : palette.light);
   return resolvedTheme;
 };
 
 export const initializeTheme = () => {
-  applyThemeToDocument(getStoredThemePreference());
+  applyThemeToDocument(getStoredThemePreference(), getStoredAppPalette(), getStoredUiSurface());
 };
 
 export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const [preference, setPreferenceState] = useState<ThemePreference>(getStoredThemePreference);
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() => resolveTheme(preference));
+  const [appPalette, setAppPaletteState] = useState<AppPaletteId>(getStoredAppPalette);
+  const [uiSurface, setUiSurfaceState] = useState<UiSurfaceStyle>(getStoredUiSurface);
   const [mermaidThemePreference, setMermaidThemePreference] = useState<MermaidThemePreference>(getStoredMermaidTheme);
   const [markdownThemePreference, setMarkdownThemePreference] = useState<MarkdownThemePreference>(getStoredMarkdownTheme);
   const [editorTheme, setEditorThemeState] = useState<string>(getStoredEditorTheme);
   const [customEditorThemes, setCustomEditorThemesState] = useState<CustomEditorTheme[]>(getStoredCustomEditorThemes);
+
+  // Keep the document in sync even when the provider mounts without the
+  // bootstrap `initializeTheme` call (embedded previews, isolated tests).
+  useEffect(() => {
+    applyThemeToDocument(preference, appPalette, uiSurface);
+  }, [preference, appPalette, uiSurface]);
 
   useEffect(() => {
     if (preference !== "system") {
@@ -317,10 +380,10 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
     }
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-    const handleSystemThemeChange = () => setResolvedTheme(applyThemeToDocument("system"));
+    const handleSystemThemeChange = () => setResolvedTheme(applyThemeToDocument("system", appPalette, uiSurface));
     mediaQuery.addEventListener("change", handleSystemThemeChange);
     return () => mediaQuery.removeEventListener("change", handleSystemThemeChange);
-  }, [preference]);
+  }, [preference, appPalette, uiSurface]);
 
   const customEditorTheme = useMemo(() => {
     const active = customEditorThemes.find((t) => t.id === editorTheme);
@@ -331,10 +394,22 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   const setPreference = useCallback((nextPreference: ThemePreference) => {
     // Apply the class before scheduling React work so a theme toggle can paint
     // without waiting for the workspace and editor tree to render.
-    setResolvedTheme(applyThemeToDocument(nextPreference));
+    setResolvedTheme(applyThemeToDocument(nextPreference, appPalette, uiSurface));
     setPreferenceState(nextPreference);
     window.localStorage.setItem(THEME_STORAGE_KEY, nextPreference);
-  }, []);
+  }, [appPalette, uiSurface]);
+
+  const setAppPalette = useCallback((nextPalette: AppPaletteId) => {
+    applyThemeToDocument(preference, nextPalette, uiSurface);
+    setAppPaletteState(nextPalette);
+    window.localStorage.setItem(APP_PALETTE_STORAGE_KEY, nextPalette);
+  }, [preference, uiSurface]);
+
+  const setUiSurface = useCallback((nextSurface: UiSurfaceStyle) => {
+    applyThemeToDocument(preference, appPalette, nextSurface);
+    setUiSurfaceState(nextSurface);
+    window.localStorage.setItem(UI_SURFACE_STORAGE_KEY, nextSurface);
+  }, [preference, appPalette]);
 
   const setCustomEditorTheme = useCallback((updatedTheme: CustomEditorTheme) => {
     setCustomEditorThemesState((currentThemes) => {
@@ -382,8 +457,12 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
       preference,
       resolvedTheme,
       setPreference,
+      appPalette,
+      setAppPalette,
+      uiSurface,
+      setUiSurface,
     }),
-    [preference, resolvedTheme, setPreference]
+    [preference, resolvedTheme, setPreference, appPalette, setAppPalette, uiSurface, setUiSurface]
   );
 
   const mermaidValue = useMemo(
@@ -437,6 +516,16 @@ export const useAppearanceTheme = () => {
   }
 
   return context;
+};
+
+export const useAppPalette = () => {
+  const { appPalette, setAppPalette } = useAppearanceTheme();
+  return { appPalette, setAppPalette };
+};
+
+export const useUiSurface = () => {
+  const { uiSurface, setUiSurface } = useAppearanceTheme();
+  return { uiSurface, setUiSurface };
 };
 
 export const useMermaidTheme = () => {

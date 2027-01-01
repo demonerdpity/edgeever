@@ -1,11 +1,8 @@
 import { clean, gt, valid } from "semver";
 
-const LATEST_RELEASE_API_URL = "https://api.github.com/repos/tianma-if/edgeever/releases/latest";
+const LATEST_RELEASE_API_URL = "https://api.github.com/repos/demonerdpity/edgeever/releases/latest";
 
-export const GITHUB_LATEST_RELEASE_URL = "https://github.com/tianma-if/edgeever/releases/latest";
-export const ANDROID_APPLICATION_ID = "org.edgeever.mobile";
-export const GOOGLE_PLAY_APP_URL = "market://details?id=org.edgeever.mobile";
-export const GOOGLE_PLAY_WEB_URL = "https://play.google.com/store/apps/details?id=org.edgeever.mobile";
+export const GITHUB_LATEST_RELEASE_URL = "https://github.com/demonerdpity/edgeever/releases/latest";
 
 type MobileInstallUpdateSourceBase = {
   url: string;
@@ -23,12 +20,6 @@ export type MobileInstallUpdateSource =
 
 /** Manual destinations presented when a newer Android binary is available. */
 export const ANDROID_INSTALL_UPDATE_SOURCES: readonly MobileInstallUpdateSource[] = [
-  {
-    applicationId: ANDROID_APPLICATION_ID,
-    fallbackUrl: GOOGLE_PLAY_WEB_URL,
-    id: "google-play",
-    url: GOOGLE_PLAY_APP_URL,
-  },
   {
     id: "github",
     url: GITHUB_LATEST_RELEASE_URL,
@@ -72,7 +63,7 @@ const findAndroidReleaseAsset = (assets: unknown): MobileRelease | null => {
         !version ||
         !("browser_download_url" in asset) ||
         typeof asset.browser_download_url !== "string" ||
-        !asset.browser_download_url.startsWith("https://github.com/tianma-if/edgeever/releases/download/") ||
+        !asset.browser_download_url.startsWith("https://github.com/demonerdpity/edgeever/releases/download/") ||
         !("digest" in asset) ||
         typeof asset.digest !== "string" ||
         !/^sha256:[a-f0-9]{64}$/.test(asset.digest) ||

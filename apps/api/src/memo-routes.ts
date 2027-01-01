@@ -185,6 +185,7 @@ export const registerMemoRoutes = (
       notebookId: context.req.query("notebookId"),
       includeNotebookDescendants: context.req.query("includeDescendants") === "1",
       query,
+      searchScope: context.req.query("searchScope"),
       tag: context.req.query("tag"),
       includeTrash: context.req.query("trash") === "1",
       sort: context.req.query("sort"),

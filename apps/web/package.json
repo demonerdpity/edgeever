@@ -20,6 +20,7 @@
     "@fontsource-variable/noto-sans-sc": "^5.2.8",
     "@joplin/turndown-plugin-gfm": "1.0.68",
     "@lezer/highlight": "^1.2.3",
+    "@mermaid-js/layout-elk": "1.0.2",
     "@mixmark-io/domino": "2.2.0",
     "@noble/hashes": "2.4.0",
     "@radix-ui/react-hover-card": "^1.1.23",
@@ -32,6 +33,7 @@
     "@streamdown/code": "^1.1.1",
     "@streamdown/math": "^1.0.2",
     "@streamdown/mermaid": "^1.0.2",
+    "@terrastruct/d2": "0.3.0",
     "@tiptap/extension-code-block-lowlight": "3.31.4",
     "@tiptap/pm": "3.31.4",
     "@uiw/codemirror-themes-all": "^4.25.11",
@@ -62,6 +64,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
-    "@types/d3-dsv": "3.0.7"
+    "@types/d3-dsv": "3.0.7",
+    "jsdom": "26.1.0"
   }
 }

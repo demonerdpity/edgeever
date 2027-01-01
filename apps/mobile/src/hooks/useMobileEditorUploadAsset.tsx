@@ -98,8 +98,8 @@ const SourceRow = ({
   label: string;
   onPress: () => void;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const { resolvedTheme, appPalette } = useMobileTheme();
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   return (
     <Pressable accessibilityRole="button" onPress={onPress} style={styles.sourceRow}>
       <View style={styles.sourceIcon}>{icon}</View>
@@ -117,9 +117,9 @@ const MobileEditorUploadSourcePicker = ({
   onSelect: (source: MobileEditorUploadSource) => void;
   visible: boolean;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   return (
     <Modal animationType="fade" onRequestClose={onClose} transparent visible={visible}>
       <Pressable accessibilityLabel="关闭图片来源选择" onPress={onClose} style={styles.backdrop}>

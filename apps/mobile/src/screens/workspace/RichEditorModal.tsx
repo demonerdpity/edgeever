@@ -81,7 +81,7 @@ export const RichEditorModal = ({
 }) => {
   const { client, session } = useSession();
   const { resolvedLocale } = useMobileLocale();
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const restoredDraft = initialDraft?.expectedRevision === memo?.revision ? initialDraft : null;
   const initialContentJson = restoredDraft
     ? markdownToDoc(restoredDraft.contentMarkdown)
@@ -415,9 +415,10 @@ export const RichEditorModal = ({
         ref={editorRef}
         locale={resolvedLocale}
         theme={resolvedTheme}
+        appPalette={appPalette}
       />
     ) : null),
-    [aiPromptsJson, baseUrl, cancelSelectionAi, editorStartup.attempt, initialFocus, loadEditorResource, loadVideoThumbnail, memo?.id, requestSelectionAi, resolvedLocale, resolvedTheme, selectResource, selectVideo],
+    [aiPromptsJson, appPalette, baseUrl, cancelSelectionAi, editorStartup.attempt, initialFocus, loadEditorResource, loadVideoThumbnail, memo?.id, requestSelectionAi, resolvedLocale, resolvedTheme, selectResource, selectVideo],
   );
 
   useEffect(() => {

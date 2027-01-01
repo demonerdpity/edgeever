@@ -109,9 +109,10 @@ test("groups create-menu entries consistently across desktop and mobile without 
 });
 
 describe("NotebookPane sidebar collapse", () => {
-  test("places a desktop-only collapse control in the footer and keeps an expand control when collapsed", () => {
-    const expandedFooter = source.split('pwa.sidebarDownloadsTitle')[1]?.split(") : (")[0] ?? source;
-    const profileRow = expandedFooter.split('aria-label={t("notebookPane.profile")}')[1]?.split("</div>")[0];
+  test("keeps the profile row minimal: the trash entry sits on its right and the collapse control stays off desktop", () => {
+    const profileRow = source.split('aria-label={t("notebookPane.profile")}')[1]?.split("</div>")[0] ?? "";
+    const desktopEntry = profileRow.split("{isDesktop ? (")[1]?.split(") : null}")[0] ?? "";
+    const webEntry = profileRow.split("{!isDesktop && onToggleCollapsed ? (")[1]?.split(") : null}")[0] ?? "";
 
     expect(source).toContain("SidebarCollapseButton");
     expect(source).toContain('t(collapsed ? "notebookPane.expandSidebar" : "notebookPane.collapseSidebar")');
@@ -120,8 +121,10 @@ describe("NotebookPane sidebar collapse", () => {
     expect(source).toContain('collapsed && "hidden"');
     expect(source).toContain("<ChevronsLeft");
     expect(source).toContain("<ChevronsRight");
-    expect(profileRow).toContain("<SidebarCollapseButton");
-    expect(profileRow.indexOf('t("notebookPane.profile")')).toBeLessThan(profileRow.indexOf("<SidebarCollapseButton"));
+    expect(desktopEntry).toContain("<SidebarTrashButton");
+    expect(desktopEntry).not.toContain("<SidebarCollapseButton");
+    expect(webEntry).toContain("<SidebarCollapseButton");
+    expect(profileRow.indexOf('t("notebookPane.profile")')).toBeLessThan(profileRow.indexOf("<SidebarTrashButton"));
     expect(profileRow).toContain('data-cloud-badge="true"');
     expect(profileRow).toContain('data-cloud-tier={cloudTier}');
     expect(profileRow).toContain("{profileIcon}");
@@ -131,6 +134,11 @@ describe("NotebookPane sidebar collapse", () => {
     expect(source).toContain('data-profile-avatar-initials="true"');
     expect(source).toContain('referrerPolicy="no-referrer"');
     expect(source).toContain("icon={profileIcon}");
+  });
+
+  test("keeps the desktop sidebar top free of the tag filter and trash entries", () => {
+    expect(source).not.toContain('t("memoList.tagFilter")');
+    expect(source).not.toContain("Desktop tag filter and trash stay pinned above the scrolling tree.");
   });
 
   test("renders an icon rail of primary destinations while the notebook tree is collapsed", () => {
@@ -263,6 +271,22 @@ describe("SidebarTrashShortcut", () => {
     expect(trashShortcut).toBeDefined();
     expect(trashShortcut).toContain('t("notebookPane.emptyTrash")');
     expect(trashShortcut).not.toContain("{!active && (");
+  });
+});
+
+describe("SidebarTrashButton", () => {
+  test("opens the trash on click and offers emptying it from the context menu", () => {
+    const trashButton = source.split("const SidebarTrashButton")[1]?.split("export const SidebarSectionLabel")[0] ?? "";
+
+    expect(trashButton).toContain("onClick={onOpenTrash}");
+    expect(trashButton).toContain("onClick={onEmptyTrash}");
+    expect(trashButton).toContain('aria-current={active ? "page" : undefined}');
+    expect(trashButton).toContain("edgeever-workspace-selection");
+    expect(trashButton).toContain('t("notebookPane.trash")');
+    expect(trashButton).toContain('t("notebookPane.emptyTrash")');
+    expect(trashButton).toContain("<ContextMenuItem");
+    expect(trashButton).toContain("<TooltipContent");
+    expect(trashButton).not.toContain("rose-");
   });
 });
 

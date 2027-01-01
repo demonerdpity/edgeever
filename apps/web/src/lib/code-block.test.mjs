@@ -212,6 +212,7 @@ describe("getCodeBlockLanguageValue", () => {
     expect(getNotebookSiteCodeBlockKind(FRONT_MATTER_LANGUAGE)).toBe("frontMatter");
     expect(getNotebookSiteCodeBlockKind("mermaid")).toBe("mermaid");
     expect(getNotebookSiteCodeBlockKind("mmd")).toBe("mermaid");
+    expect(getNotebookSiteCodeBlockKind("d2")).toBe("mermaid");
     expect(getNotebookSiteCodeBlockKind("python")).toBe("code");
     expect(getNotebookSiteCodeBlockKind(null)).toBe("code");
   });
@@ -269,6 +270,7 @@ describe("code block language catalog", () => {
     "cpp",
     "csharp",
     "css",
+    "d2",
     "dart",
     "dockerfile",
     "elixir",
@@ -306,13 +308,14 @@ describe("code block language catalog", () => {
     "yaml",
   ])("supports mainstream language %s", (language) => {
     expect(CODE_BLOCK_LANGUAGES.some((option) => option.value === language)).toBe(true);
-    if (language !== "mermaid") {
+    if (language !== "mermaid" && language !== "d2") {
       expect(codeBlockLowlight.registered(language)).toBe(true);
     }
   });
 
   test("provides display labels and localizes plain text", () => {
     expect(getCodeBlockLanguageLabel("typescript")).toBe("TypeScript");
+    expect(getCodeBlockLanguageLabel("d2")).toBe("D2");
     expect(getCodeBlockLanguageLabel("js")).toBe("JavaScript");
     expect(getCodeBlockLanguageLabel("plaintext", "纯文本")).toBe("纯文本");
     expect(getCodeBlockLanguageLabel("txt", "纯文本")).toBe("纯文本");
@@ -334,7 +337,7 @@ describe("code block language catalog", () => {
   test("registers every catalog language and resolves every alias", () => {
     for (const option of CODE_BLOCK_LANGUAGES) {
       expect(getCodeBlockLanguageValue(option.value)).toBe(option.value);
-      if (option.value !== "mermaid") {
+      if (option.value !== "mermaid" && option.value !== "d2") {
         expect(codeBlockLowlight.registered(option.value)).toBe(true);
       }
     }

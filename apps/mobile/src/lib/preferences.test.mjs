@@ -156,3 +156,35 @@ test("mobile startup preferences never auto-select seeded demo notebooks in defa
   expect(source).not.toContain("feature-demos");
   expect(source).not.toContain("nb_demo_features");
 });
+
+test("app palette preference defaults to claude-warm, persists changes, and tolerates legacy or invalid storage", () => {
+  const result = Bun.spawnSync([process.execPath, "--eval", `
+    import { mock } from "bun:test";
+    import { strict as assert } from "node:assert";
+    const data = new Map();
+    let rejects = false;
+    mock.module("@react-native-async-storage/async-storage", () => ({ default: {
+      getItem: async (key) => { if (rejects) throw new Error("storage unavailable"); return data.get(key) ?? null; },
+      setItem: async (key, value) => { if (rejects) throw new Error("disk full"); data.set(key, value); },
+    } }));
+    const { readMobileAppPalette, writeMobileAppPalette, readMobileThemePreference, writeMobileThemePreference } =
+      await import(${JSON.stringify(new URL("./preferences.ts", import.meta.url).href)});
+    // Legacy installs have no palette key yet: fall back to the warm Claude paper palette.
+    assert.equal(await readMobileAppPalette(), "claude-warm");
+    await writeMobileAppPalette("morandi-blue");
+    assert.equal(await readMobileAppPalette(), "morandi-blue");
+    // Palette and light/dark preferences stay independent.
+    await writeMobileThemePreference("dark");
+    assert.equal(await readMobileThemePreference(), "dark");
+    assert.equal(await readMobileAppPalette(), "morandi-blue");
+    for (const palette of ["mist-violet", "linear-slate", "everforest-sage", "claude-warm"]) {
+      await writeMobileAppPalette(palette);
+      assert.equal(await readMobileAppPalette(), palette);
+    }
+    data.set("edgeever.mobile.appPalettePreference", "unknown-palette");
+    assert.equal(await readMobileAppPalette(), "claude-warm");
+    rejects = true;
+    assert.equal(await readMobileAppPalette(), "claude-warm");
+  `], { stdout: "pipe", stderr: "pipe" });
+  expect({ exitCode: result.exitCode, stderr: result.stderr.toString() }).toEqual({ exitCode: 0, stderr: "" });
+});

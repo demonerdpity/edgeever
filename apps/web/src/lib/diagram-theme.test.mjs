@@ -41,8 +41,11 @@ describe("diagram appearance palettes", () => {
     ]));
     expect(resolveDiagramPalette("plain", "light").topicFill).toBe("#707070");
     const globals = readGlobalsCss();
-    expect(globals).toContain(`--workspace-editor: ${DIAGRAM_CANVAS_LIGHT};`);
-    expect(globals).toContain(`--workspace-editor: ${DIAGRAM_CANVAS_DARK};`);
+    // The workspace editor follows the active app palette, while diagram canvases
+    // keep their own restrained light/dark surfaces.
+    expect(globals).toContain("--workspace-editor: #f7f4ee;");
+    expect(globals).toContain("--workspace-editor: #23211e;");
+    expect(DIAGRAM_CANVAS_LIGHT).not.toBe(DIAGRAM_CANVAS_DARK);
     for (const theme of Object.keys(DIAGRAM_THEME_PALETTES)) {
       expect(resolveDiagramPalette(theme, "light").canvas).toBe(DIAGRAM_CANVAS_LIGHT);
       expect(resolveDiagramPalette(theme, "dark").canvas).toBe(DIAGRAM_CANVAS_DARK);

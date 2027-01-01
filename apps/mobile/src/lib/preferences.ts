@@ -18,11 +18,15 @@ const CLIPBOARD_URL_DETECTION_KEY = "edgeever.mobile.clipboardUrlDetection";
 const LAST_HANDLED_CLIPBOARD_URL_KEY = "edgeever.mobile.lastHandledClipboardUrl";
 const LOCALE_PREFERENCE_KEY = "edgeever.mobile.localePreference";
 const THEME_PREFERENCE_KEY = "edgeever.mobile.themePreference";
+const APP_PALETTE_PREFERENCE_KEY = "edgeever.mobile.appPalettePreference";
 const LAST_INSTANCE_URL_KEY = "edgeever.mobile.lastInstanceUrl";
 
 export type MobileMemoListDensity = "preview" | "compact";
 export type MobileLocalePreference = "system" | "zh-CN" | "zh-TW" | "en-US" | "ja" | "pl" | "ru" | "es" | "de" | "fr";
 export type MobileThemePreference = "system" | "light" | "dark";
+export const MOBILE_APP_PALETTES = ["claude-warm", "morandi-blue", "mist-violet", "linear-slate", "everforest-sage"] as const;
+export type MobileAppPalette = (typeof MOBILE_APP_PALETTES)[number];
+export const DEFAULT_MOBILE_APP_PALETTE: MobileAppPalette = "claude-warm";
 
 export const readMobileMemoListDensity = async (): Promise<MobileMemoListDensity> => {
   const value = await AsyncStorage.getItem(MEMO_LIST_DENSITY_KEY);
@@ -112,6 +116,20 @@ export const readMobileThemePreference = async (): Promise<MobileThemePreference
 };
 
 export const writeMobileThemePreference = (theme: MobileThemePreference) => AsyncStorage.setItem(THEME_PREFERENCE_KEY, theme);
+
+const isMobileAppPalette = (value: unknown): value is MobileAppPalette =>
+  typeof value === "string" && (MOBILE_APP_PALETTES as readonly string[]).includes(value);
+
+export const readMobileAppPalette = async (): Promise<MobileAppPalette> => {
+  try {
+    const value = await AsyncStorage.getItem(APP_PALETTE_PREFERENCE_KEY);
+    return isMobileAppPalette(value) ? value : DEFAULT_MOBILE_APP_PALETTE;
+  } catch {
+    return DEFAULT_MOBILE_APP_PALETTE;
+  }
+};
+
+export const writeMobileAppPalette = (palette: MobileAppPalette) => AsyncStorage.setItem(APP_PALETTE_PREFERENCE_KEY, palette);
 
 const isMobileLocalePreference = (value: unknown): value is MobileLocalePreference =>
   value === "system" || value === "zh-CN" || value === "zh-TW" || value === "en-US" || value === "ja" || value === "pl" || value === "ru" || value === "es" || value === "de";

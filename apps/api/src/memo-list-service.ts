@@ -51,6 +51,7 @@ export type MemoSummaryRow = {
 
 type MemoListSortMode = "updated-desc" | "updated-asc" | "created-desc" | "created-asc" | "title-asc" | "title-desc";
 type MemoListFilterMode = "all" | "tagged" | "untagged" | "pinned";
+export type MemoListSearchScope = "all" | "title" | "content";
 
 type MemoListCursor = {
   sort: MemoListSortMode;
@@ -75,6 +76,8 @@ export type ListMemosInput = {
   notebookId?: string;
   includeNotebookDescendants?: boolean;
   query?: string;
+  /** `title` matches note titles only; `content` keeps the full-text search. */
+  searchScope?: string;
   tag?: string;
   includeTrash?: boolean;
   sort?: string;
@@ -152,6 +155,9 @@ const isTitleSort = (sort: MemoListSortMode): sort is "title-asc" | "title-desc"
 
 const normalizeMemoListFilter = (value: string | undefined): MemoListFilterMode =>
   value === "tagged" || value === "untagged" || value === "pinned" ? value : "all";
+
+const normalizeMemoListSearchScope = (value: string | undefined): MemoListSearchScope =>
+  value === "title" || value === "content" ? value : "all";
 
 
 const encodeMemoListCursor = (
@@ -240,6 +246,9 @@ export const listMemos = async (
   const allNotesUserId = scope === "all-notes" ? input.userId : undefined;
   const sort = normalizeMemoListSort(input.sort);
   const filter = normalizeMemoListFilter(input.filter);
+  // Title-only search skips the FTS index (which also covers body and tags)
+  // and matches the raw title, as the quick switcher's filename mode expects.
+  const titleOnlySearch = normalizeMemoListSearchScope(input.searchScope) === "title";
   const limit = clampNumber(input.limit ?? DEFAULT_MEMO_LIST_LIMIT, 1, MAX_MEMO_LIST_LIMIT);
   const cursor = decodeMemoListCursor(input.cursor, sort);
   const deletedClause = includeTrash ? "m.is_deleted = 1" : "m.is_deleted = 0";
@@ -454,7 +463,7 @@ export const listMemos = async (
       };
     };
 
-    if (searchQuery.strict) {
+    if (searchQuery.strict && !titleOnlySearch) {
       const runFtsSearch = async (ftsExpr: string, relaxedMode: boolean) => {
         const searchPrefix = [ftsExpr, likeQuery, likeQuery, likeQuery, ...tableMatches.bindings];
         const ranking = buildSearchRanking(relaxedMode, relaxedMode);
@@ -552,10 +561,14 @@ export const listMemos = async (
       return finish(result.rows, result.totalCount, usedRelaxed);
     }
 
-    const searchClause = `(m.title LIKE ? ESCAPE '\\' OR mc.content_text LIKE ? ESCAPE '\\' OR m.tags_json LIKE ? ESCAPE '\\'
+    const searchClause = titleOnlySearch
+      ? `(m.title LIKE ? ESCAPE '\\')`
+      : `(m.title LIKE ? ESCAPE '\\' OR mc.content_text LIKE ? ESCAPE '\\' OR m.tags_json LIKE ? ESCAPE '\\'
       OR m.id IN (SELECT table_id FROM (${tableMatches.sql})))`;
     const searchConditions = [...baseConditions, searchClause];
-    const searchBinds = [...baseBinds, likeQuery, likeQuery, likeQuery, ...tableMatches.bindings];
+    const searchBinds = titleOnlySearch
+      ? [...baseBinds, likeQuery]
+      : [...baseBinds, likeQuery, likeQuery, likeQuery, ...tableMatches.bindings];
     const ranking = buildSearchRanking(false, false);
     const outerWhere = ranking.cursorConditions.length ? ranking.cursorConditions : ["1 = 1"];
     const [rows, totalRow] = await Promise.all([

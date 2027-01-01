@@ -19,6 +19,7 @@ import type {
 } from "@edgeever/shared/note-image-card";
 import type { DOMImperativeFactory, DOMProps } from "expo/dom";
 import type { Ref } from "react";
+import type { MobileAppPalette } from "../../lib/preferences";
 
 export type EditorDoc = TiptapDoc;
 
@@ -59,6 +60,7 @@ export type LocalTiptapEditorProps = {
   ref: Ref<LocalTiptapEditorRef>;
   locale: MobileEditorLocale;
   theme: "light" | "dark";
+  appPalette?: MobileAppPalette;
   /** Live-switchable. The same DomWebView stays mounted across viewer → editor. */
   mode?: "editor" | "viewer";
   aiPromptsJson?: string;
@@ -85,6 +87,7 @@ export type MermaidRendererProps = {
   mode: "mermaid-renderer";
   onRendered: (resultsJson: string) => Promise<void>;
   theme: "light" | "dark";
+  appPalette?: MobileAppPalette;
 };
 
 export const CHANGE_IDLE_MS = 500;

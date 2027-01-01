@@ -246,7 +246,7 @@ describe("signed community registry", () => {
     expect(requestedUrls[0]).toContain("registry.json");
   });
 
-  test("keeps startup official sync on the bundled registry", () => {
+  test("does not sync the official marketplace at startup in this fork", () => {
     const host = [
       readFileSync(new URL("./plugin-host.ts", import.meta.url), "utf8"),
       readFileSync(new URL("./plugin-host-catalog.ts", import.meta.url), "utf8"),
@@ -263,7 +263,7 @@ describe("signed community registry", () => {
     expect(host).not.toContain("loadResolvedPluginMarketplace");
     expect(host).not.toContain("loadDisplayPluginMarketplace");
     expect(host).not.toContain("getCommunityPluginRegistry");
-    expect(workspace).toContain("loadResolvedPluginMarketplace");
+    expect(workspace).not.toContain("loadResolvedPluginMarketplace");
     expect(workspace).not.toContain("loadDisplayPluginMarketplace");
     expect(workspace).not.toContain("getCommunityPluginRegistry");
   });

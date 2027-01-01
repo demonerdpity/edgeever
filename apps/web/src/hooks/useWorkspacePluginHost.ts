@@ -2,17 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { PluginNotificationInput, PluginPanelOpenOptions } from "@edgeever/plugin-api";
 import { api, getOrCreateClientDeviceId } from "@/lib/api";
-import { isBrowserOffline } from "@/lib/network-status";
 import { createPluginAiAdapter, formatPluginLocalAgentError } from "@/lib/plugins/plugin-ai-adapter";
 import { createPluginCatalogAdapter } from "@/lib/plugins/plugin-catalog-sync";
 import { EdgeEverPluginHost, type RegisteredPluginPanel, type RegisteredPluginSidebarView } from "@/lib/plugins/plugin-host";
-import { loadResolvedPluginMarketplace } from "@/lib/plugins/plugin-marketplace";
 import { PluginNoticeManager } from "@/lib/plugins/plugin-notice-toast";
 import { createPluginScheduleAdapter } from "@/lib/plugins/plugin-schedule-adapter";
 import { createDesktopAgentSessionsAdapter } from "@/lib/plugins/plugin-agent-sessions-adapter";
 import { createDesktopWindowMaterialAdapter } from "@/lib/plugins/plugin-window-material-adapter";
-import { hasAcknowledgedPluginTrustWarning } from "@/lib/plugins/plugin-trust";
-import { updateOfficialMarketplacePlugins } from "@/lib/plugins/plugin-updates";
 import { createPublicNetworkAdapter } from "@/lib/plugins/public-network-adapter";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { useDesktopConnectorScheduler } from "./useDesktopConnectorScheduler";
@@ -155,48 +151,10 @@ export const useWorkspacePluginHost = ({
     };
   }, [pluginHost]);
 
-  useEffect(() => {
-    if (!pluginHostReady) return;
-    let active = true;
-    let running = false;
-    let lastCheckedAt = Number.NEGATIVE_INFINITY;
-    const updateOfficialPlugins = async () => {
-      if (!active || running || document.visibilityState === "hidden" || isBrowserOffline()) return;
-      running = true;
-      try {
-        const pendingTrustPluginIds = await pluginHost.syncFromCatalog();
-        if (active && pendingTrustPluginIds.length > 0 && !hasAcknowledgedPluginTrustWarning()) {
-          setPendingCatalogTrustPluginIds(pendingTrustPluginIds);
-        }
-        await pluginHost.refreshStaleManifests().catch(() => undefined);
-        // Catalog enable/disable changes remain immediate on focus. Only the
-        // release/package update lookup is throttled.
-        if (Date.now() - lastCheckedAt < 5 * 60_000) return;
-        lastCheckedAt = Date.now();
-        const marketplace = await loadResolvedPluginMarketplace();
-        await updateOfficialMarketplacePlugins(pluginHost, marketplace.entries);
-        const firstResolutionError = Object.entries(marketplace.resolutionErrors)[0];
-        if (firstResolutionError) {
-          console.error(`Official plugin ${firstResolutionError[0]} update resolution failed.`, firstResolutionError[1]);
-        }
-      } catch (error) {
-        console.error("Official plugin update check failed.", error);
-      } finally {
-        running = false;
-      }
-    };
-    const handleFocus = () => { void updateOfficialPlugins(); };
-    const intervalId = window.setInterval(() => void updateOfficialPlugins(), 30 * 60_000);
-    window.addEventListener("focus", handleFocus);
-    void updateOfficialPlugins();
-    return () => {
-      active = false;
-      window.clearInterval(intervalId);
-      window.removeEventListener("focus", handleFocus);
-    };
-  }, [pluginHost, pluginHostReady]);
-
-  usePluginMarketplaceCache({ enabled: pluginHostReady, host: pluginHost });
+  // The official plugin marketplace and community store are disabled for this
+  // fork: no background fetch of remote plugin catalogs. Locally installed
+  // extensions still activate above via pluginHost.activateEnabled().
+  usePluginMarketplaceCache({ enabled: false, host: pluginHost });
 
   const scheduledTasksQuery = useQuery({
     queryKey: ["scheduled-tasks", scheduledTaskDeviceId],

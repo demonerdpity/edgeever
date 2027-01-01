@@ -311,8 +311,8 @@ export const MobileAttachmentCard = ({
   onOpen: () => void;
   target: MobileAttachmentTarget;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const { resolvedTheme, appPalette } = useMobileTheme();
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   const { resolvedLocale } = useMobileLocale();
   const extension = target.filename.includes(".") ? target.filename.split(".").pop()?.toUpperCase() : "FILE";
   const longPressAtRef = useRef(0);
@@ -366,12 +366,12 @@ export const MobileResourceActions = ({
   onSaveAs,
   target,
 }: MobileResourceActionsProps) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   const { resolvedLocale } = useMobileLocale();
   const labels = copy[resolvedLocale];
-  const selectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const selectionColor = paletteColors.text;
   const [mode, setMode] = useState<"actions" | "rename" | "downloading">("actions");
   const [filename, setFilename] = useState("");
   const [pending, setPending] = useState(false);

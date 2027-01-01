@@ -1,8 +1,8 @@
-import { Suspense, useContext, useEffect, useRef, useState } from "react";
+import { Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronsDownUp, ChevronsUpDown, CircleAlert, Code2, Copy, Maximize2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
-import { MERMAID_THEME_PALETTES, useMermaidTheme } from "./ThemeProvider";
+import { MERMAID_THEME_PALETTES, useAppearanceTheme, useMermaidTheme } from "./ThemeProvider";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -20,6 +20,7 @@ import { AllCodeBlocksCollapseContext } from "@/lib/all-code-blocks-collapse";
 import { CodeCollapseMinLinesContext } from "@/lib/code-collapse-min-lines";
 import { deleteCodeBlockAt, getCodeBlockLanguageValue, insertBlankLineBetweenCodeBlocks, rememberCodeBlockLanguage, syncNoteCodeBlockLanguages } from "@/lib/code-block";
 import { mermaidDisplayScale } from "@/lib/mermaid-svg";
+import { resolveSemanticDiagramColors } from "@/lib/mermaid-theme";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 
 const MermaidViewer = lazyWithRetry(() =>
@@ -76,11 +77,18 @@ const CodeBlockGapButton = ({ label, onInsert }: { label: string; onInsert: () =
 export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: NodeViewProps) => {
   const { t } = useTranslation();
   const { mermaidTheme } = useMermaidTheme();
+  const { appPalette, resolvedTheme } = useAppearanceTheme();
+  const semanticColors = useMemo(
+    () => resolveSemanticDiagramColors({ mermaidTheme, appPalette, resolvedTheme }),
+    [appPalette, mermaidTheme, resolvedTheme],
+  );
   const rawLanguage = typeof node.attrs.language === "string" ? node.attrs.language : null;
   const language = getCodeBlockLanguageValue(rawLanguage);
   const title = normalizeCodeBlockTitle(node.attrs.title);
   const source = node.textContent.trim();
   const isMermaid = language === "mermaid";
+  const isD2 = language === "d2";
+  const isDiagram = isMermaid || isD2;
   const changeLanguage = (nextLanguage: string) => {
     rememberCodeBlockLanguage(nextLanguage);
     updateAttributes({ language: nextLanguage });
@@ -129,6 +137,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   const [sourceVisible, setSourceVisible] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [renderState, setRenderState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [renderError, setRenderError] = useState("");
   const [isInViewport, setIsInViewport] = useState(
     () => typeof IntersectionObserver === "undefined",
   );
@@ -142,7 +151,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   const collapseMinLines = useContext(CodeCollapseMinLinesContext);
   const [collapsed, setCollapsed] = useState(() => (allCodeBlocksCollapse ? allCodeBlocksCollapse.collapsed : defaultCollapsed));
   // shortcut: counts source lines, so a single very long wrapped line is not collapsible, upgrade to a scrollHeight probe if that matters.
-  const collapsible = !isMermaid && node.textContent.split("\n").length > collapseMinLines;
+  const collapsible = !isDiagram && node.textContent.split("\n").length > collapseMinLines;
   // The rendered state, not the stored intent: a caret inside a collapsed block shows it
   // expanded, and the button has to describe and toggle what the reader actually sees.
   const isCollapsed = collapsible && collapsed && !caretInside;
@@ -181,7 +190,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   }, [collapsible, editor, getPos, isEditable, node.nodeSize]);
 
   useEffect(() => {
-    if (!isMermaid || !source) {
+    if (!isDiagram || !source) {
       const fallback = typeof IntersectionObserver === "undefined";
       isInViewportRef.current = fallback;
       setIsInViewport(fallback);
@@ -206,7 +215,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     );
     observer.observe(preview);
     return () => observer.disconnect();
-  }, [isMermaid, source]);
+  }, [isDiagram, source]);
 
   useEffect(() => {
     const preview = previewRef.current;
@@ -280,13 +289,14 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   }, [editor, getPos, isCollapsed, isEditable, node.nodeSize]);
 
   useEffect(() => {
-    if (!isMermaid || !source) {
+    if (!isDiagram || !source) {
       renderedKeyRef.current = null;
       setSvg("");
+      setRenderError("");
       setRenderState("idle");
       return;
     }
-    const renderKey = `${mermaidTheme}\n${source}`;
+    const renderKey = `${language}\n${mermaidTheme}\n${appPalette}\n${resolvedTheme}\n${source}`;
     if (!isInViewport || renderedKeyRef.current === renderKey) {
       return;
     }
@@ -295,41 +305,41 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     const timer = window.setTimeout(() => {
       if (!isInViewportRef.current) return;
       setRenderState("loading");
+      setRenderError("");
       const palette = MERMAID_THEME_PALETTES[mermaidTheme];
 
-      void import("@/lib/mermaid-renderer")
-        .then(({ MermaidRenderSkippedError, renderThemedMermaidSvg }) =>
-          renderThemedMermaidSvg(source, {
-            palette,
-            font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
-            padding: 24,
-            shouldStart: () => !cancelled && isInViewportRef.current,
-          })
-            .then((nextSvg) => {
-              if (!cancelled) {
-                renderedKeyRef.current = renderKey;
-                setSvg(nextSvg);
-                setRenderState("ready");
-              }
-            })
-            .catch((error) => {
-              if (!cancelled) {
-                if (error instanceof MermaidRenderSkippedError) {
-                  setRenderState((current) => (current === "loading" ? "idle" : current));
-                  return;
-                }
-                renderedKeyRef.current = renderKey;
-                setSvg("");
-                setRenderState("error");
-              }
+      const render = isD2
+        ? import("@/lib/d2-renderer").then(({ renderThemedD2Svg }) =>
+            renderThemedD2Svg(source, { colors: semanticColors }),
+          )
+        : import("@/lib/mermaid-renderer").then(({ renderThemedMermaidSvg }) =>
+            renderThemedMermaidSvg(source, {
+              palette,
+              font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
+              padding: 24,
+              semanticColors,
+              shouldStart: () => !cancelled && isInViewportRef.current,
             }),
-        )
-        .catch(() => {
+          );
+
+      void render
+        .then((nextSvg) => {
           if (!cancelled) {
             renderedKeyRef.current = renderKey;
-            setSvg("");
-            setRenderState("error");
+            setSvg(nextSvg);
+            setRenderState("ready");
           }
+        })
+        .catch((error: unknown) => {
+          if (cancelled) return;
+          if (error instanceof Error && error.name === "MermaidRenderSkippedError") {
+            setRenderState((current) => (current === "loading" ? "idle" : current));
+            return;
+          }
+          renderedKeyRef.current = renderKey;
+          setSvg("");
+          setRenderError(isD2 && error instanceof Error ? error.message : "");
+          setRenderState("error");
         });
     }, 300);
 
@@ -337,17 +347,17 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [isInViewport, isMermaid, mermaidTheme, source]);
+  }, [appPalette, isDiagram, isD2, isInViewport, language, mermaidTheme, resolvedTheme, semanticColors, source]);
 
   return (
     <NodeViewWrapper
       ref={wrapperRef}
-      className={isMermaid
+      className={isDiagram
         ? `edgeever-mermaid-code-block${sourceVisible ? " is-source-visible" : ""}`
         : `edgeever-code-block${isCollapsed ? " is-collapsed" : ""}`}
       data-language={language}
     >
-      {isMermaid ? (
+      {isDiagram ? (
         <TooltipProvider delayDuration={0} skipDelayDuration={0}>
           <div className="edgeever-mermaid-header" contentEditable={false}>
             <CodeBlockHeading
@@ -564,22 +574,23 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
           </div>
         </TooltipProvider>
       )}
-      {isMermaid && (
+      {isDiagram && (
         <div
           ref={previewRef}
           className="edgeever-mermaid-preview"
           contentEditable={false}
           aria-label={t("editorToolbar.mermaidPreview")}
-          style={{ backgroundColor: MERMAID_THEME_PALETTES[mermaidTheme].bg }}
+          style={{ backgroundColor: semanticColors.canvas }}
         >
           {!source && <p className="edgeever-mermaid-message">{t("editorToolbar.mermaidEmpty")}</p>}
           {source && renderState !== "error" && !svg && (
             <p className="edgeever-mermaid-message">{t("editorToolbar.mermaidRendering")}</p>
           )}
           {renderState === "error" && (
-            <p className="edgeever-mermaid-error" role="alert">
-              {t("editorToolbar.mermaidInvalid")}
-            </p>
+            <div className="edgeever-mermaid-error" role="alert">
+              <p>{t("editorToolbar.mermaidInvalid")}</p>
+              {renderError && <pre>{renderError}</pre>}
+            </div>
           )}
           {svg && (
             <div
@@ -592,12 +603,12 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
         </div>
       )}
       <NodeViewContent
-        className={isMermaid ? "edgeever-code-source edgeever-mermaid-source" : "edgeever-code-source"}
+        className={isDiagram ? "edgeever-code-source edgeever-mermaid-source" : "edgeever-code-source"}
         role="textbox"
         autoCapitalize="none"
         autoCorrect="off"
         spellCheck={false}
-        aria-label={isMermaid ? t("editorToolbar.mermaidSource") : undefined}
+        aria-label={isDiagram ? t("editorToolbar.mermaidSource") : undefined}
         aria-multiline="true"
         aria-readonly={!isEditable}
       />
@@ -607,11 +618,11 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
           onInsert={insertBlankLineAfterBlock}
         />
       )}
-      {isMermaid && svg && viewerOpen && (
+      {isDiagram && svg && viewerOpen && (
         <Suspense fallback={null}>
           <MermaidViewer
             closeLabel={t("editorToolbar.mermaidCloseViewer")}
-            fallbackBackgroundColor={MERMAID_THEME_PALETTES[mermaidTheme].bg}
+            fallbackBackgroundColor={semanticColors.canvas}
             open={viewerOpen}
             resetZoomLabel={t("editorToolbar.mermaidResetZoom")}
             svg={svg}

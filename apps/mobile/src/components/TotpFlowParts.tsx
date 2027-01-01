@@ -5,6 +5,7 @@ import { Keyboard, Linking, Share, StyleSheet, View, type StyleProp, type TextSt
 import QRCode from "react-native-qrcode-svg";
 import { getMobileCatalog, formatMobileCopy, useMobileLocale } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import {
   formatRecoveryCodesText,
   formatTotpManualKey,
@@ -30,8 +31,8 @@ const usePrimaryButtonStyle = () =>
 
 export const useTwoFactorCopy = () => {
   const { resolvedLocale } = useMobileLocale();
-  const { resolvedTheme } = useMobileTheme();
-  refreshTotpFlowThemeStyles(resolvedTheme);
+  const { resolvedTheme, appPalette } = useMobileTheme();
+  refreshTotpFlowThemeStyles(resolvedTheme, appPalette);
   return { locale: resolvedLocale, t: getMobileCatalog(resolvedLocale).twoFactor };
 };
 
@@ -86,8 +87,8 @@ export const TotpCodeInput = ({
   onSubmit?: () => void;
   value: string;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const selectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const { paletteColors } = useMobileTheme();
+  const selectionColor = paletteColors.text;
   return (
     <View style={totpStyles.field}>
       <Text style={totpStyles.label}>{label}</Text>
@@ -134,8 +135,8 @@ export const TotpRecoveryCodeInput = ({
   onSubmit?: () => void;
   value: string;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const selectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const { paletteColors } = useMobileTheme();
+  const selectionColor = paletteColors.text;
   return (
     <View style={totpStyles.field}>
       <Text style={totpStyles.label}>{label}</Text>
@@ -160,8 +161,8 @@ export const TotpRecoveryCodeInput = ({
 };
 
 export const TotpPasswordInput = ({ label, onChangeText, value }: { label: string; onChangeText: (value: string) => void; value: string }) => {
-  const { resolvedTheme } = useMobileTheme();
-  const selectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const { paletteColors } = useMobileTheme();
+  const selectionColor = paletteColors.text;
   return (
     <View style={totpStyles.field}>
       <Text style={totpStyles.label}>{label}</Text>
@@ -396,10 +397,12 @@ const baseTotpFlowStyles = StyleSheet.create({
 
 let totpStyles = baseTotpFlowStyles;
 let totpFlowStylesTheme: MobileResolvedTheme = "light";
+let totpFlowStylesPalette: MobileAppPalette | null = null;
 
-const refreshTotpFlowThemeStyles = (theme: MobileResolvedTheme) => {
-  if (totpFlowStylesTheme !== theme) {
-    totpStyles = resolveMobileThemeStyles(baseTotpFlowStyles, theme);
+const refreshTotpFlowThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (totpFlowStylesTheme !== theme || totpFlowStylesPalette !== appPalette) {
+    totpStyles = resolveMobileThemeStyles(baseTotpFlowStyles, theme, appPalette);
     totpFlowStylesTheme = theme;
+    totpFlowStylesPalette = appPalette;
   }
 };

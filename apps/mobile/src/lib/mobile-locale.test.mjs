@@ -199,6 +199,21 @@ describe("mobile locale translation", () => {
     }
   });
 
+  test("translates appearance palette copy across locales", () => {
+    const keys = ["配色主题", "Claude 暖纸", "莫兰迪蓝", "雾霭紫", "Linear 石板", "森系鼠尾草"];
+    const sameInTraditionalChinese = new Set(["Linear 石板"]);
+    for (const locale of ["en-US", "ja", "pl", "zh-TW", "ru", "es", "de", "fr"]) {
+      const untranslated = keys.filter((key) => translateMobileText(key, locale) === key
+        && !(locale === "zh-TW" && sameInTraditionalChinese.has(key)));
+      expect({ locale, untranslated }).toEqual({ locale, untranslated: [] });
+    }
+    expect(translateMobileText("配色主题", "zh-CN")).toBe("配色主题");
+    expect(translateMobileText("Claude 暖纸", "en-US")).toBe("Claude Warm");
+    expect(translateMobileText("配色主题", "zh-TW")).toBe("配色主題");
+    expect(translateMobileText("莫兰迪蓝", "ja")).toBe("モランディブルー");
+    expect(translateMobileText("Linear 石板", "pl")).toBe("Linear Łupek");
+  });
+
   test("translates batch move feedback and error copy", () => {
     for (const locale of ["en-US", "ja", "pl", "zh-TW"]) {
       expect(translateMobileText("移动失败，请重试", locale)).not.toBe("移动失败，请重试");

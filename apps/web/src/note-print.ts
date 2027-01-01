@@ -2,6 +2,8 @@ import { Handler, Previewer, registerHandlers } from "pagedjs";
 import hljs from "highlight.js/lib/common";
 import { MERMAID_THEME_PALETTES } from "@/components/ThemeProvider";
 import { renderThemedMermaidSvg } from "@/lib/mermaid-renderer";
+import { renderThemedD2Svg } from "@/lib/d2-renderer";
+import { defaultSemanticDiagramColors } from "@/lib/mermaid-theme";
 import {
   NOTE_PRINT_MESSAGE,
   NOTE_PRINT_READY_MESSAGE,
@@ -54,6 +56,7 @@ const setText = (element: HTMLElement | null, value: string) => {
 const renderMermaidBlocks = async (root: HTMLElement, theme: MermaidThemeName, font: string) => {
   const blocks = Array.from(root.querySelectorAll<HTMLElement>("pre > code.language-mermaid"));
   const palette = MERMAID_THEME_PALETTES[theme] ?? MERMAID_THEME_PALETTES["zinc-light"];
+  const semanticColors = defaultSemanticDiagramColors(theme ?? "zinc-light");
   await Promise.all(blocks.map(async (code) => {
     const source = code.textContent?.trim();
     const container = code.closest("pre");
@@ -66,6 +69,7 @@ const renderMermaidBlocks = async (root: HTMLElement, theme: MermaidThemeName, f
         palette,
         font,
         padding: 24,
+        semanticColors,
       });
       const figure = document.createElement("figure");
       figure.className = "edgeever-print-mermaid";
@@ -77,8 +81,30 @@ const renderMermaidBlocks = async (root: HTMLElement, theme: MermaidThemeName, f
   }));
 };
 
+const renderD2Blocks = async (root: HTMLElement, theme: MermaidThemeName) => {
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>("pre > code.language-d2"));
+  const semanticColors = defaultSemanticDiagramColors(theme ?? "zinc-light");
+  await Promise.all(blocks.map(async (code) => {
+    const source = code.textContent?.trim();
+    const container = code.closest("pre");
+    if (!source || !container) {
+      return;
+    }
+
+    try {
+      const svg = await renderThemedD2Svg(source, { colors: semanticColors });
+      const figure = document.createElement("figure");
+      figure.className = "edgeever-print-mermaid edgeever-print-d2";
+      figure.innerHTML = svg;
+      container.replaceWith(figure);
+    } catch {
+      // Keep invalid D2 source readable in the printed document.
+    }
+  }));
+};
+
 const highlightCodeBlocks = (root: HTMLElement) => {
-  root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid)").forEach((code) => {
+  root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid):not(.language-d2)").forEach((code) => {
     hljs.highlightElement(code);
   });
 };
@@ -150,7 +176,10 @@ const renderPreview = async (payload: NotePrintPayload) => {
 
   const source = buildSource(payload);
   const printFont = payload.appearance.fontFamily ?? PRINT_FONT_FAMILY;
-  await renderMermaidBlocks(source, payload.appearance.mermaidTheme, printFont);
+  await Promise.all([
+    renderMermaidBlocks(source, payload.appearance.mermaidTheme, printFont),
+    renderD2Blocks(source, payload.appearance.mermaidTheme),
+  ]);
   highlightCodeBlocks(source);
   await Promise.all([
     waitForPrintFonts(source.textContent ?? "", payload.appearance.fontId),

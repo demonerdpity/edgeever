@@ -18,6 +18,7 @@ import {
 } from "../lib/mobile-cloud-account";
 import { formatMobileCopy, getMobileCatalog, useMobileLocale, type MobileLocale } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import { useSession } from "../lib/session";
 
 const CLOUD_PROVIDERS: Array<{ key: MobileCloudAuthProvider; label: string }> = [
@@ -394,8 +395,8 @@ export const CloudAccountSettingsPanel = ({
   onAccountEmailResolved?: (email: string | null) => void;
   onSignOut: () => void;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  refreshCloudAccountStyles(resolvedTheme);
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
+  refreshCloudAccountStyles(resolvedTheme, appPalette);
   const { resolvedLocale } = useMobileLocale();
   const catalog = getMobileCatalog(resolvedLocale);
   const copy = catalog.cloudAccount;
@@ -536,10 +537,10 @@ export const CloudAccountSettingsPanel = ({
   const identities = statusQuery.data?.account.identities ?? [];
   const linkedByProvider = new Map(identities.map((item) => [item.provider, item]));
   const canUnlink = identities.length > 1;
-  const iconColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
+  const iconColor = paletteColors.textSecondary;
   const dangerColor = resolvedTheme === "dark" ? "#fca5a5" : "#dc2626";
-  const chevronColor = "#94a3b8";
-  const inputSelectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const chevronColor = paletteColors.textTertiary;
+  const inputSelectionColor = paletteColors.text;
   const emailMatches = Boolean(
     resolvedEmail && confirmEmail.trim().toLowerCase() === resolvedEmail.toLowerCase(),
   );
@@ -1093,10 +1094,12 @@ const baseCloudAccountStyles = StyleSheet.create({
 
 let styles = baseCloudAccountStyles;
 let cloudAccountStylesTheme: MobileResolvedTheme = "light";
+let cloudAccountStylesPalette: MobileAppPalette | null = null;
 
-const refreshCloudAccountStyles = (theme: MobileResolvedTheme) => {
-  if (cloudAccountStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseCloudAccountStyles, theme);
+const refreshCloudAccountStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (cloudAccountStylesTheme !== theme || cloudAccountStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseCloudAccountStyles, theme, appPalette);
     cloudAccountStylesTheme = theme;
+    cloudAccountStylesPalette = appPalette;
   }
 };

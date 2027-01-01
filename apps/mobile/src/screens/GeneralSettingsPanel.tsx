@@ -10,8 +10,8 @@ import {
   getMobileAttachmentCacheBytes,
 } from "../lib/mobile-attachments";
 import { getMobileCatalog, useMobileLocale } from "../lib/mobile-locale";
-import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
-import type { MobileLocalePreference, MobileThemePreference } from "../lib/preferences";
+import { getMobilePaletteColors, resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import { MOBILE_APP_PALETTES, type MobileAppPalette, type MobileLocalePreference, type MobileThemePreference } from "../lib/preferences";
 import { NotebookPickerModal } from "./WorkspacePickers";
 
 const MOBILE_THEME_OPTIONS: Array<{ label: string; value: MobileThemePreference }> = [
@@ -19,6 +19,14 @@ const MOBILE_THEME_OPTIONS: Array<{ label: string; value: MobileThemePreference 
   { label: "浅色", value: "light" },
   { label: "深色", value: "dark" },
 ];
+
+const MOBILE_APP_PALETTE_LABELS: Record<MobileAppPalette, string> = {
+  "claude-warm": "Claude 暖纸",
+  "morandi-blue": "莫兰迪蓝",
+  "mist-violet": "雾霭紫",
+  "linear-slate": "Linear 石板",
+  "everforest-sage": "森系鼠尾草",
+};
 
 const MOBILE_LOCALE_OPTIONS: Array<{ label: string; value: MobileLocalePreference }> = [
   { label: "跟随系统", value: "system" },
@@ -72,8 +80,15 @@ export const GeneralSettingsPanel = ({
   startupNotebook,
   tapBodyToEditEnabled,
 }: GeneralSettingsPanelProps) => {
-  const { preference: themePreference, resolvedTheme, setPreference: setThemePreference } = useMobileTheme();
-  refreshGeneralSettingsThemeStyles(resolvedTheme);
+  const {
+    preference: themePreference,
+    resolvedTheme,
+    appPalette,
+    paletteColors,
+    setPreference: setThemePreference,
+    setAppPalette,
+  } = useMobileTheme();
+  refreshGeneralSettingsThemeStyles(resolvedTheme, appPalette);
   const { resolvedLocale, translate } = useMobileLocale();
   const startupCopy = getMobileCatalog(resolvedLocale).settings.startupNotebook;
   const [activeSheet, setActiveSheet] = useState<PickerSheetKind>(null);
@@ -85,13 +100,11 @@ export const GeneralSettingsPanel = ({
   const fixedNotebook = startupNotebookOptions.find(({ id }) => id === startupPreference?.notebookId);
   const activeThemeLabel = MOBILE_THEME_OPTIONS.find((option) => option.value === themePreference)?.label ?? "跟随系统";
   const activeLocaleLabel = MOBILE_LOCALE_OPTIONS.find((option) => option.value === localePreference)?.label ?? "跟随系统";
-  const checkIconColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
-  const chevronColor = "#94a3b8";
-  const switchTrackColor = resolvedTheme === "dark"
-    ? { false: "#383a3d", true: "#64748b" }
-    : { false: "#cbd5e1", true: "#525252" };
-  const switchThumbColor = resolvedTheme === "dark" ? "#f2f2f2" : "#ffffff";
-  const switchIosBg = resolvedTheme === "dark" ? "#383a3d" : "#cbd5e1";
+  const checkIconColor = paletteColors.text;
+  const chevronColor = paletteColors.textTertiary;
+  const switchTrackColor = { false: paletteColors.borderStrong, true: paletteColors.accent };
+  const switchThumbColor = "#ffffff";
+  const switchIosBg = paletteColors.borderStrong;
 
   useEffect(() => {
     if (!active) return;
@@ -128,6 +141,14 @@ export const GeneralSettingsPanel = ({
           label="外观"
           onPress={() => setActiveSheet("theme")}
           value={activeThemeLabel}
+        />
+        <RowDivider />
+        <PaletteSelector
+          appPalette={appPalette}
+          onSelect={setAppPalette}
+          resolvedTheme={resolvedTheme}
+          selectedColors={paletteColors}
+          translate={translate}
         />
         <RowDivider />
         <SelectRow
@@ -304,6 +325,56 @@ const SettingsSection = ({ children, title }: { children: ReactNode; title: stri
 );
 
 const RowDivider = () => <View style={styles.rowDivider} />;
+
+const PaletteSelector = ({
+  appPalette,
+  onSelect,
+  resolvedTheme,
+  selectedColors,
+  translate,
+}: {
+  appPalette: MobileAppPalette;
+  onSelect: (palette: MobileAppPalette) => void;
+  resolvedTheme: MobileResolvedTheme;
+  selectedColors: ReturnType<typeof getMobilePaletteColors>;
+  translate: (value: string) => string;
+}) => (
+  <View style={styles.paletteBlock}>
+    <Text style={styles.rowTitle}>配色主题</Text>
+    <ScrollView
+      contentContainerStyle={styles.paletteRow}
+      horizontal
+      showsHorizontalScrollIndicator={false}
+    >
+      {MOBILE_APP_PALETTES.map((palette) => {
+        const colors = getMobilePaletteColors(resolvedTheme, palette);
+        const active = palette === appPalette;
+        const label = MOBILE_APP_PALETTE_LABELS[palette];
+        return (
+          <Pressable
+            accessibilityLabel={translate(label)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: active }}
+            key={palette}
+            onPress={() => onSelect(palette)}
+            style={({ pressed }) => [
+              styles.paletteOption,
+              active && { backgroundColor: selectedColors.accentSoft, borderColor: selectedColors.accent },
+              pressed && styles.pressed,
+            ]}
+          >
+            <View style={styles.paletteDots}>
+              <View style={[styles.paletteDot, { backgroundColor: colors.canvas, borderColor: colors.border }]} />
+              <View style={[styles.paletteDot, { backgroundColor: colors.accent, borderColor: colors.accent }]} />
+            </View>
+            <Text style={[styles.paletteLabel, active && { color: selectedColors.text }]}>{label}</Text>
+            {active ? <Check color={selectedColors.accent} size={14} /> : null}
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  </View>
+);
 
 const SelectRow = ({
   chevronColor,
@@ -535,6 +606,41 @@ const baseGeneralSettingsStyles = StyleSheet.create({
     flexShrink: 1,
     fontSize: 14,
   },
+  paletteBlock: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+  },
+  paletteRow: {
+    gap: 8,
+    paddingRight: 4,
+  },
+  paletteOption: {
+    alignItems: "center",
+    backgroundColor: "#f8fafc",
+    borderColor: "#e2e8f0",
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  paletteDots: {
+    flexDirection: "row",
+    gap: 3,
+  },
+  paletteDot: {
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 14,
+    width: 14,
+  },
+  paletteLabel: {
+    color: "#525b66",
+    fontSize: 12,
+    fontWeight: "600",
+  },
   errorText: {
     color: "#dc2626",
     fontSize: 12,
@@ -618,10 +724,12 @@ const baseGeneralSettingsStyles = StyleSheet.create({
 
 let styles = baseGeneralSettingsStyles;
 let generalSettingsStylesTheme: MobileResolvedTheme = "light";
+let generalSettingsStylesPalette: MobileAppPalette | null = null;
 
-const refreshGeneralSettingsThemeStyles = (theme: MobileResolvedTheme) => {
-  if (generalSettingsStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseGeneralSettingsStyles, theme);
+const refreshGeneralSettingsThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (generalSettingsStylesTheme !== theme || generalSettingsStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseGeneralSettingsStyles, theme, appPalette);
     generalSettingsStylesTheme = theme;
+    generalSettingsStylesPalette = appPalette;
   }
 };

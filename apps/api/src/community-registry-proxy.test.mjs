@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import { Hono } from "hono";
 import {
   communityRegistryStatsUrl,
-  DEFAULT_COMMUNITY_REGISTRY_URL,
   fetchCommunityPluginStats,
   fetchCommunityRegistryRelease,
   resolveCommunityRegistryUrl,
@@ -14,8 +13,8 @@ const registryText = JSON.stringify({ registryVersion: "1", updatedAt: "2026-10-
 const signature = Buffer.alloc(64, 7).toString("base64");
 
 describe("community registry proxy", () => {
-  test("defaults to the official community registry URL and allows explicit opt-out", () => {
-    expect(resolveCommunityRegistryUrl(undefined)?.href).toBe(DEFAULT_COMMUNITY_REGISTRY_URL);
+  test("is disabled unless a community registry URL is explicitly configured", () => {
+    expect(resolveCommunityRegistryUrl(undefined)).toBeNull();
     expect(resolveCommunityRegistryUrl("  ")).toBeNull();
     expect(resolveCommunityRegistryUrl("off")).toBeNull();
     expect(resolveCommunityRegistryUrl("disabled")).toBeNull();
@@ -47,19 +46,12 @@ describe("community registry proxy", () => {
       "https://plugins.example/community-registry.json.sig",
     ]);
 
-    const defaultCalls = [];
     const defaultResponse = await app.request("/api/v1/plugins/community-registry", {}, {
-      publicNetworkFetch: async (url) => {
-        defaultCalls.push(String(url));
-        if (String(url).endsWith(".json.sig")) return new Response(signature);
-        return new Response(registryText, { headers: { "content-type": "application/json" } });
+      publicNetworkFetch: async () => {
+        throw new Error("The community registry must not be fetched by default.");
       },
     });
-    expect(defaultResponse.status).toBe(200);
-    expect(defaultCalls).toEqual([
-      DEFAULT_COMMUNITY_REGISTRY_URL,
-      `${DEFAULT_COMMUNITY_REGISTRY_URL}.sig`,
-    ]);
+    expect(defaultResponse.status).toBe(404);
 
     const disabled = await app.request("/api/v1/plugins/community-registry", {}, {
       EDGE_EVER_COMMUNITY_REGISTRY_URL: "off",

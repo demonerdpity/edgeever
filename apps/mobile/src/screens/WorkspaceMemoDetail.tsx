@@ -97,8 +97,11 @@ export const MemoDetailModal = ({
   visible,
 }: MemoDetailModalProps) => {
   const { client, session } = useSession();
-  const { resolvedTheme } = useMobileTheme();
-  const detailLayoutStyles = useMemo(() => resolveMobileThemeStyles(baseDetailLayoutStyles, resolvedTheme), [resolvedTheme]);
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
+  const detailLayoutStyles = useMemo(
+    () => resolveMobileThemeStyles(baseDetailLayoutStyles, resolvedTheme, appPalette),
+    [appPalette, resolvedTheme],
+  );
   const { resolvedLocale } = useMobileLocale();
   const safeAreaInsets = useSafeAreaInsets();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -641,6 +644,7 @@ export const MemoDetailModal = ({
                     }}
                     ref={domViewerRef}
                     theme={resolvedTheme}
+                    appPalette={appPalette}
                     visualDiagramJson={isEditing ? undefined : visualDiagramJson}
                     visualDiagramNote={!isEditing && isVisualDiagram}
                   />
@@ -680,8 +684,8 @@ export const MemoDetailModal = ({
                   <Svg height="100%" viewBox="0 0 48 48" width="100%">
                     <Defs>
                       <LinearGradient id="detailEditFabGrad" x1="0%" x2="100%" y1="0%" y2="100%">
-                        <Stop offset="0%" stopColor="#36d98e" />
-                        <Stop offset="100%" stopColor="#12c578" />
+                        <Stop offset="0%" stopColor={paletteColors.accent} />
+                        <Stop offset="100%" stopColor={paletteColors.accent} />
                       </LinearGradient>
                     </Defs>
                     <Circle cx="24" cy="24" fill="url(#detailEditFabGrad)" r="24" />
@@ -748,6 +752,7 @@ export const MemoDetailModal = ({
             preparedNoteImage={imageExport.preparedNoteImage}
             resolvedLocale={resolvedLocale}
             resolvedTheme={resolvedTheme}
+            appPalette={appPalette}
             retryFontExport={imageExport.retryFontExport}
             safeAreaBottom={safeAreaInsets.bottom}
             savePreparedNoteImage={imageExport.savePreparedNoteImage}
@@ -958,7 +963,7 @@ const baseDetailLayoutStyles = StyleSheet.create({
     fontWeight: "600",
   },
   viewer: {
-    backgroundColor: "#ffffff",
+    backgroundColor: "#f8fafc",
     flex: 1,
     minHeight: 0,
   },

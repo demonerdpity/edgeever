@@ -3,7 +3,7 @@ productName: EdgeEver
 executableName: EdgeEver
 publish:
   provider: github
-  owner: tianma-if
+  owner: demonerdpity
   repo: edgeever
   releaseType: release
 protocols:
@@ -134,10 +134,10 @@ linux:
   syncDesktopName: true
   desktop:
     entry:
-      X-AppImage-Homepage: https://github.com/tianma-if/edgeever
+      X-AppImage-Homepage: https://github.com/demonerdpity/edgeever
       X-AppImage-Name: EdgeEver
       X-AppImage-Arch: x86_64
-      X-AppImage-UpdateURL: https://github.com/tianma-if/edgeever
+      X-AppImage-UpdateURL: https://github.com/demonerdpity/edgeever
   target:
     - AppImage
   artifactName: EdgeEver-${version}-linux-x64.${ext}

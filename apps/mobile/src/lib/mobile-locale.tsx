@@ -321,6 +321,12 @@ const mobileOnlyTranslations = new Map<string, string>([
   ["阅读时轻点正文即可落光标编辑；关闭时需双击或点编辑按钮。", "Tap text in read view to place the cursor and edit; when off, double-tap or use the edit button."],
   ["切回应用时检测网页链接并提示剪藏；关闭可减少系统读取提示。", "Check for web links to clip when returning to the app; turn off to reduce system prompts."],
   ["上传前将大图转为 WebP，保留长截图清晰度并跳过小图与动图。", "Convert large images to WebP before upload while preserving long-screenshot clarity and skipping small or animated images."],
+  ["配色主题", "Color theme"],
+  ["Claude 暖纸", "Claude Warm"],
+  ["莫兰迪蓝", "Morandi Blue"],
+  ["雾霭紫", "Mist Violet"],
+  ["Linear 石板", "Linear Slate"],
+  ["森系鼠尾草", "Everforest Sage"],
 ]);
 
 const mobileOnlyZhTW = new Map<string, string>([
@@ -606,6 +612,12 @@ const mobileOnlyZhTW = new Map<string, string>([
   ["阅读时轻点正文即可落光标编辑；关闭时需双击或点编辑按钮。", "閱讀時輕點正文即可落游標編輯；關閉時需雙擊或點編輯按鈕。"],
   ["切回应用时检测网页链接并提示剪藏；关闭可减少系统读取提示。", "切回應用時偵測網頁連結並提示擷取；關閉可減少系統讀取提示。"],
   ["上传前将大图转为 WebP，保留长截图清晰度并跳过小图与动图。", "上傳前將大圖轉為 WebP，保留長截圖清晰度並略過小圖與動圖。"],
+  ["配色主题", "配色主題"],
+  ["Claude 暖纸", "Claude 暖紙"],
+  ["莫兰迪蓝", "莫蘭迪藍"],
+  ["雾霭紫", "霧靄紫"],
+  ["Linear 石板", "Linear 石板"],
+  ["森系鼠尾草", "森林系鼠尾草"],
 ]);
 
 const mobileOnlyJapanese = new Map<string, string>([
@@ -890,6 +902,12 @@ const mobileOnlyJapanese = new Map<string, string>([
   ["阅读时轻点正文即可落光标编辑；关闭时需双击或点编辑按钮。", "閲覧中に本文をタップしてすぐ編集できます。オフの場合はダブルタップか編集ボタンを使います。"],
   ["切回应用时检测网页链接并提示剪藏；关闭可减少系统读取提示。", "アプリ復帰時にウェブリンクを検出して取り込みを提案します。オフにすると読み取り通知を抑えられます。"],
   ["上传前将大图转为 WebP，保留长截图清晰度并跳过小图与动图。", "アップロード前に大きな画像を WebP に変換し、縦長スクショの鮮明さを保ちつつ小さい画像や動画像は除外します。"],
+  ["配色主题", "配色テーマ"],
+  ["Claude 暖纸", "Claude ウォーム"],
+  ["莫兰迪蓝", "モランディブルー"],
+  ["雾霭紫", "ミストバイオレット"],
+  ["Linear 石板", "Linear スレート"],
+  ["森系鼠尾草", "エバーフォレストセージ"],
 ]);
 
 const mobileOnlyPolish = new Map<string, string>([
@@ -1174,6 +1192,48 @@ const mobileOnlyPolish = new Map<string, string>([
   ["阅读时轻点正文即可落光标编辑；关闭时需双击或点编辑按钮。", "Dotknij treści w widoku czytania, aby zacząć edycję; po wyłączeniu użyj podwójnego dotknięcia lub przycisku edycji."],
   ["切回应用时检测网页链接并提示剪藏；关闭可减少系统读取提示。", "Wykrywaj linki do zapisania po powrocie do aplikacji; wyłącz, aby ograniczyć komunikaty systemowe."],
   ["上传前将大图转为 WebP，保留长截图清晰度并跳过小图与动图。", "Konwertuj duże obrazy do WebP przed przesłaniem, zachowując ostrość długich zrzutów ekranu i pomijając małe lub animowane obrazy."],
+  ["配色主题", "Motyw kolorystyczny"],
+  ["Claude 暖纸", "Claude Ciepły"],
+  ["莫兰迪蓝", "Morandi Błękit"],
+  ["雾霭紫", "Fiolet Mgły"],
+  ["Linear 石板", "Linear Łupek"],
+  ["森系鼠尾草", "Everforest Szałwia"],
+]);
+
+const mobileOnlyRussian = new Map<string, string>([
+  ["配色主题", "Цветовая тема"],
+  ["Claude 暖纸", "Claude Тёплый"],
+  ["莫兰迪蓝", "Моранди Синий"],
+  ["雾霭紫", "Фиолетовый Туман"],
+  ["Linear 石板", "Linear Сланец"],
+  ["森系鼠尾草", "Everforest Шалфей"],
+]);
+
+const mobileOnlySpanish = new Map<string, string>([
+  ["配色主题", "Tema de color"],
+  ["Claude 暖纸", "Claude Cálido"],
+  ["莫兰迪蓝", "Azul Morandi"],
+  ["雾霭紫", "Violeta Niebla"],
+  ["Linear 石板", "Linear Pizarra"],
+  ["森系鼠尾草", "Everforest Salvia"],
+]);
+
+const mobileOnlyGerman = new Map<string, string>([
+  ["配色主题", "Farbschema"],
+  ["Claude 暖纸", "Claude Warm"],
+  ["莫兰迪蓝", "Morandi Blau"],
+  ["雾霭紫", "Nebelviolett"],
+  ["Linear 石板", "Linear Schiefer"],
+  ["森系鼠尾草", "Everforest Salbei"],
+]);
+
+const mobileOnlyFrench = new Map<string, string>([
+  ["配色主题", "Thème de couleur"],
+  ["Claude 暖纸", "Claude Chaud"],
+  ["莫兰迪蓝", "Bleu Morandi"],
+  ["雾霭紫", "Violet Brume"],
+  ["Linear 石板", "Linear Ardoise"],
+  ["森系鼠尾草", "Everforest Sauge"],
 ]);
 
 const flattenStrings = (value: unknown, prefix = "", output = new Map<string, string>()) => {
@@ -1357,7 +1417,7 @@ export const translateMobileText = (value: string, locale: SupportedMobileLocale
     return applyTemplateTranslations(value, polishTemplateTranslations) ?? value;
   }
   if (locale === "ru") {
-    const exact = exactRussianTranslations.get(value);
+    const exact = mobileOnlyRussian.get(value) ?? exactRussianTranslations.get(value);
     if (exact) return exact;
     const fromCatalog = applyTemplateTranslations(value, russianTemplateTranslations);
     if (fromCatalog) return fromCatalog;
@@ -1366,7 +1426,7 @@ export const translateMobileText = (value: string, locale: SupportedMobileLocale
     return applyTemplateTranslations(value, englishTemplateTranslations) ?? value;
   }
   if (locale === "es") {
-    const exact = exactSpanishTranslations.get(value);
+    const exact = mobileOnlySpanish.get(value) ?? exactSpanishTranslations.get(value);
     if (exact) return exact;
     const fromCatalog = applyTemplateTranslations(value, spanishTemplateTranslations);
     if (fromCatalog) return fromCatalog;
@@ -1375,7 +1435,7 @@ export const translateMobileText = (value: string, locale: SupportedMobileLocale
     return applyTemplateTranslations(value, englishTemplateTranslations) ?? value;
   }
   if (locale === "de") {
-    const exact = exactGermanTranslations.get(value);
+    const exact = mobileOnlyGerman.get(value) ?? exactGermanTranslations.get(value);
     if (exact) return exact;
     const fromCatalog = applyTemplateTranslations(value, germanTemplateTranslations);
     if (fromCatalog) return fromCatalog;
@@ -1384,7 +1444,7 @@ export const translateMobileText = (value: string, locale: SupportedMobileLocale
     return applyTemplateTranslations(value, englishTemplateTranslations) ?? value;
   }
   if (locale === "fr") {
-    const exact = exactFrenchTranslations.get(value);
+    const exact = mobileOnlyFrench.get(value) ?? exactFrenchTranslations.get(value);
     if (exact) return exact;
     const fromCatalog = applyTemplateTranslations(value, frenchTemplateTranslations);
     if (fromCatalog) return fromCatalog;

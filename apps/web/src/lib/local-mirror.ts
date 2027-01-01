@@ -86,6 +86,8 @@ export type LocalMemoListParams = {
   cursor?: string | null;
   notebookIds?: string[];
   q?: string;
+  /** `title` matches note titles only; `content` matches titles, excerpts and bodies. */
+  searchScope?: "all" | "title" | "content";
   tag?: string;
   trash?: boolean;
   sort?: MemoSortMode;
@@ -291,6 +293,25 @@ export const syncLocalMirror = (scope: string) => {
 
 export type LocalMemoOrder = { key: string; ids: string[] };
 
+const SNIPPET_CONTEXT_CHARS = 48;
+
+/** Cuts a plain-text preview around the first query hit for content-search results. */
+export const buildSearchSnippet = (text: string, query: string, contextChars = SNIPPET_CONTEXT_CHARS) => {
+  const trimmedQuery = query.trim();
+  if (!text || !trimmedQuery) return "";
+  const lowerText = text.toLocaleLowerCase();
+  let index = -1;
+  for (const candidate of [trimmedQuery, ...trimmedQuery.split(/\s+/).filter(Boolean)]) {
+    index = lowerText.indexOf(candidate.toLocaleLowerCase());
+    if (index >= 0) break;
+  }
+  if (index < 0) return createExcerpt(text);
+  const start = Math.max(0, index - contextChars);
+  const end = Math.min(text.length, index + trimmedQuery.length + contextChars);
+  const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${snippet}${end < text.length ? "…" : ""}`;
+};
+
 export const listLocalMemos = async (
   scope: string, params: LocalMemoListParams, order?: LocalMemoOrder,
 ): Promise<LocalMemoListResponse> => {
@@ -301,6 +322,7 @@ export const listLocalMemos = async (
   const tag = params.tag?.trim().toLocaleLowerCase();
   const offset = Math.max(0, params.offset ?? 0);
   const limit = params.limit ?? 50;
+  const searchScope = params.searchScope ?? "all";
   const hideRows = params.hideRowPages && (listScope || notebookIds?.length) && !params.trash && !tag && !params.q?.trim();
   const sources = new Map<string, LocalMemo>();
   const enabled = new Map<string, boolean>();
@@ -313,6 +335,9 @@ export const listLocalMemos = async (
       const parent = memo.rowPage && sources.get(memo.rowPage.tableId);
       const summary = toSummary(memo);
       if (parent && !parent.isDeleted) summary.rowSource = { id: parent.id, title: parent.title };
+      if (searchScope === "content" && params.q?.trim()) {
+        summary.searchSnippet = buildSearchSnippet(memo.contentText || memo.excerpt, params.q);
+      }
       return summary;
     }),
     ...(params.includeTotal === false ? {} : { totalCount }),
@@ -333,7 +358,7 @@ export const listLocalMemos = async (
 
   // Keep only the ordered IDs between pages. A first-page refresh always rebuilds the order.
   const orderKey = (listScope || hideRows)
-    && JSON.stringify([scope, listScope, notebookIds, params.sort, params.filter, hideRows, ...excluded]);
+    && JSON.stringify([scope, listScope, notebookIds, params.sort, params.filter, params.searchScope, hideRows, ...excluded]);
   if (order && order.key === orderKey && offset > 0) {
     const keys = order.ids.slice(offset, offset + limit).map((id): [string, string] => [scope, id]);
     const page = await localDb.memos.bulkGet(keys);
@@ -366,10 +391,15 @@ export const listLocalMemos = async (
 
   if (params.q?.trim()) {
     const plan = buildClientSearchPlan(params.q);
+    const searchableText = (memo: LocalMemo) => searchScope === "title"
+      ? (memo.title ?? "").toLocaleLowerCase()
+      : searchScope === "content"
+        ? `${memo.title || DEFAULT_MEMO_TITLE} ${memo.excerpt ?? ""} ${memo.contentText ?? ""}`.toLocaleLowerCase()
+        : `${memo.title || DEFAULT_MEMO_TITLE} ${memo.excerpt ?? ""} ${memo.contentText ?? ""} ${memo.tags.join(" ")}`.toLocaleLowerCase();
     memos = filterAndRankByClientSearchPlan(
       memos,
       plan,
-      (memo) => `${memo.title || DEFAULT_MEMO_TITLE} ${memo.excerpt ?? ""} ${memo.contentText ?? ""} ${memo.tags.join(" ")}`.toLocaleLowerCase(),
+      searchableText,
       compareMemos,
       { query: params.q, getTitleLower: (memo) => (memo.title ?? "").trim().toLocaleLowerCase() },
     ).items;

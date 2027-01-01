@@ -1105,6 +1105,8 @@ export const es = {
     "backToList": "Volver a la lista de notas",
     "newNotebook": "Nueva libreta",
     "newMemo": "Nueva nota",
+    "newUncategorizedMemo": "Nueva nota sin clasificar",
+    "backToTree": "Volver al árbol",
     "entries": "Accesos a notas",
     "allMemos": "Todas las notas",
     "sortTitle": "Orden de libretas: {{label}}",
@@ -1554,6 +1556,19 @@ export const es = {
     "themeSystem": "Seguir el sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
+    "appPaletteTitle": "Tema de color",
+    "appPalettes": {
+      "claude-warm": "Cálido Claude",
+      "morandi-blue": "Azul Morandi",
+      "mist-violet": "Violeta neblina",
+      "linear-slate": "Pizarra Linear",
+      "everforest-sage": "Salvia Everforest"
+    },
+    "uiSurfaceTitle": "Textura de la interfaz",
+    "uiSurfaces": {
+      "phycat": "Tarjetas flotantes PHYCAT",
+      "classic": "Plano clásico"
+    },
     "themeToggleToDark": "Cambiar a modo oscuro",
     "themeToggleToLight": "Cambiar a modo claro",
     "tabs": {
@@ -2973,12 +2988,23 @@ export const es = {
     "title": "Selector rápido",
     "description": "Busca y abre cualquier nota que no esté en la papelera.",
     "placeholder": "Buscar títulos o contenido de notas…",
+    "modeTitle": "Nombre de archivo",
+    "modeContent": "Texto completo",
+    "placeholderTitle": "Buscar títulos de notas…",
+    "placeholderContent": "Buscar en el contenido de las notas…",
     "recent": "Actualizadas recientemente",
     "results": "Resultados de búsqueda",
     "empty": "No hay notas coincidentes",
     "loading": "Buscando…",
     "openHint": "Abrir · Enter",
-    "closeHint": "Cerrar · Esc"
+    "closeHint": "Cerrar · Esc",
+    "tagSuggestions": "Etiquetas coincidentes",
+    "tagEmpty": "No hay etiquetas coincidentes",
+    "selectedTags": "Etiquetas seleccionadas",
+    "removeTag": "Quitar etiqueta #{{tag}}",
+    "matchAllTags": "Con todas las etiquetas seleccionadas (AND)",
+    "matchAnyTag": "Con cualquier etiqueta seleccionada (OR)",
+    "tagHint": "Filtrar por etiqueta · #"
   },
   "options": {
     "memoDensity": {
@@ -3991,7 +4017,11 @@ export const es = {
     "codeDescriptionLimitReached": "Se alcanzó el límite de {{max}} caracteres",
     "plainText": "Texto sin formato",
     embeddedWhiteboard: "Pizarra incrustada",
-    "mermaidDiagram": "Insertar diagrama de Mermaid",
+    "diagramMenu": "Insertar diagrama",
+    "diagramFlowchart": "Diagrama de flujo de Mermaid",
+    "diagramSequence": "Diagrama de secuencia de Mermaid",
+    "diagramMindmap": "Mapa mental de Mermaid",
+    "diagramD2": "Diagrama de arquitectura D2",
     "mermaidPreview": "Vista previa del diagrama de Mermaid",
     "mermaidRendering": "Renderizando diagrama...",
     "mermaidInvalid": "Sintaxis de Mermaid no válida. Edita el código fuente a continuación.",

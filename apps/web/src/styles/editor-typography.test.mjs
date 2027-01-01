@@ -161,24 +161,24 @@ describe("editor typography contract", () => {
     }
   });
 
-  test("lets the system font follow the OS locale for Han glyphs", () => {
+  test("prefers installed CJK UI faces before the OS default, without remote fonts", () => {
     const globals = readStyle("./globals.css");
     const mobileEditor = readStyle("./mobile-markdown-editor.css");
     const systemStack =
-      '-apple-system, BlinkMacSystemFont, "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif';
-    const regionFaces = ["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC"];
+      '"Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", ui-sans-serif, system-ui, sans-serif';
     const fontSans = globals.match(/--font-sans:\s*([^;]+);/)?.[1];
     const systemFamily = globals.match(/--edgeever-system-font-family:\s*([^;]+);/)?.[1];
 
     expect(fontSans).toBe(systemStack);
     expect(systemFamily).toBe(systemStack);
-    for (const face of regionFaces) {
-      expect(fontSans).not.toContain(face);
+    for (const face of ["Inter", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI"]) {
+      expect(fontSans).toContain(face);
     }
+    expect(fontSans).not.toMatch(/url\(|https?:/);
 
     const mobileDiagramText = declarationsForSelector(mobileEditor, ".edgeever-mermaid-svg text");
     expect(mobileDiagramText).toContain("var(--edgeever-system-font-family,");
-    for (const face of regionFaces) {
+    for (const face of ["PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC"]) {
       expect(mobileDiagramText).not.toContain(face);
     }
   });

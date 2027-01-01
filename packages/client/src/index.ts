@@ -451,6 +451,8 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
       includeTotal?: boolean;
       includeDescendants?: boolean;
       q?: string;
+      /** `title` matches note titles only; `content` keeps the full-text search. */
+      searchScope?: "all" | "title" | "content";
       tag?: string;
       trash?: boolean;
       sort?: MemoSortMode;
@@ -472,6 +474,10 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
 
       if (params.q?.trim()) {
         search.set("q", params.q.trim());
+      }
+
+      if (params.searchScope && params.searchScope !== "all") {
+        search.set("searchScope", params.searchScope);
       }
 
       if (params.tag?.trim()) {

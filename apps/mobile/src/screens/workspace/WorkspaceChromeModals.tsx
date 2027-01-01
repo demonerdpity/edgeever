@@ -10,6 +10,7 @@ import { Pressable, Text } from "../../components/LocalizedText";
 import { MobileCreateChoiceModal, MobileTemplatePickerModal } from "../../components/MobileTemplatePicker";
 import MobileWebClipCapture from "../../components/MobileWebClipCapture";
 import type { MobileCreateMemoSeed } from "../../lib/mobile-templates";
+import { useMobileTheme } from "../../lib/mobile-theme";
 import type { MobileRenderedWebPage } from "../../lib/mobile-web-clip";
 import type { MobileMemoListDensity } from "../../lib/preferences";
 import { NotesActionsModal, SelectionActionBar, SelectionMoreModal } from "../WorkspaceActionSheets";
@@ -71,7 +72,9 @@ export const WorkspaceBottomNav = ({
   onOpenSettings: () => void;
   onShowAllNotes: () => void;
   safeAreaBottom: number;
-}) => (
+}) => {
+  const { paletteColors } = useMobileTheme();
+  return (
   <View
     style={[styles.bottomNav, { height: MOBILE_UI_METRICS.bottomNavigationHeight + safeAreaBottom, paddingBottom: safeAreaBottom }]}
   >
@@ -100,8 +103,8 @@ export const WorkspaceBottomNav = ({
           <Svg height="100%" viewBox="0 0 44 44" width="100%">
             <Defs>
               <LinearGradient id="createMemoFabGrad" x1="0%" x2="100%" y1="0%" y2="100%">
-                <Stop offset="0%" stopColor="#36d98e" />
-                <Stop offset="100%" stopColor="#12c578" />
+                <Stop offset="0%" stopColor={paletteColors.accent} />
+                <Stop offset="100%" stopColor={paletteColors.accent} />
               </LinearGradient>
             </Defs>
             <Circle cx="22" cy="22" fill="url(#createMemoFabGrad)" r="22" />
@@ -118,7 +121,8 @@ export const WorkspaceBottomNav = ({
       onPress={onOpenSettings}
     />
   </View>
-);
+  );
+};
 
 export const WorkspaceModalsAndSheets = ({
   activeNotebook,

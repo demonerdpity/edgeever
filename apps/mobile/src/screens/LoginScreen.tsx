@@ -30,10 +30,11 @@ import { openMobileCloudAuthSessionAsync } from "../lib/mobile-oauth-browser";
 import { formatMobileCopy, useMobileLocale } from "../lib/mobile-locale";
 import { classifyMfaLoginError, isCompleteTotpCode, isPlausibleRecoveryCode } from "../lib/mobile-totp";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import { readMobileLastInstanceUrl } from "../lib/preferences";
 import { useSession } from "../lib/session";
 
-const GITHUB_REPOSITORY_URL = "https://github.com/tianma-if/edgeever";
+const GITHUB_REPOSITORY_URL = "https://github.com/demonerdpity/edgeever";
 const DEFAULT_CLOUD_HOST = new URL(MOBILE_CLOUD_ORIGIN).hostname.toLowerCase();
 
 const isCustomSelfHostedUrl = (raw: string | null | undefined): boolean => {
@@ -66,9 +67,9 @@ const EdgeEverBrandIcon = () => (
 );
 
 export const LoginScreen = () => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
   const { resolvedLocale } = useMobileLocale();
-  refreshLoginThemeStyles(resolvedTheme);
+  refreshLoginThemeStyles(resolvedTheme, appPalette);
   const { t: twoFactor } = useTwoFactorCopy();
   const {
     clearCloudOAuthError,
@@ -218,10 +219,10 @@ export const LoginScreen = () => {
     }
   };
 
-  const providerIconColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
-  const githubRepoIconColor = resolvedTheme === "dark" ? "#949598" : "#7b8490";
-  const inputSelectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
-  const placeholderColor = resolvedTheme === "dark" ? "#949598" : "#94a3b8";
+  const providerIconColor = paletteColors.text;
+  const githubRepoIconColor = paletteColors.textTertiary;
+  const inputSelectionColor = paletteColors.text;
+  const placeholderColor = paletteColors.textTertiary;
   const isOAuthView = !mfa && !showSelfHostedForm;
 
   return (
@@ -738,10 +739,12 @@ const baseLoginStyles = StyleSheet.create({
 
 let styles = baseLoginStyles;
 let loginStylesTheme: MobileResolvedTheme = "light";
+let loginStylesPalette: MobileAppPalette | null = null;
 
-const refreshLoginThemeStyles = (theme: MobileResolvedTheme) => {
-  if (loginStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseLoginStyles, theme);
+const refreshLoginThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (loginStylesTheme !== theme || loginStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseLoginStyles, theme, appPalette);
     loginStylesTheme = theme;
+    loginStylesPalette = appPalette;
   }
 };

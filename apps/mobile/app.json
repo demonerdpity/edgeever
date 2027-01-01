@@ -8,7 +8,6 @@
       "policy": "appVersion"
     },
     "updates": {
-      "url": "https://u.expo.dev/59d2a8c8-fe8f-4e59-874f-a5887f584a20",
       "checkAutomatically": "NEVER",
       "fallbackToCacheTimeout": 0,
       "requestHeaders": {
@@ -31,25 +30,8 @@
       }
     },
     "android": {
-      "package": "org.edgeever.mobile",
+      "package": "dev.demonerdpity.edgeever",
       "versionCode": 330,
-      "intentFilters": [
-        {
-          "action": "VIEW",
-          "autoVerify": true,
-          "data": [
-            {
-              "scheme": "https",
-              "host": "app.edgeever.app",
-              "path": "/_cloud/auth/native/app-callback"
-            }
-          ],
-          "category": [
-            "BROWSABLE",
-            "DEFAULT"
-          ]
-        }
-      ],
       "adaptiveIcon": {
         "backgroundColor": "#24CF83",
         "backgroundImage": "./assets/icon.png",
@@ -133,11 +115,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "router": {},
-      "eas": {
-        "projectId": "59d2a8c8-fe8f-4e59-874f-a5887f584a20"
-      }
-    },
-    "owner": "tianma-if-edgeever"
+      "router": {}
+    }
   }
 }

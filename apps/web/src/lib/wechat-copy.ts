@@ -23,6 +23,8 @@ import { toCanvas } from "html-to-image";
 import { marked } from "marked";
 import { MERMAID_THEME_PALETTES } from "@/components/ThemeProvider";
 import { renderThemedMermaidSvg } from "@/lib/mermaid-renderer";
+import { renderThemedD2Svg } from "@/lib/d2-renderer";
+import { defaultSemanticDiagramColors } from "@/lib/mermaid-theme";
 import { normalizeMermaidSvgForViewer } from "@/lib/mermaid-svg";
 import { copyHtmlToClipboard } from "@/lib/clipboard";
 import { parseCustomCssToStyles } from "@/lib/css-sandbox";
@@ -426,6 +428,7 @@ const renderMermaidSvg = (source: string) => renderThemedMermaidSvg(source, {
   palette: MERMAID_THEME_PALETTES["zinc-light"],
   font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
   padding: 24,
+  semanticColors: defaultSemanticDiagramColors("zinc-light"),
 });
 
 const embedMermaidForWeChat = async (
@@ -433,7 +436,9 @@ const embedMermaidForWeChat = async (
   editor?: Editor,
   uploadImage = createConfiguredPublishImageUploader(),
 ) => {
-  const codeBlocks = Array.from(root.querySelectorAll<HTMLElement>("pre > code.language-mermaid"));
+  const codeBlocks = Array.from(
+    root.querySelectorAll<HTMLElement>("pre > code.language-mermaid, pre > code.language-d2"),
+  );
   if (codeBlocks.length === 0) {
     return;
   }
@@ -451,7 +456,9 @@ const embedMermaidForWeChat = async (
     try {
       let svg = "";
       try {
-        svg = await renderMermaidSvg(source);
+        svg = codeBlock.classList.contains("language-d2")
+          ? await renderThemedD2Svg(source, { colors: defaultSemanticDiagramColors("zinc-light") })
+          : await renderMermaidSvg(source);
       } catch {
         svg = renderedBlocks[index]?.querySelector("svg")?.outerHTML || "";
       }
@@ -465,7 +472,7 @@ const embedMermaidForWeChat = async (
       image.setAttribute("data-ee-published-image", "true");
       image.width = Math.round(width);
       image.height = Math.round(height);
-      image.alt = "Mermaid diagram";
+      image.alt = codeBlock.classList.contains("language-d2") ? "D2 diagram" : "Mermaid diagram";
       image.style.cssText = "display: inline-block; max-width: 100%; height: auto;";
       paragraph.appendChild(image);
       pre.replaceWith(paragraph);

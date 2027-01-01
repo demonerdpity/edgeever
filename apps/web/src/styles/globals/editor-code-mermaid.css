@@ -524,6 +524,21 @@
   color: #be123c;
 }
 
+.ProseMirror .edgeever-mermaid-error p {
+  margin: 0;
+}
+
+.ProseMirror .edgeever-mermaid-error pre {
+  margin: 0.25rem 0 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.78rem;
+  white-space: pre-wrap;
+}
+
 .ProseMirror .edgeever-mermaid-svg {
   display: flex;
   width: max-content;

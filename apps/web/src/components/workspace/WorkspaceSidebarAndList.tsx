@@ -178,6 +178,17 @@ export const WorkspaceSidebarAndList = ({
 }: WorkspaceSidebarAndListProps) => {
   const { t } = useTranslation();
 
+  const openMemoInEditor = (memoId: string) => {
+    noteWindows.focusDetachedMemo(memoId);
+    queries.clearPendingMemoSelection();
+    markUserUrlNavigation();
+    setRightView("editor");
+    clearPendingCreatedMemo();
+    setCreatedMemoEditId(null);
+    selection.setSelectedMemoId(memoId);
+    setActivePane("editor");
+  };
+
   return (
     <>
       <aside
@@ -225,6 +236,17 @@ export const WorkspaceSidebarAndList = ({
                     view={memoView}
                     canCreateMemo={queries.canCreateMemo}
                     isCreatingMemo={mutations.createMemoMutation.isPending}
+                    isDesktop={runtime.isDesktop}
+                    memos={queries.memos}
+                    isLoadingMemos={queries.memosQuery.isLoading}
+                    notebookMemos={queries.notebookTreeMemosByNotebook}
+                    selectedMemoId={selection.selectedMemoId}
+                    selectedMemoNotebookId={queries.selectedMemoNotebookId}
+                    defaultMemoNotebookId={queries.defaultMemoNotebookId}
+                    onOpenMemo={openMemoInEditor}
+                    onToggleMemoPin={selectionActions.handleToggleMemoPinned}
+                    onTrashMemo={mutations.handleDeleteMemoFromList}
+                    onRestoreMemo={mutations.handleRestoreMemoFromList}
                     onSelect={nav.handleSelectNotebook}
                     onCreateMemo={mutations.handleCreateMemo}
                     onCreateNotebook={mutations.handleCreateNotebook}
@@ -376,16 +398,7 @@ export const WorkspaceSidebarAndList = ({
           onOpenTrash={nav.handleOpenTrash}
           onBackFromTrash={() => nav.handleSelectAllMemos(false)}
           onClearTag={() => nav.handleSelectAllMemos(false)}
-          onOpenMemo={(memoId) => {
-            noteWindows.focusDetachedMemo(memoId);
-            queries.clearPendingMemoSelection();
-            markUserUrlNavigation();
-            setRightView("editor");
-            clearPendingCreatedMemo();
-            setCreatedMemoEditId(null);
-            selection.setSelectedMemoId(memoId);
-            setActivePane("editor");
-          }}
+          onOpenMemo={openMemoInEditor}
           onPrefetchMemo={queries.prefetchMemoDetail}
           onToggleMemo={(memoId, rangeMemoIds) => {
             selection.setMemoSelectionMode(true);

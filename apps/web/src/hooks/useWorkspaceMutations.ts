@@ -594,10 +594,11 @@ export function useWorkspaceMutations({
     setNotebookDeleteConfirmation(notebook);
   };
 
-  const handleCreateMemo = (kind?: NoteCreateKind) => {
-    const targetNotebookId = createMemoNotebookId;
+  const handleCreateMemo = (kind?: NoteCreateKind, targetNotebookId?: string | null) => {
+    const hasExplicitTarget = targetNotebookId !== undefined;
+    const resolvedNotebookId = hasExplicitTarget ? targetNotebookId : createMemoNotebookId;
 
-    if (!targetNotebookId || memoView === "trash") {
+    if (!resolvedNotebookId || (!hasExplicitTarget && memoView === "trash")) {
       return;
     }
 
@@ -608,6 +609,14 @@ export function useWorkspaceMutations({
     }
     createMemoInFlightRef.current = true;
 
+    if (hasExplicitTarget) {
+      // A folder's "New note" must work from the trash or a tag filter too.
+      setMemoView("notebook");
+      setSearch("");
+      setSelectedTag(null);
+      setMemoFilterMode("all");
+    }
+
     setTemplatesOpen(false);
     setMobileBottomNavActive("home");
     creatingMemoSelectionRef.current = true;
@@ -615,7 +624,7 @@ export function useWorkspaceMutations({
       void import("@/lib/poster-design/templates").then(async ({ buildPosterDesign, posterTemplateSampleCopy }) => {
         const zh = prefersChineseContent(i18n.language);
         const poster = await buildPosterDesign({ id: "folio", ...posterTemplateSampleCopy("folio", zh), width: 1080, height: 1440, zh });
-        createMemoMutation.mutate({ notebookId: targetNotebookId, title: t("poster.name"), contentJson: markdownToDoc(posterFallbackMarkdown(poster)), contentMarkdown: serializePosterDocument(poster), tags: [] });
+        createMemoMutation.mutate({ notebookId: resolvedNotebookId, title: t("poster.name"), contentJson: markdownToDoc(posterFallbackMarkdown(poster)), contentMarkdown: serializePosterDocument(poster), tags: [] });
       }).catch(() => {
         createMemoInFlightRef.current = false;
         clearPendingCreatedMemo();
@@ -627,7 +636,7 @@ export function useWorkspaceMutations({
     if (kind === "whiteboard") {
       const whiteboard = createWhiteboardDocument();
       createMemoMutation.mutate({
-        notebookId: targetNotebookId,
+        notebookId: resolvedNotebookId,
         title: t("whiteboard.name"),
         contentJson: markdownToDoc(whiteboardFallbackMarkdown(whiteboard)),
         contentMarkdown: serializeWhiteboardDocument(whiteboard),
@@ -638,7 +647,7 @@ export function useWorkspaceMutations({
     if (kind === "infographic") {
       const infographic = createDefaultInfographicDocument();
       createMemoMutation.mutate({
-        notebookId: targetNotebookId,
+        notebookId: resolvedNotebookId,
         title: t("infographic.name"),
         contentJson: markdownToDoc(infographicFallbackMarkdown(infographic)),
         contentMarkdown: serializeInfographicDocument(infographic),
@@ -663,7 +672,7 @@ export function useWorkspaceMutations({
         done: t("structuredTable.defaultFields.done"),
       });
       createMemoMutation.mutate({
-        notebookId: targetNotebookId,
+        notebookId: resolvedNotebookId,
         title: t("structuredTable.name"),
         contentJson: markdownToDoc(tableFallbackMarkdown(table)),
         contentMarkdown: serializeTableDocument(table),
@@ -672,7 +681,7 @@ export function useWorkspaceMutations({
       return;
     }
     if (!kind) {
-      createMemoMutation.mutate({ notebookId: targetNotebookId, title: "", contentMarkdown: "", tags: [] });
+      createMemoMutation.mutate({ notebookId: resolvedNotebookId, title: "", contentMarkdown: "", tags: [] });
       return;
     }
     const seed = createDefaultDiagramDocument(kind, {
@@ -696,7 +705,7 @@ export function useWorkspaceMutations({
       architectureFiles: t("diagram.seed.architectureFiles"),
     });
     const createDiagramMemo = (diagram: typeof seed) => createMemoMutation.mutate({
-      notebookId: targetNotebookId,
+      notebookId: resolvedNotebookId,
       title: kind === "mind-map" ? t("diagram.mindMap") : kind === "architecture" ? t("diagram.architecture") : t("diagram.flowchart"),
       contentJson: markdownToDoc(diagramFallbackMarkdown(diagram)),
       contentMarkdown: serializeDiagramDocument(diagram),

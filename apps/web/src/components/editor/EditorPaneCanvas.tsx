@@ -274,7 +274,7 @@ export const EditorPaneCanvas = ({
               : cn("min-h-full items-start py-2", MEMO_EDITOR_READING_GUTTER_CLASS_NAME),
             desktopFocusMode
               ? focusWidthLayout.constrainRow
-                ? "mx-auto w-full max-w-[1400px] justify-center"
+                ? "mx-auto w-full max-w-[1680px] justify-center"
                 : "mx-auto w-full justify-center"
               : isDesktopColumn
                 ? "w-full justify-center"

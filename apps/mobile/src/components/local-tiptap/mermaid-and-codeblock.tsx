@@ -11,30 +11,72 @@ import {
 import { getMobileEditorCopy, type MobileEditorLocale } from "@edgeever/shared/mobile-editor";
 import { useEffect, useRef } from "react";
 import type { createMobileDiagramImageBridge } from "../../lib/mobile-diagram-images";
+import { injectMobileMermaidSemanticClasses } from "../../lib/mobile-mermaid";
+import { getMobilePaletteColors } from "../../lib/mobile-theme-colors";
+import type { MobileAppPalette } from "../../lib/preferences";
 import type { MermaidRendererProps } from "./types";
 
 Graph.registerConnector(MIND_MAP_CONNECTOR_NAME, mindMapConnector, true);
 
 let mermaidRenderSequence = 0;
 
-const getMobileMermaidThemeVariables = (theme: "light" | "dark") => {
-  const ink = theme === "dark" ? "#dddddf" : "#2a3037";
-  const surface = theme === "dark" ? "#1d1e20" : "#ffffff";
+export const MOBILE_MERMAID_APPEARANCE_EVENT = "edgeever-mobile-mermaid-appearance";
+
+type MobileMermaidAppearance = {
+  theme: "light" | "dark";
+  appPalette: MobileAppPalette;
+};
+
+const getMobileMermaidThemeVariables = (theme: "light" | "dark", appPalette: MobileAppPalette = "claude-warm") => {
+  const colors = getMobilePaletteColors(theme, appPalette);
+  const surface = colors.card;
+  const background = colors.canvas;
+  const ink = colors.text;
+  const muted = colors.textSecondary;
+  const border = colors.border;
+  const strongBorder = colors.borderStrong;
   return {
-    background: "transparent",
+    background,
     primaryColor: surface,
     primaryTextColor: ink,
-    primaryBorderColor: ink,
-    lineColor: ink,
+    primaryBorderColor: strongBorder,
+    secondaryColor: surface,
+    secondaryTextColor: ink,
+    secondaryBorderColor: strongBorder,
+    tertiaryColor: surface,
+    tertiaryTextColor: ink,
+    tertiaryBorderColor: strongBorder,
+    fontSize: "12px",
     textColor: ink,
+    lineColor: muted,
     mainBkg: surface,
-    nodeBorder: ink,
-    edgeLabelBackground: surface,
+    nodeBorder: strongBorder,
+    nodeTextColor: ink,
+    edgeLabelBackground: background,
+    clusterBkg: background,
+    clusterBorder: border,
+    titleColor: ink,
     actorBkg: surface,
-    actorBorder: ink,
+    actorBorder: strongBorder,
     actorTextColor: ink,
-    signalColor: ink,
+    actorLineColor: muted,
+    signalColor: colors.accent,
     signalTextColor: ink,
+    labelBoxBkgColor: surface,
+    labelBoxBorderColor: strongBorder,
+    labelTextColor: ink,
+    loopTextColor: ink,
+    noteBkgColor: surface,
+    noteBorderColor: strongBorder,
+    noteTextColor: ink,
+    activationBkgColor: surface,
+    activationBorderColor: colors.accent,
+    sequenceNumberColor: colors.accent,
+    stateBkg: surface,
+    stateBorder: strongBorder,
+    stateLabelColor: ink,
+    transitionColor: muted,
+    labelBackgroundColor: background,
   };
 };
 
@@ -53,7 +95,12 @@ const loadMermaid = () => {
 
 let mermaidRenderQueue: Promise<unknown> = Promise.resolve();
 
-export const renderMobileMermaid = (source: string, theme: "light" | "dark", htmlLabels = true) => {
+export const renderMobileMermaid = (
+  source: string,
+  theme: "light" | "dark",
+  htmlLabels = true,
+  appPalette: MobileAppPalette = "claude-warm",
+) => {
   // Mermaid shares its configuration across renders, including different themes.
   const result = mermaidRenderQueue.then(async () => {
     const mermaid = await loadMermaid();
@@ -62,11 +109,14 @@ export const renderMobileMermaid = (source: string, theme: "light" | "dark", htm
       securityLevel: "strict",
       suppressErrorRendering: true,
       theme: "base",
-      themeVariables: getMobileMermaidThemeVariables(theme),
+      themeVariables: getMobileMermaidThemeVariables(theme, appPalette),
       htmlLabels,
       flowchart: { nodeSpacing: 25, rankSpacing: 30, subGraphTitleMargin: { bottom: 12 } },
     });
-    return mermaid.render(`edgeever-mobile-mermaid-${++mermaidRenderSequence}`, source);
+    return mermaid.render(
+      `edgeever-mobile-mermaid-${++mermaidRenderSequence}`,
+      injectMobileMermaidSemanticClasses(source, theme, appPalette),
+    );
   });
   mermaidRenderQueue = result.catch(() => undefined);
   return result;
@@ -157,7 +207,7 @@ export const MermaidRenderRuntime = (props: MermaidRendererProps) => {
       for (const source of sources) {
         if (cancelled) return;
         try {
-          const { svg } = await renderMobileMermaid(source, props.theme, false);
+          const { svg } = await renderMobileMermaid(source, props.theme, false, props.appPalette);
           results.push({ source, svg: inlineMermaidSvgStyles(svg) });
         } catch {
           results.push({ source, svg: null });
@@ -177,7 +227,7 @@ export const MermaidRenderRuntime = (props: MermaidRendererProps) => {
     return () => {
       cancelled = true;
     };
-  }, [props.diagramsJson, props.onRendered, props.theme]);
+  }, [props.appPalette, props.diagramsJson, props.onRendered, props.theme]);
 
   return null;
 };
@@ -264,9 +314,15 @@ export const ReadOnlyX6Diagram = ({
   );
 };
 
+type MobileMermaidAppearanceSource = "light" | "dark" | (() => MobileMermaidAppearance);
+
+const resolveMermaidAppearance = (source: MobileMermaidAppearanceSource): MobileMermaidAppearance => (
+  typeof source === "function" ? source() : { theme: source, appPalette: "claude-warm" }
+);
+
 export const createMobileCodeBlockExtension = (
   locale: MobileEditorLocale,
-  theme: "light" | "dark",
+  theme: MobileMermaidAppearanceSource,
   hideCopyForVisualDiagram = false,
 ) => EdgeEverCodeBlockNode.extend({
   addNodeView() {
@@ -278,6 +334,7 @@ export const createMobileCodeBlockExtension = (
       const pre = document.createElement("pre");
       const code = document.createElement("code");
       const copyButton = document.createElement("button");
+      const languageLabel = document.createElement("span");
       let copyResetTimer: number | null = null;
       preview.contentEditable = "false";
       preview.className = "edgeever-mermaid-preview";
@@ -299,6 +356,8 @@ export const createMobileCodeBlockExtension = (
       copyButton.contentEditable = "false";
       copyButton.setAttribute("aria-label", getMobileEditorCopy(locale).codeBlock.copy);
       copyButton.textContent = getMobileEditorCopy(locale).codeBlock.copy;
+      languageLabel.className = "edgeever-code-language-label";
+      languageLabel.contentEditable = "false";
       copyButton.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -327,7 +386,7 @@ export const createMobileCodeBlockExtension = (
         });
       });
       pre.append(code);
-      wrapper.append(...(hideCopyForVisualDiagram ? [preview, pre] : [copyButton, preview, pre]));
+      wrapper.append(...(hideCopyForVisualDiagram ? [preview, pre] : [copyButton, languageLabel, preview, pre]));
 
       let currentNode = node;
       let renderTimer: number | null = null;
@@ -349,6 +408,8 @@ export const createMobileCodeBlockExtension = (
         const isMermaid = language === "mermaid";
         wrapper.className = isMermaid ? "edgeever-mermaid-code-block" : "edgeever-code-block";
         wrapper.dataset.language = language;
+        languageLabel.hidden = isMermaid || language === "plaintext";
+        languageLabel.textContent = language;
         preview.hidden = !isMermaid;
         code.setAttribute("aria-label", isMermaid
           ? getMobileEditorCopy(locale).codeBlock.mermaidSource
@@ -367,11 +428,12 @@ export const createMobileCodeBlockExtension = (
         }
 
         const activeRequest = renderRequest;
+        const appearance = resolveMermaidAppearance(theme);
         renderTimer = window.setTimeout(() => {
           message.className = "edgeever-mermaid-message";
           message.textContent = getMobileEditorCopy(locale).codeBlock.rendering;
           preview.replaceChildren(message);
-          void renderMobileMermaid(source, theme)
+          void renderMobileMermaid(source, appearance.theme, true, appearance.appPalette)
             .then(({ svg }) => {
               if (activeRequest !== renderRequest) {
                 return;
@@ -397,6 +459,8 @@ export const createMobileCodeBlockExtension = (
         }, 300);
       };
 
+      const handleAppearanceChange = () => renderNode();
+      window.addEventListener(MOBILE_MERMAID_APPEARANCE_EVENT, handleAppearanceChange);
       renderNode();
       return {
         dom: wrapper,
@@ -411,6 +475,7 @@ export const createMobileCodeBlockExtension = (
         },
         destroy: () => {
           clearRender();
+          window.removeEventListener(MOBILE_MERMAID_APPEARANCE_EVENT, handleAppearanceChange);
           if (copyResetTimer !== null) window.clearTimeout(copyResetTimer);
         },
       };

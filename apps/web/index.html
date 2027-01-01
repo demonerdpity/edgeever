@@ -6,8 +6,41 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
     />
-    <meta name="theme-color" content="#f8f9fa" />
+    <meta name="theme-color" content="#f7f4ee" />
     <meta name="format-detection" content="telephone=no" />
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var palettes = ["claude-warm", "morandi-blue", "mist-violet", "linear-slate", "everforest-sage"];
+        var surfaces = ["phycat", "classic"];
+        var themeColors = {
+          "claude-warm": ["#f7f4ee", "#1a1917"],
+          "morandi-blue": ["#f9fbfd", "#202833"],
+          "mist-violet": ["#fbf9fd", "#252232"],
+          "linear-slate": ["#ffffff", "#1b1e24"],
+          "everforest-sage": ["#faf8f0", "#29302b"]
+        };
+        function read(key, allowed, fallback) {
+          try {
+            var value = window.localStorage.getItem(key);
+            return allowed.indexOf(value) !== -1 ? value : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        }
+        var palette = read("edgeever.app-palette", palettes, "claude-warm");
+        var surface = read("edgeever.ui-surface", surfaces, "phycat");
+        var preference = read("edgeever.theme", ["system", "light", "dark"], "system");
+        var dark = preference === "dark"
+          || (preference === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        root.dataset.appPalette = palette;
+        root.dataset.uiSurface = surface;
+        root.classList.toggle("dark", dark);
+        var meta = document.querySelector('meta[name="theme-color"]');
+        var colors = themeColors[palette] || themeColors["claude-warm"];
+        if (meta) meta.setAttribute("content", dark ? colors[1] : colors[0]);
+      })();
+    </script>
     <meta
       name="description"
       content="EdgeEver：基于 Cloudflare 与 Docker 自托管的现代化开源笔记与 AI 个人知识库。"
@@ -19,14 +52,54 @@
   <body>
     <div id="root">
       <style>
+        :root {
+          --edgeever-boot-canvas: #f7f4ee;
+          --edgeever-boot-ink: #2e2d2a;
+        }
+        :root.dark {
+          --edgeever-boot-canvas: #161513;
+          --edgeever-boot-ink: #e8e4dc;
+        }
+        :root[data-app-palette="morandi-blue"] {
+          --edgeever-boot-canvas: #eff2f6;
+          --edgeever-boot-ink: #26323f;
+        }
+        :root.dark[data-app-palette="morandi-blue"] {
+          --edgeever-boot-canvas: #161b22;
+          --edgeever-boot-ink: #dbe3ec;
+        }
+        :root[data-app-palette="mist-violet"] {
+          --edgeever-boot-canvas: #f3f1f7;
+          --edgeever-boot-ink: #2c2738;
+        }
+        :root.dark[data-app-palette="mist-violet"] {
+          --edgeever-boot-canvas: #181620;
+          --edgeever-boot-ink: #e2dcee;
+        }
+        :root[data-app-palette="linear-slate"] {
+          --edgeever-boot-canvas: #f1f2f4;
+          --edgeever-boot-ink: #23262b;
+        }
+        :root.dark[data-app-palette="linear-slate"] {
+          --edgeever-boot-canvas: #111215;
+          --edgeever-boot-ink: #e3e5ea;
+        }
+        :root[data-app-palette="everforest-sage"] {
+          --edgeever-boot-canvas: #f2efe4;
+          --edgeever-boot-ink: #2b2f26;
+        }
+        :root.dark[data-app-palette="everforest-sage"] {
+          --edgeever-boot-canvas: #1e2320;
+          --edgeever-boot-ink: #e0e5db;
+        }
         .edgeever-boot-loader {
           display: flex;
           min-height: 100dvh;
           align-items: center;
           justify-content: center;
           padding: 1.5rem;
-          background: #eef0f2;
-          color: #2a3037;
+          background: var(--edgeever-boot-canvas, #eef0f2);
+          color: var(--edgeever-boot-ink, #2a3037);
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, ui-sans-serif, system-ui, sans-serif;
           text-align: center;
         }
@@ -77,23 +150,17 @@
             transform: rotate(360deg);
           }
         }
-        @media (prefers-color-scheme: dark) {
-          .edgeever-boot-loader {
-            background: #121315;
-            color: #dedede;
-          }
-          .edgeever-boot-loader__spinner,
-          .edgeever-boot-loader__recovery {
-            color: #a3a3a3;
-          }
-          .edgeever-boot-loader__btn {
-            border-color: #3a3d42;
-            background: #e8eaed;
-            color: #141619;
-          }
-          .edgeever-boot-loader__btn:hover {
-            background: #ffffff;
-          }
+        :root.dark .edgeever-boot-loader__spinner,
+        :root.dark .edgeever-boot-loader__recovery {
+          color: #a3a3a3;
+        }
+        :root.dark .edgeever-boot-loader__btn {
+          border-color: #3a3d42;
+          background: #e8eaed;
+          color: #141619;
+        }
+        :root.dark .edgeever-boot-loader__btn:hover {
+          background: #ffffff;
         }
         @media (prefers-reduced-motion: reduce) {
           .edgeever-boot-loader__spinner {

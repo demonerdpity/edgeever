@@ -6,11 +6,11 @@ import { trayIconPath } from "./tray-icon.mjs";
 export const DESKTOP_ABOUT_PANEL_OPTIONS = Object.freeze({
   applicationName: "EdgeEver",
   copyright: "Copyright © 2026 EdgeEver Contributors",
-  website: "https://github.com/tianma-if/edgeever",
+  website: "https://github.com/demonerdpity/edgeever",
   credits:
     "Licensed under GNU Affero General Public License v3.0 (AGPL-3.0) with ABSOLUTELY NO WARRANTY.\n"
-    + "License: https://github.com/tianma-if/edgeever/blob/main/LICENSE\n"
-    + "Source code: https://github.com/tianma-if/edgeever",
+    + "License: https://github.com/demonerdpity/edgeever/blob/main/LICENSE\n"
+    + "Source code: https://github.com/demonerdpity/edgeever",
 });
 
 export const createDesktopShellMenuController = ({

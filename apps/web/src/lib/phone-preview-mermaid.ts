@@ -1,6 +1,8 @@
 import type { Editor } from "@tiptap/react";
 import { MERMAID_THEME_PALETTES, type MermaidThemeName } from "@/components/ThemeProvider";
 import { renderThemedMermaidSvg } from "@/lib/mermaid-renderer";
+import { renderThemedD2Svg } from "@/lib/d2-renderer";
+import { defaultSemanticDiagramColors } from "@/lib/mermaid-theme";
 
 const remapSvgIds = (svg: SVGElement, prefix: string) => {
   const renamed = new Map<string, string>();
@@ -36,6 +38,7 @@ const renderMermaidSvg = async (source: string, theme: MermaidThemeName) => {
     palette,
     font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
     padding: 16,
+    semanticColors: defaultSemanticDiagramColors(theme),
   });
 };
 
@@ -44,7 +47,9 @@ export const embedMermaidForPreview = async (
   editor?: Editor | null,
   mermaidTheme: MermaidThemeName = "zinc-light",
 ) => {
-  const codeBlocks = Array.from(root.querySelectorAll<HTMLElement>("pre > code.language-mermaid"));
+  const codeBlocks = Array.from(
+    root.querySelectorAll<HTMLElement>("pre > code.language-mermaid, pre > code.language-d2"),
+  );
   if (codeBlocks.length === 0) return;
 
   const liveSvgs = editor
@@ -63,6 +68,8 @@ export const embedMermaidForPreview = async (
         const clone = live.cloneNode(true) as SVGElement;
         remapSvgIds(clone, `phone-mermaid-${index}`);
         svgHtml = clone.outerHTML;
+      } else if (codeBlock.classList.contains("language-d2")) {
+        svgHtml = await renderThemedD2Svg(source, { colors: defaultSemanticDiagramColors(mermaidTheme) });
       } else {
         svgHtml = await renderMermaidSvg(source, mermaidTheme);
       }
@@ -72,7 +79,7 @@ export const embedMermaidForPreview = async (
       figure.innerHTML = svgHtml;
       pre.replaceWith(figure);
     } catch {
-      // Keep the Mermaid source readable when rendering fails.
+      // Keep the diagram source readable when rendering fails.
     }
   }));
 };

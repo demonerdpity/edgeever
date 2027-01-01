@@ -8,7 +8,7 @@ import {
 } from "./editor-reading-gutter.ts";
 
 const outlineBesideArticle = 300 + EDITOR_ARTICLE_ROW_GAP_PX;
-const standardReading = 880;
+const standardReading = 1180;
 const comfortableWithOutline =
   standardReading + outlineBesideArticle + EDITOR_DESKTOP_READING_GUTTER_PX * 2;
 
@@ -23,7 +23,7 @@ describe("editor reading gutter", () => {
   });
 
   test("compacts when the column cannot fit the article, outline, and 6rem gutters", () => {
-    expect(comfortableWithOutline).toBe(1404);
+    expect(comfortableWithOutline).toBe(1704);
     expect(EDITOR_PANE_TIGHT_PX).toBe(720);
     expect(shouldCompactEditorReadingGutter({
       desktopColumn: true,
@@ -69,18 +69,18 @@ describe("editor reading gutter", () => {
     })).toBe(false);
   });
 
-  test("uses the 1400px focus row when deciding", () => {
+  test("uses the 1680px focus row when deciding", () => {
     expect(shouldCompactEditorReadingGutter({
       desktopColumn: true,
       columnWidth: 1800,
-      articleMaxWidth: 960,
+      articleMaxWidth: 1200,
       reservedBesideArticle: outlineBesideArticle,
       focusRow: true,
     })).toBe(true);
     expect(shouldCompactEditorReadingGutter({
       desktopColumn: true,
       columnWidth: 1800,
-      articleMaxWidth: 960,
+      articleMaxWidth: 1200,
       reservedBesideArticle: 0,
       focusRow: true,
     })).toBe(false);
@@ -89,19 +89,19 @@ describe("editor reading gutter", () => {
   test("resolves focus mode page width presets cleanly", () => {
     expect(resolveDesktopFocusWidthLayout("standard")).toEqual({
       contentMaxWidth: null,
-      articleMaxWidthPx: 880,
+      articleMaxWidthPx: 1180,
       constrainRow: true,
       forceCompactGutter: false,
     });
     expect(resolveDesktopFocusWidthLayout("wide")).toEqual({
-      contentMaxWidth: "1200px",
-      articleMaxWidthPx: 1200,
+      contentMaxWidth: "1360px",
+      articleMaxWidthPx: 1360,
       constrainRow: false,
       forceCompactGutter: false,
     });
     expect(resolveDesktopFocusWidthLayout("full")).toEqual({
       contentMaxWidth: "none",
-      articleMaxWidthPx: 1200,
+      articleMaxWidthPx: 1360,
       constrainRow: false,
       forceCompactGutter: true,
     });

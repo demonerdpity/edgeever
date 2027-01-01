@@ -58,6 +58,8 @@ import { isDesktopViewport } from "@/lib/workspace-shell";
 import { useMemoSelectionReconciliation } from "./useMemoSelectionReconciliation";
 import type { WorkspaceRightView } from "./useWorkspaceRouteSync";
 
+const NOTEBOOK_TREE_MEMO_LIMIT = 2000;
+
 const findInboxNotebookId = (notebooks: Notebook[]) =>
   notebooks.find((notebook) => notebook.id === "nb_inbox" || notebook.slug === "inbox" || notebook.name === "等待分类")?.id ?? null;
 
@@ -67,6 +69,7 @@ type UseWorkspaceQueriesParams = {
   user: AuthUser | null;
   isLoggingOut: boolean;
   isOnline: boolean;
+  isDesktop: boolean;
   repository: EdgeEverRepository;
   queryClient: QueryClient;
   localDataScope: string;
@@ -110,6 +113,7 @@ export function useWorkspaceQueries({
   user,
   isLoggingOut,
   isOnline,
+  isDesktop,
   repository,
   queryClient,
   localDataScope,
@@ -350,6 +354,50 @@ export function useWorkspaceQueries({
       : loadedMemos;
   }, [memosQuery.data?.pages, mobileEditorReturnPreview, memoSortMode, memoView]);
 
+  // Desktop keeps the note list inside the left tree. One bulk read of the
+  // active notes is grouped by notebook in memory, so the tree never issues a
+  // request per folder. The data keeps the infinite-list shape so the shared
+  // memo cache helpers keep it in sync on create/update/pin/delete.
+  const notebookTreeMemosQuery = useQuery({
+    queryKey: ["memos", "notebook-tree"],
+    queryFn: async () => {
+      const result = await repository.listMemos({
+        notebookId: null,
+        trash: false,
+        filter: "all",
+        sort: "updated-desc",
+        offset: 0,
+        limit: NOTEBOOK_TREE_MEMO_LIMIT,
+        includeTotal: false,
+      });
+      return {
+        pages: [{ memos: result.memos, totalCount: result.memos.length, nextCursor: null }],
+        pageParams: [null],
+      };
+    },
+    enabled: isDesktop,
+    networkMode: "offlineFirst",
+  });
+
+  const notebookTreeMemosByNotebook = useMemo(() => {
+    const grouped = new Map<string, MemoSummary[]>();
+    for (const memo of notebookTreeMemosQuery.data?.pages[0]?.memos ?? []) {
+      const list = grouped.get(memo.notebookId);
+      if (list) {
+        list.push(memo);
+      } else {
+        grouped.set(memo.notebookId, [memo]);
+      }
+    }
+    for (const list of grouped.values()) {
+      const pinned = list.filter((memo) => memo.isPinned);
+      if (pinned.length === 0 || pinned.length === list.length) continue;
+      const unpinned = list.filter((memo) => !memo.isPinned);
+      list.splice(0, list.length, ...pinned, ...unpinned);
+    }
+    return grouped;
+  }, [notebookTreeMemosQuery.data]);
+
   const totalMemoCount = memosQuery.data?.pages[0]?.totalCount ?? memos.length;
   const handleLoadMoreMemos = useCallback(() => {
     if (!memosQuery.hasNextPage || memosQuery.isFetchingNextPage) {
@@ -531,6 +579,8 @@ export function useWorkspaceQueries({
     ? queryClient.getQueryData<{ memo: MemoDetail }>(memoDetailQueryKey(detailMemoId, memoView))?.memo ?? null
     : null;
   const selectedMemo = memoQuery.data?.memo ?? cachedSelectedMemo;
+  const selectedMemoSummary = selectedMemoId ? memos.find((memo) => memo.id === selectedMemoId) : undefined;
+  const selectedMemoNotebookId = selectedMemo?.notebookId ?? selectedMemoSummary?.notebookId ?? null;
 
   useEffect(() => {
     if (!listScope || !selectedMemo || !hiddenNotebookIds.includes(selectedMemo.notebookId)) return;
@@ -583,6 +633,9 @@ export function useWorkspaceQueries({
     hideRowPages,
     memosQuery,
     memos,
+    notebookTreeMemosQuery,
+    notebookTreeMemosByNotebook,
+    selectedMemoNotebookId,
     totalMemoCount,
     handleLoadMoreMemos,
     previousMemoId,

@@ -73,7 +73,7 @@ html[data-edgeever-extension-theme] body {
 }
 
 .edgeever-workspace-grid {
-  --notebook-sidebar-width: var(--notebook-sidebar-expanded-width, clamp(180px, 17vw, 260px));
+  --notebook-sidebar-width: var(--notebook-sidebar-expanded-width, clamp(240px, 24vw, 360px));
 }
 
 .edgeever-workspace-grid--sidebar-collapsed {
@@ -130,8 +130,8 @@ html[data-edgeever-extension-theme] body {
   color: var(--edgeever-theme-create-memo-button-foreground, #ffffff);
   background-image: linear-gradient(
     135deg,
-    var(--edgeever-theme-create-memo-button-start, #36d98e),
-    var(--edgeever-theme-create-memo-button-end, #12c578)
+    var(--edgeever-theme-create-memo-button-start, var(--brand-green-hover)),
+    var(--edgeever-theme-create-memo-button-end, var(--brand-green))
   );
 }
 

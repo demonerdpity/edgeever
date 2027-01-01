@@ -6,6 +6,7 @@ import type {
   AppNoticeDialogState,
   MemoDeleteConfirmation,
   NotebookNameDialogState,
+  WorkspaceQuickSwitcherMode,
 } from "@/lib/app-helpers";
 import type { NoteImportController } from "@/lib/note-import/controller";
 import type { EdgeEverPluginHost, RegisteredPluginPanel } from "@/lib/plugins/plugin-host";
@@ -39,6 +40,9 @@ export type WorkspaceDialogsProps = {
   pluginHost: EdgeEverPluginHost;
   quickSwitcherOpen: boolean;
   quickSwitcherQuery: string;
+  quickSwitcherMode: WorkspaceQuickSwitcherMode;
+  quickSwitcherShortcuts: { title: string; content: string };
+  onQuickSwitcherModeChange: (mode: WorkspaceQuickSwitcherMode) => void;
   onQuickSwitcherOpenChange: (open: boolean) => void;
   onQuickSwitcherQueryChange: (query: string) => void;
   onOpenQuickSwitcherMemo: (memo: MemoSummary) => void;
@@ -90,6 +94,9 @@ export const WorkspaceDialogs = ({
   pluginHost,
   quickSwitcherOpen,
   quickSwitcherQuery,
+  quickSwitcherMode,
+  quickSwitcherShortcuts,
+  onQuickSwitcherModeChange,
   onQuickSwitcherOpenChange,
   onQuickSwitcherQueryChange,
   onOpenQuickSwitcherMemo,
@@ -144,9 +151,12 @@ export const WorkspaceDialogs = ({
           <QuickMemoSwitcher
             open={quickSwitcherOpen}
             query={quickSwitcherQuery}
+            mode={quickSwitcherMode}
+            shortcuts={quickSwitcherShortcuts}
             repository={repository}
             onOpenChange={onQuickSwitcherOpenChange}
             onQueryChange={onQuickSwitcherQueryChange}
+            onModeChange={onQuickSwitcherModeChange}
             onOpenMemo={onOpenQuickSwitcherMemo}
           />
         </Suspense>

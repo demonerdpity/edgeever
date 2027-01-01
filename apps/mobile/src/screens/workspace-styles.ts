@@ -2,6 +2,7 @@ import { StyleSheet } from "react-native";
 import { MEMO_CONTENT_STYLE } from "@edgeever/shared/mobile-native";
 import { MOBILE_UI_METRICS } from "@edgeever/shared/mobile-ui";
 import { resolveMobileThemeStyles, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 
 const DETAIL_CONTENT_HORIZONTAL_PADDING = 16;
 
@@ -2948,11 +2949,13 @@ const baseWorkspaceStyles = StyleSheet.create({
 
 export let styles = baseWorkspaceStyles;
 let workspaceStylesTheme: MobileResolvedTheme = "light";
+let workspaceStylesPalette: MobileAppPalette | null = null;
 
-export const refreshWorkspaceThemeStyles = (theme: MobileResolvedTheme) => {
-  if (workspaceStylesTheme === theme) {
+export const refreshWorkspaceThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (workspaceStylesTheme === theme && workspaceStylesPalette === appPalette) {
     return;
   }
-  styles = resolveMobileThemeStyles(baseWorkspaceStyles, theme);
+  styles = resolveMobileThemeStyles(baseWorkspaceStyles, theme, appPalette);
   workspaceStylesTheme = theme;
+  workspaceStylesPalette = appPalette;
 };

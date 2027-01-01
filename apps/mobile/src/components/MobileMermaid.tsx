@@ -5,6 +5,7 @@ import LocalTiptapEditor from "./LocalTiptapEditor";
 import { SAFE_DOM_WEBVIEW_PROPS } from "../lib/mobile-dom";
 import { getMermaidSvgAspectRatio, sanitizeMobileMermaidSvg } from "../lib/mobile-mermaid";
 import { getMobileCatalog } from "../lib/mobile-locale";
+import type { MobileAppPalette } from "../lib/preferences";
 
 type MermaidResult = { source: string; svg: string | null };
 type MermaidContextValue = {
@@ -15,9 +16,11 @@ type MermaidContextValue = {
 const MermaidContext = createContext<MermaidContextValue | null>(null);
 
 export const MobileMermaidProvider = ({
+  appPalette = "claude-warm",
   children,
   theme,
 }: {
+  appPalette?: MobileAppPalette;
   children: ReactNode;
   theme: "light" | "dark";
 }) => {
@@ -56,13 +59,14 @@ export const MobileMermaidProvider = ({
 
   useEffect(() => {
     setResults(new Map());
-  }, [theme]);
+  }, [appPalette, theme]);
 
   return (
     <MermaidContext.Provider value={contextValue}>
       {children}
       {sources.length > 0 ? (
         <LocalTiptapEditor
+          appPalette={appPalette}
           diagramsJson={diagramsJson}
           dom={{
             ...SAFE_DOM_WEBVIEW_PROPS,

@@ -2,16 +2,22 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateA
 import type { Notebook } from "@edgeever/shared";
 import {
   canToggleNotebookSidebar,
+  createDoubleTapTracker,
+  getDoubleTapShortcutAction,
   getSearchShortcutScope,
   getShortcutActionForEvent,
+  handleDoubleTapKeyboardEvent,
   isCanvasTarget,
   isTextEntryTarget,
+  resetDoubleTapTracker,
   type AppNoticeDialogState,
   type MemoDeleteConfirmation,
   type MemoView,
   type NotebookNameDialogState,
   type Pane,
+  type ShortcutAction,
   type ShortcutSettings,
+  type WorkspaceQuickSwitcherMode,
 } from "@/lib/app-helpers";
 import { useBrowserBackLayer } from "@/lib/app-hooks";
 import { createFocusFullscreen } from "@/lib/focus-fullscreen";
@@ -65,6 +71,7 @@ type UseWorkspaceShortcutsAndBackParams = {
   setMobileMoreOpen: Dispatch<SetStateAction<boolean>>;
   setQuickSwitcherOpen: Dispatch<SetStateAction<boolean>>;
   setQuickSwitcherQuery: Dispatch<SetStateAction<string>>;
+  setQuickSwitcherMode: Dispatch<SetStateAction<WorkspaceQuickSwitcherMode>>;
   setActivePane: Dispatch<SetStateAction<Pane>>;
   setSelectedMemoId: Dispatch<SetStateAction<string | null>>;
   setCreatedMemoEditId: Dispatch<SetStateAction<string | null>>;
@@ -138,6 +145,7 @@ export function useWorkspaceShortcutsAndBack({
   setMobileMoreOpen,
   setQuickSwitcherOpen,
   setQuickSwitcherQuery,
+  setQuickSwitcherMode,
   setActivePane,
   setSelectedMemoId,
   setCreatedMemoEditId,
@@ -159,11 +167,11 @@ export function useWorkspaceShortcutsAndBack({
   handleCloseExecutionCenter,
   handleCloseAssets,
   handleMobileSearch,
-  handleGlobalSearch,
   handleCreateNotebook,
   handleCreateMemo,
 }: UseWorkspaceShortcutsAndBackParams) {
   const [multiSelectKeyDown, setMultiSelectKeyDown] = useState(false);
+  const doubleTapTrackerRef = useRef(createDoubleTapTracker());
 
   useEffect(() => {
     const syncModifierFromPointer = (event: MouseEvent | PointerEvent) => {
@@ -202,10 +210,14 @@ export function useWorkspaceShortcutsAndBack({
       }
     };
 
-    const handleBlur = () => setMultiSelectKeyDown(false);
+    const handleBlur = () => {
+      setMultiSelectKeyDown(false);
+      resetDoubleTapTracker(doubleTapTrackerRef.current);
+    };
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "visible") {
         setMultiSelectKeyDown(false);
+        resetDoubleTapTracker(doubleTapTrackerRef.current);
       }
     };
 
@@ -438,21 +450,13 @@ export function useWorkspaceShortcutsAndBack({
   }, [handleWorkspaceBackRequest]);
 
   useEffect(() => {
-    const handleWorkspaceShortcut = (event: KeyboardEvent) => {
-      if (event.defaultPrevented) {
-        return;
-      }
-
-      const action = getShortcutActionForEvent(event, shortcutSettings);
-      if (!action) {
-        return;
-      }
-
+    const handleWorkspaceAction = (action: ShortcutAction, event: KeyboardEvent) => {
       if (action === "openQuickSwitcher") {
         event.preventDefault();
         if (event.repeat || event.isComposing) {
           return;
         }
+        setQuickSwitcherMode("title");
         setQuickSwitcherQuery("");
         setQuickSwitcherOpen(true);
         return;
@@ -554,7 +558,9 @@ export function useWorkspaceShortcutsAndBack({
 
       if (action === "focusGlobalSearch") {
         event.preventDefault();
-        handleGlobalSearch();
+        setQuickSwitcherMode("content");
+        setQuickSwitcherQuery("");
+        setQuickSwitcherOpen(true);
         return;
       }
 
@@ -582,6 +588,47 @@ export function useWorkspaceShortcutsAndBack({
       }
     };
 
+    const handleWorkspaceShortcut = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        return;
+      }
+
+      const action = getShortcutActionForEvent(event, shortcutSettings);
+      if (!action) {
+        return;
+      }
+
+      handleWorkspaceAction(action, event);
+    };
+
+    const toDoubleTapEvent = (event: KeyboardEvent, type: "keydown" | "keyup") => ({
+      type,
+      key: event.key,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      altKey: event.altKey,
+      repeat: event.repeat,
+      isComposing: event.isComposing,
+      keyCode: event.keyCode,
+      timeStamp: event.timeStamp,
+    });
+
+    const handleDoubleTapKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) {
+        resetDoubleTapTracker(doubleTapTrackerRef.current);
+        return;
+      }
+      if (!getDoubleTapShortcutAction(shortcutSettings)) return;
+      if (handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, toDoubleTapEvent(event, "keydown"))) {
+        const action = getDoubleTapShortcutAction(shortcutSettings);
+        if (action) handleWorkspaceAction(action, event);
+      }
+    };
+
+    const handleDoubleTapKeyUp = (event: KeyboardEvent) => {
+      handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, toDoubleTapEvent(event, "keyup"));
+    };
+
     const handleEditorModeShortcutCapture = (event: KeyboardEvent) => {
       if (event.defaultPrevented || getShortcutActionForEvent(event, shortcutSettings) !== "toggleEditorMode") return;
       // Consume the configured mode shortcut before either editor handles it
@@ -592,9 +639,13 @@ export function useWorkspaceShortcutsAndBack({
 
     window.addEventListener("keydown", handleEditorModeShortcutCapture, true);
     window.addEventListener("keydown", handleWorkspaceShortcut);
+    window.addEventListener("keydown", handleDoubleTapKeyDown);
+    window.addEventListener("keyup", handleDoubleTapKeyUp);
     return () => {
       window.removeEventListener("keydown", handleEditorModeShortcutCapture, true);
       window.removeEventListener("keydown", handleWorkspaceShortcut);
+      window.removeEventListener("keydown", handleDoubleTapKeyDown);
+      window.removeEventListener("keyup", handleDoubleTapKeyUp);
     };
   }, [
     rightView,
@@ -607,7 +658,6 @@ export function useWorkspaceShortcutsAndBack({
     isCreatingMemo,
     handleCreateNotebook,
     handleCreateMemo,
-    handleGlobalSearch,
     handleMobileSearch,
     shortcutSettings,
     isDesktop,
@@ -636,6 +686,7 @@ export function useWorkspaceShortcutsAndBack({
     setNoteTitleFocusToken,
     setQuickSwitcherOpen,
     setQuickSwitcherQuery,
+    setQuickSwitcherMode,
     setSelectedMemoId,
     templatesOpen,
   ]);

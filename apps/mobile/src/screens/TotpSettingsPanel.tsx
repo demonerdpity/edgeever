@@ -18,6 +18,7 @@ import {
 } from "../components/TotpFlowParts";
 import { formatMobileCopy } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import {
   getTotpErrorKey,
   getTotpUnavailableKey,
@@ -43,8 +44,8 @@ type Flow = {
 const stepIndex = (flow: Flow) => (flow.step === "identity" ? 0 : flow.step === "bind" ? 1 : flow.kind === "regenerate" ? 1 : 2);
 
 export const TotpSettingsPanel = ({ active }: { active: boolean }) => {
-  const { resolvedTheme } = useMobileTheme();
-  refreshTotpSettingsThemeStyles(resolvedTheme);
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
+  refreshTotpSettingsThemeStyles(resolvedTheme, appPalette);
   const { locale, t } = useTwoFactorCopy();
   const { client, finishMfaRebind } = useSession();
   const queryClient = useQueryClient();
@@ -168,10 +169,10 @@ export const TotpSettingsPanel = ({ active }: { active: boolean }) => {
   const busy = identityMutation.isPending || verifyMutation.isPending || confirmMutation.isPending;
   const secondFactorReady = useRecovery ? isPlausibleRecoveryCode(recoveryCode) : isCompleteTotpCode(code);
   const identityReady = Boolean(password) && (flow?.kind === "enable" || secondFactorReady);
-  const iconColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
+  const iconColor = paletteColors.textSecondary;
   const dangerColor = resolvedTheme === "dark" ? "#fca5a5" : "#dc2626";
-  const statusDotColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
-  const chevronColor = "#94a3b8";
+  const statusDotColor = paletteColors.textSecondary;
+  const chevronColor = paletteColors.textTertiary;
 
   if (!status) {
     return (
@@ -599,10 +600,12 @@ const baseTotpSettingsStyles = StyleSheet.create({
 
 let styles = baseTotpSettingsStyles;
 let totpSettingsStylesTheme: MobileResolvedTheme = "light";
+let totpSettingsStylesPalette: MobileAppPalette | null = null;
 
-const refreshTotpSettingsThemeStyles = (theme: MobileResolvedTheme) => {
-  if (totpSettingsStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseTotpSettingsStyles, theme);
+const refreshTotpSettingsThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (totpSettingsStylesTheme !== theme || totpSettingsStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseTotpSettingsStyles, theme, appPalette);
     totpSettingsStylesTheme = theme;
+    totpSettingsStylesPalette = appPalette;
   }
 };

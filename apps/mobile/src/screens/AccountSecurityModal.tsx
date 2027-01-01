@@ -11,6 +11,7 @@ import { ActivityIndicator, ChevronRight, KeyRound, X } from "../components/icon
 import { Pressable, Text, TextInput } from "../components/LocalizedText";
 import { getMobileCatalog, useMobileLocale, type MobileLocale } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import { useSession } from "../lib/session";
 import { TotpSettingsPanel } from "./TotpSettingsPanel";
 
@@ -31,8 +32,8 @@ export const AccountSecurityPanel = ({
 }: {
   active: boolean;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
-  refreshAccountSecurityThemeStyles(resolvedTheme);
+  const { resolvedTheme, appPalette, paletteColors } = useMobileTheme();
+  refreshAccountSecurityThemeStyles(resolvedTheme, appPalette);
   const { resolvedLocale } = useMobileLocale();
   const catalog = getMobileCatalog(resolvedLocale);
   const copy = catalog.password;
@@ -101,8 +102,8 @@ export const AccountSecurityPanel = ({
     return error instanceof Error ? error.message : copy.changeFailed;
   };
 
-  const iconColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
-  const inputSelectionColor = resolvedTheme === "dark" ? "#f2f2f2" : "#2a3037";
+  const iconColor = paletteColors.textSecondary;
+  const inputSelectionColor = paletteColors.text;
   const canSubmit = Boolean(currentPassword && newPassword && confirmPassword) && !passwordMutation.isPending;
 
   return (
@@ -423,10 +424,12 @@ const baseAccountSecurityStyles = StyleSheet.create({
 
 let styles = baseAccountSecurityStyles;
 let accountSecurityStylesTheme: MobileResolvedTheme = "light";
+let accountSecurityStylesPalette: MobileAppPalette | null = null;
 
-const refreshAccountSecurityThemeStyles = (theme: MobileResolvedTheme) => {
-  if (accountSecurityStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseAccountSecurityStyles, theme);
+const refreshAccountSecurityThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (accountSecurityStylesTheme !== theme || accountSecurityStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseAccountSecurityStyles, theme, appPalette);
     accountSecurityStylesTheme = theme;
+    accountSecurityStylesPalette = appPalette;
   }
 };

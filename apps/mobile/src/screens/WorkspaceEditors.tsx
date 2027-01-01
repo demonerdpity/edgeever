@@ -89,7 +89,7 @@ export const CreateMemoModal = ({
   const session = sessionState.session;
   const queryClient = useQueryClient();
   const { resolvedLocale, translate } = useMobileLocale();
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const fallbackNotebookId = defaultNotebookId;
   const editorRef = useRef<LocalTiptapEditorRef>(null);
   const resourceDataUrlCacheRef = useRef(new Map<string, Promise<string | null>>());
@@ -881,8 +881,9 @@ export const CreateMemoModal = ({
       ref={editorRef}
       locale={resolvedLocale}
       theme={resolvedTheme}
+      appPalette={appPalette}
     />
-  ) : null), [aiPromptsJson, baseUrl, cancelSelectionAi, draftLoaded, editorStartup.attempt, loadEditorResource, loadVideoThumbnail, pushBodyToEditor, requestSelectionAi, resolvedLocale, resolvedTheme, scheduleBodyKeyboard, selectResource, selectVideo]);
+  ) : null), [aiPromptsJson, appPalette, baseUrl, cancelSelectionAi, draftLoaded, editorStartup.attempt, loadEditorResource, loadVideoThumbnail, pushBodyToEditor, requestSelectionAi, resolvedLocale, resolvedTheme, scheduleBodyKeyboard, selectResource, selectVideo]);
 
   return (
     <SafeAreaView edges={["top", "left", "right", "bottom"]} style={styles.createMemoSafeArea}>

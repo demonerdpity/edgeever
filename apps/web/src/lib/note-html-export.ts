@@ -1,6 +1,8 @@
 import hljs from "highlight.js/lib/common";
 import { MERMAID_THEME_PALETTES } from "@/components/ThemeProvider";
 import { renderThemedMermaidSvg } from "@/lib/mermaid-renderer";
+import { renderThemedD2Svg } from "@/lib/d2-renderer";
+import { defaultSemanticDiagramColors } from "@/lib/mermaid-theme";
 
 const WINDOWS_RESERVED_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 const EXPORT_FONT_FAMILY =
@@ -194,6 +196,7 @@ export const renderMermaidBlocksForHtmlExport = async (
         palette: MERMAID_THEME_PALETTES["zinc-light"],
         font: EXPORT_FONT_FAMILY,
         padding: 24,
+        semanticColors: defaultSemanticDiagramColors("zinc-light"),
       });
       const figure = document.createElement("figure");
       figure.className = "edgeever-html-mermaid";
@@ -205,8 +208,32 @@ export const renderMermaidBlocksForHtmlExport = async (
   }));
 };
 
+export const renderD2BlocksForHtmlExport = async (
+  root: HTMLElement,
+  renderSvg = renderThemedD2Svg,
+) => {
+  const blocks = Array.from(root.querySelectorAll<HTMLElement>("pre > code.language-d2"));
+  await Promise.all(blocks.map(async (code) => {
+    const source = code.textContent?.trim();
+    const container = code.closest("pre");
+    if (!source || !container) {
+      return;
+    }
+
+    try {
+      const svg = await renderSvg(source, { colors: defaultSemanticDiagramColors("zinc-light") });
+      const figure = document.createElement("figure");
+      figure.className = "edgeever-html-mermaid edgeever-html-d2";
+      figure.innerHTML = svg;
+      container.replaceWith(figure);
+    } catch {
+      // Keep invalid D2 source readable in the exported document.
+    }
+  }));
+};
+
 export const highlightCodeBlocksForHtmlExport = (root: HTMLElement) => {
-  root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid)").forEach((code) => {
+  root.querySelectorAll<HTMLElement>("pre > code:not(.language-mermaid):not(.language-d2)").forEach((code) => {
     try {
       hljs.highlightElement(code);
     } catch {
@@ -255,7 +282,10 @@ export const embedImagesForHtmlExport = async (root: HTMLElement): Promise<HtmlI
 export const prepareNoteBodyHtmlForExport = async (bodyHtml: string): Promise<PreparedNoteHtmlExport> => {
   const container = document.createElement("div");
   container.innerHTML = bodyHtml;
-  await renderMermaidBlocksForHtmlExport(container);
+  await Promise.all([
+    renderMermaidBlocksForHtmlExport(container),
+    renderD2BlocksForHtmlExport(container),
+  ]);
   highlightCodeBlocksForHtmlExport(container);
   const images = await embedImagesForHtmlExport(container);
   return {

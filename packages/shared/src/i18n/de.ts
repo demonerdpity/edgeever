@@ -1105,6 +1105,8 @@ export const de = {
     "backToList": "Zurück zur Notizliste",
     "newNotebook": "Neues Notizbuch",
     "newMemo": "Neue Notiz",
+    "newUncategorizedMemo": "Neue nicht zugeordnete Notiz",
+    "backToTree": "Zurück zum Baum",
     "entries": "Notizeinträge",
     "allMemos": "Alle Notizen",
     "sortTitle": "Notizbuch-Sortierung: {{label}}",
@@ -1554,6 +1556,19 @@ export const de = {
     "themeSystem": "Systemstandard",
     "themeLight": "Hell",
     "themeDark": "Dunkel",
+    "appPaletteTitle": "Farbschema",
+    "appPalettes": {
+      "claude-warm": "Claude Warm",
+      "morandi-blue": "Morandi-Blau",
+      "mist-violet": "Nebellila",
+      "linear-slate": "Linear Schiefer",
+      "everforest-sage": "Everforest Salbei"
+    },
+    "uiSurfaceTitle": "Oberflächenstruktur",
+    "uiSurfaces": {
+      "phycat": "PHYCAT schwebende Karten",
+      "classic": "Klassisch flach"
+    },
     "themeToggleToDark": "In den dunklen Modus wechseln",
     "themeToggleToLight": "In den hellen Modus wechseln",
     "tabs": {
@@ -2973,12 +2988,23 @@ export const de = {
     "title": "Schnellwechsler",
     "description": "Jede Notiz suchen und öffnen, die sich nicht im Papierkorb befindet.",
     "placeholder": "Notiztitel oder Inhalt suchen…",
+    "modeTitle": "Dateiname",
+    "modeContent": "Volltext",
+    "placeholderTitle": "Notiztitel suchen…",
+    "placeholderContent": "Notizinhalt suchen…",
     "recent": "Kürzlich aktualisiert",
     "results": "Suchergebnisse",
     "empty": "Keine passenden Notizen",
     "loading": "Suche läuft…",
     "openHint": "Öffnen · Enter",
-    "closeHint": "Schließen · Esc"
+    "closeHint": "Schließen · Esc",
+    "tagSuggestions": "Passende Tags",
+    "tagEmpty": "Keine passenden Tags",
+    "selectedTags": "Ausgewählte Tags",
+    "removeTag": "Tag #{{tag}} entfernen",
+    "matchAllTags": "Alle ausgewählten Tags (AND)",
+    "matchAnyTag": "Einer der ausgewählten Tags (OR)",
+    "tagHint": "Nach Tag filtern · #"
   },
   "options": {
     "memoDensity": {
@@ -3991,7 +4017,11 @@ export const de = {
     "codeDescriptionLimitReached": "Zeichenlimit von {{max}} erreicht",
     "plainText": "Reiner Text",
     embeddedWhiteboard: "Eingebettetes Whiteboard",
-    "mermaidDiagram": "Mermaid-Diagramm einfügen",
+    "diagramMenu": "Diagramm einfügen",
+    "diagramFlowchart": "Mermaid-Flussdiagramm",
+    "diagramSequence": "Mermaid-Sequenzdiagramm",
+    "diagramMindmap": "Mermaid-Mindmap",
+    "diagramD2": "D2-Architekturdiagramm",
     "mermaidPreview": "Mermaid-Diagrammvorschau",
     "mermaidRendering": "Diagramm wird gerendert...",
     "mermaidInvalid": "Ungültige Mermaid-Syntax. Bearbeiten Sie den Quelltext unten.",

@@ -1,9 +1,32 @@
 import type { MermaidThemePalette } from "../components/ThemeProvider";
-import { getOfficialMermaidThemeVariables } from "./mermaid-theme";
+import {
+  getOfficialMermaidThemeVariables,
+  hasMermaidCustomLayout,
+  injectMermaidSemanticClasses,
+  type SemanticDiagramColors,
+} from "./mermaid-theme";
 
 let officialModule: Promise<typeof import("mermaid")["default"]> | undefined;
 let officialQueue: Promise<unknown> = Promise.resolve();
 let renderSequence = 0;
+let elkLayoutsRegistered = false;
+let elkLayoutsPromise: Promise<void> | undefined;
+
+const ensureElkLayouts = async (mermaid: typeof import("mermaid")["default"]) => {
+  if (elkLayoutsRegistered) return;
+  // Layout loaders are registered once globally; load ELK lazily so notes that
+  // never render a diagram do not pay for it.
+  elkLayoutsPromise ??= import("@mermaid-js/layout-elk")
+    .then(({ default: layouts }) => {
+      mermaid.registerLayoutLoaders(layouts);
+      elkLayoutsRegistered = true;
+    })
+    .catch((error) => {
+      elkLayoutsPromise = undefined;
+      throw error;
+    });
+  await elkLayoutsPromise;
+};
 
 const yieldAfterQueuedRender = () => new Promise<void>((resolve) => {
   if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
@@ -22,11 +45,12 @@ export class MermaidRenderSkippedError extends Error {
 
 export const renderThemedMermaidSvg = (
   source: string,
-  { palette, font, padding, shouldStart }: {
+  { palette, font, padding, shouldStart, semanticColors }: {
     palette: MermaidThemePalette;
     font: string;
     padding: number;
     shouldStart?: () => boolean;
+    semanticColors?: SemanticDiagramColors;
   },
 ) => {
   // Mermaid configuration is global. Serialize initialization and rendering
@@ -39,15 +63,31 @@ export const renderThemedMermaidSvg = (
     if (shouldStart && !shouldStart()) {
       throw new MermaidRenderSkippedError();
     }
+    await ensureElkLayouts(mermaid);
+    if (shouldStart && !shouldStart()) {
+      throw new MermaidRenderSkippedError();
+    }
+    const themedSource = semanticColors
+      ? injectMermaidSemanticClasses(source, semanticColors)
+      : source;
+    const accentColors = semanticColors
+      ? {
+          accent: semanticColors.focusStroke,
+          soft: semanticColors.focusFill,
+          border: semanticColors.border,
+          text: semanticColors.focusText,
+        }
+      : undefined;
     mermaid.initialize({
       startOnLoad: false,
       securityLevel: "strict",
       suppressErrorRendering: true,
       theme: "base",
-      // Keep the existing layout for notes that do not specify one.
-      layout: "dagre",
+      // Prefer ELK for a layered layout, unless the note pins its own layout
+      // through frontmatter or an `%%{init:…}%%` directive.
+      ...(hasMermaidCustomLayout(source) ? {} : { layout: "elk" }),
       fontFamily: font,
-      themeVariables: getOfficialMermaidThemeVariables(palette),
+      themeVariables: getOfficialMermaidThemeVariables(palette, accentColors),
       flowchart: {
         diagramPadding: padding,
         nodeSpacing: 32,
@@ -72,7 +112,7 @@ export const renderThemedMermaidSvg = (
     host.style.zoom = documentZoom === 1 ? "reset" : String(1 / documentZoom);
     document.body.appendChild(host);
     try {
-      const { svg } = await mermaid.render(`edgeever-mermaid-${++renderSequence}`, source, host);
+      const { svg } = await mermaid.render(`edgeever-mermaid-${++renderSequence}`, themedSource, host);
       return svg;
     } finally {
       host.remove();

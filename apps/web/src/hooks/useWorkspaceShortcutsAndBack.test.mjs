@@ -18,11 +18,13 @@ afterEach(async () => {
 });
 
 const noop = () => {};
-const params = new Proxy({ pendingCatalogTrustPluginIds: [], shortcutSettings: DEFAULT_SHORTCUT_SETTINGS, rightView: "editor" }, {
-  get: (known, key) => known[key] ?? (/^(set|handle|clear)/.test(String(key)) ? noop : null),
-});
+const createParams = (overrides = {}) => new Proxy(
+  { pendingCatalogTrustPluginIds: [], shortcutSettings: DEFAULT_SHORTCUT_SETTINGS, rightView: "editor", ...overrides },
+  { get: (known, key) => known[key] ?? (/^(set|handle|clear)/.test(String(key)) ? noop : null) },
+);
+const params = createParams();
 
-const mount = async () => {
+const mount = async (overrides = {}) => {
   const { window } = parseHTML(`<html><body>
     <div id="root"></div>
     <button id="list"></button>
@@ -35,9 +37,10 @@ const mount = async () => {
   globalThis.Element = window.Element;
   globalThis.HTMLElement = window.HTMLElement;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+  const shortcutParams = Object.keys(overrides).length ? createParams(overrides) : params;
   let selecting;
   const Harness = () => {
-    selecting = useWorkspaceShortcutsAndBack(params).multiSelectKeyDown;
+    selecting = useWorkspaceShortcutsAndBack(shortcutParams).multiSelectKeyDown;
     return null;
   };
   root = createRoot(window.document.getElementById("root"));
@@ -45,7 +48,7 @@ const mount = async () => {
   return {
     selecting: () => selecting,
     dispatch: (type, id, init) => act(async () => {
-      const event = Object.assign(new window.Event(type, { bubbles: true }), { ctrlKey: false, metaKey: false, ...init });
+      const event = Object.assign(new window.Event(type, { bubbles: true }), { ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...init });
       window.document.getElementById(id).dispatchEvent(event);
     }),
   };
@@ -77,5 +80,45 @@ describe("workspace list selection modifier", () => {
     await app.dispatch("keydown", "list", { key: "Control", ctrlKey: true });
     await app.dispatch("focusin", id);
     expect(app.selecting()).toBe(false);
+  });
+});
+
+describe("workspace quick switcher shortcuts", () => {
+  const recorder = () => {
+    const calls = [];
+    return {
+      calls,
+      overrides: {
+        setQuickSwitcherMode: (mode) => calls.push(["mode", mode]),
+        setQuickSwitcherOpen: (open) => calls.push(["open", open]),
+        setQuickSwitcherQuery: () => {},
+      },
+    };
+  };
+
+  test("a Double Shift opens the filename search mode", async () => {
+    const { calls, overrides } = recorder();
+    const app = await mount(overrides);
+    await app.dispatch("keydown", "list", { key: "Shift" });
+    await app.dispatch("keyup", "list", { key: "Shift" });
+    await app.dispatch("keydown", "list", { key: "Shift" });
+    expect(calls).toEqual([["mode", "title"], ["open", true]]);
+  });
+
+  test("a Shift tap followed by another key never opens the switcher", async () => {
+    const { calls, overrides } = recorder();
+    const app = await mount(overrides);
+    await app.dispatch("keydown", "list", { key: "Shift" });
+    await app.dispatch("keydown", "list", { key: "a", shiftKey: true });
+    await app.dispatch("keyup", "list", { key: "a" });
+    await app.dispatch("keydown", "list", { key: "Shift" });
+    expect(calls).toEqual([]);
+  });
+
+  test("the global search shortcut opens the full-text search mode", async () => {
+    const { calls, overrides } = recorder();
+    const app = await mount(overrides);
+    await app.dispatch("keydown", "list", { key: "f", ctrlKey: true, shiftKey: true });
+    expect(calls).toEqual([["mode", "content"], ["open", true]]);
   });
 });

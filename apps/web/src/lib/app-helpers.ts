@@ -119,8 +119,12 @@ export type ShortcutBinding = {
   meta?: boolean;
   shift: boolean;
   alt: boolean;
+  /** With `key: "Shift"`, a double tap of the bare modifier instead of a chord. */
+  doubleTap?: boolean;
 };
 export type ShortcutSettings = Record<ShortcutAction, ShortcutBinding>;
+/** File-name search from Double Shift, full-text search from the global search shortcut. */
+export type WorkspaceQuickSwitcherMode = "title" | "content";
 export type MobileBottomNavItem = "home" | "search" | "templates" | "settings";
 export type MemoContextMenuState = { memo: MemoSummary; x: number; y: number };
 export type MemoDocumentAction =
@@ -266,7 +270,7 @@ export const DEFAULT_SHORTCUT_SETTINGS: ShortcutSettings = {
   focusSearch: { key: "f", ctrlOrMeta: true, shift: false, alt: false },
   focusGlobalSearch: { key: "f", ctrlOrMeta: true, shift: true, alt: false },
   focusReplace: { key: "h", ctrlOrMeta: true, shift: false, alt: false },
-  openQuickSwitcher: { key: "o", ctrlOrMeta: true, shift: false, alt: false },
+  openQuickSwitcher: { key: "Shift", ctrlOrMeta: false, shift: false, alt: false, doubleTap: true },
   openPreviousMemo: { key: "[", ctrlOrMeta: true, shift: false, alt: false },
   openNextMemo: { key: "]", ctrlOrMeta: true, shift: false, alt: false },
   openAiAssistant: { key: "j", ctrlOrMeta: true, shift: false, alt: false },
@@ -410,7 +414,8 @@ const isShortcutBinding = (value: unknown): value is ShortcutBinding => {
     binding.key.trim().length > 0 &&
     (typeof binding.ctrlOrMeta === "boolean" || splitModifiers) &&
     typeof binding.shift === "boolean" &&
-    typeof binding.alt === "boolean"
+    typeof binding.alt === "boolean" &&
+    (binding.doubleTap === undefined || typeof binding.doubleTap === "boolean")
   );
 };
 
@@ -454,6 +459,12 @@ export const writeShortcutSettingsPreference = (settings: ShortcutSettings) => {
 
 export const formatShortcutBinding = (binding: ShortcutBinding, platform = readShortcutPlatform()) => {
   const apple = isAppleShortcutPlatform(platform);
+  if (binding.doubleTap) {
+    const label = normalizeShortcutKey(binding.key) === "shift"
+      ? (apple ? "⇧" : "Shift")
+      : binding.key.length === 1 ? binding.key.toUpperCase() : binding.key;
+    return `${label} ×2`;
+  }
   const modifiers = resolvedShortcutModifiers(binding, platform);
   const parts = [
     modifiers.ctrl ? (apple ? "⌃" : "Ctrl") : null,
@@ -513,11 +524,94 @@ export const shortcutBindingsEqual = (
 ) => {
   const firstModifiers = resolvedShortcutModifiers(first, platform);
   const secondModifiers = resolvedShortcutModifiers(second, platform);
-  return first.key === second.key &&
+  return normalizeShortcutKey(first.key) === normalizeShortcutKey(second.key) &&
     firstModifiers.ctrl === secondModifiers.ctrl &&
     firstModifiers.meta === secondModifiers.meta &&
     first.shift === second.shift &&
-    first.alt === second.alt;
+    first.alt === second.alt &&
+    Boolean(first.doubleTap) === Boolean(second.doubleTap);
+};
+
+export const DOUBLE_TAP_INTERVAL_MS = 350;
+
+export type DoubleTapTracker = {
+  lastTapAt: number | null;
+  pressedKeys: Set<string>;
+};
+
+export type DoubleTapKeyboardEvent = {
+  type: "keydown" | "keyup";
+  key: string;
+  ctrlKey: boolean;
+  metaKey?: boolean;
+  altKey: boolean;
+  repeat?: boolean;
+  isComposing?: boolean;
+  keyCode?: number;
+  timeStamp: number;
+};
+
+export const createDoubleTapTracker = (): DoubleTapTracker => ({ lastTapAt: null, pressedKeys: new Set() });
+
+export const resetDoubleTapTracker = (tracker: DoubleTapTracker) => {
+  tracker.lastTapAt = null;
+  tracker.pressedKeys.clear();
+};
+
+/**
+ * State machine for "double tap a bare modifier" shortcuts. Returns true only on
+ * the second clean tap within the interval. IME composition, held modifiers,
+ * and any other key pressed between the taps cancel the pending tap.
+ */
+export const handleDoubleTapKeyboardEvent = (
+  tracker: DoubleTapTracker,
+  event: DoubleTapKeyboardEvent,
+  options?: { key?: string; intervalMs?: number },
+) => {
+  const key = normalizeShortcutKey(event.key);
+
+  if (event.isComposing || event.keyCode === 229) {
+    tracker.lastTapAt = null;
+    return false;
+  }
+
+  if (event.type === "keyup") {
+    tracker.pressedKeys.delete(key);
+    return false;
+  }
+
+  if (key === normalizeShortcutKey(options?.key ?? "Shift")) {
+    if (event.repeat) return false;
+    // Ctrl+Shift+F or Shift held together with another key is not a plain tap.
+    if (event.ctrlKey || event.metaKey || event.altKey || tracker.pressedKeys.size > 0) {
+      tracker.lastTapAt = null;
+      return false;
+    }
+    const previousTapAt = tracker.lastTapAt;
+    const intervalMs = options?.intervalMs ?? DOUBLE_TAP_INTERVAL_MS;
+    if (previousTapAt !== null && event.timeStamp - previousTapAt <= intervalMs) {
+      tracker.lastTapAt = null;
+      return true;
+    }
+    tracker.lastTapAt = event.timeStamp;
+    return false;
+  }
+
+  // Any other key while Shift is down (e.g. Shift+A) invalidates the tap count.
+  tracker.lastTapAt = null;
+  if (!event.repeat) tracker.pressedKeys.add(key);
+  return false;
+};
+
+export const getDoubleTapShortcutAction = (
+  settings: ShortcutSettings,
+  key = "Shift",
+): ShortcutAction | null => {
+  const targetKey = normalizeShortcutKey(key);
+  return SHORTCUT_ACTION_VALUES.find((action) => {
+    const binding = settings[action];
+    return binding.doubleTap === true && normalizeShortcutKey(binding.key) === targetKey;
+  }) ?? null;
 };
 
 // The sidebar shortcut only acts when the sidebar can be seen: Focus Mode hides

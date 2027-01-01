@@ -43,64 +43,9 @@ describe("bundled plugin marketplace", () => {
     }
   });
 
-  test("pins the official Tasks release and all distributed assets", async () => {
+  test("does not pin any official plugin marketplace entries", async () => {
     const registry = parseMarketplaceRegistry(await Bun.file(new URL("../../../public/extensions/registry.json", import.meta.url)).json());
-    const entry = registry.entries.find((candidate) => candidate.id === "org.edgeever.tasks");
-
-    expect(entry).toMatchObject({
-      author: "tianma-if",
-      publisher: "edgeever",
-      repositoryUrl: "https://github.com/tianma-if/edgeever-tasks",
-      distribution: { type: "github", repositoryUrl: "https://github.com/tianma-if/edgeever-tasks" },
-      verification: {
-        version: "0.7.0",
-        checksums: {
-          manifestJson: "ec925fc673fee6b9ba4bab99ead25992b347a44c77fe310142f5421b69ca3a40",
-          mainJs: "1c7bd210aca07a328773029dd8dda734e0a0785e1b871105f2b0d0e20c8f93f1",
-          stylesCss: "61a3327462528e577d0c47b685ac0c237e6d214b7514d24c2f0a65f60cd95199",
-        },
-      },
-    });
-  });
-
-  test("pins the official AI RSS release and all distributed assets", async () => {
-    const registry = parseMarketplaceRegistry(await Bun.file(new URL("../../../public/extensions/registry.json", import.meta.url)).json());
-    const entry = registry.entries.find((candidate) => candidate.id === "org.edgeever.plugins.ai-rss");
-
-    expect(entry).toMatchObject({
-      author: "tianma-if",
-      publisher: "edgeever",
-      repositoryUrl: "https://github.com/tianma-if/edgeever-ai-rss",
-      distribution: { type: "github", repositoryUrl: "https://github.com/tianma-if/edgeever-ai-rss" },
-      verification: {
-        version: "0.5.9",
-        checksums: {
-          manifestJson: "1cb1f4eb347cf9f566d5f888ecacda349ef112c80d03d4d848d2f19df079d6b2",
-          mainJs: "208153aac4648943e94370a664abbd83a284bdeb96c3cefade85d26cfe64a7f8",
-          stylesCss: "05cd135a1fe70c3f38d34850a2e9abf6b0c0530b09477960036f567375b2082e",
-        },
-      },
-    });
-  });
-
-  test("pins the official AI Memory release and all distributed assets", async () => {
-    const registry = parseMarketplaceRegistry(await Bun.file(new URL("../../../public/extensions/registry.json", import.meta.url)).json());
-    const entry = registry.entries.find((candidate) => candidate.id === "org.edgeever.plugins.ai-memory");
-
-    expect(entry).toMatchObject({
-      author: "tianma-if",
-      publisher: "edgeever",
-      repositoryUrl: "https://github.com/tianma-if/edgeever-ai-memory",
-      distribution: { type: "github", repositoryUrl: "https://github.com/tianma-if/edgeever-ai-memory" },
-      verification: {
-        version: "0.3.0",
-        checksums: {
-          manifestJson: "36c1523720acc1bf83e5b3ebdd13bc896ca31609a5f0f31eb21dfba9f9595046",
-          mainJs: "9aebb448a0a5f939377f133b097f67e512c9a90a16450475be0fc75c50456b7b",
-          stylesCss: "557d2a35c41b5ffb9dcd92e57efb8609f4c4d0c7b489c98c18e6d3b421af14a2",
-        },
-      },
-    });
+    expect(registry.entries).toEqual([]);
   });
 
   test("resolves a newer official GitHub release with verified asset checksums", async () => {

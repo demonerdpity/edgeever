@@ -40,7 +40,7 @@
   border: 0;
   border-radius: 4px;
   background: transparent;
-  color: #16a06e;
+  color: var(--brand-green);
   font: inherit;
   line-height: 0;
   cursor: pointer;
@@ -51,7 +51,7 @@
 }
 
 .ProseMirror [data-type="details"] > button:not(.edgeever-details-rail):focus-visible {
-  outline: 2px solid color-mix(in srgb, #16a06e 55%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--brand-green) 55%, transparent);
   outline-offset: 1px;
 }
 
@@ -104,24 +104,24 @@
 
 @media (hover: hover) and (pointer: fine) {
   .ProseMirror [data-type="details"].is-open > button.edgeever-details-rail:hover {
-    background: color-mix(in srgb, #16a06e 8%, transparent);
+    background: color-mix(in srgb, var(--brand-green) 8%, transparent);
   }
 
   .ProseMirror [data-type="details"].is-open > button.edgeever-details-rail:hover::before {
     width: 2px;
-    background: #16a06e;
+    background: var(--brand-green);
   }
 }
 
 .ProseMirror [data-type="details"].is-open > button.edgeever-details-rail:focus-visible {
-  outline: 2px solid color-mix(in srgb, #16a06e 55%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--brand-green) 55%, transparent);
   outline-offset: 1px;
-  background: color-mix(in srgb, #16a06e 8%, transparent);
+  background: color-mix(in srgb, var(--brand-green) 8%, transparent);
 }
 
 .ProseMirror [data-type="details"].is-open > button.edgeever-details-rail:focus-visible::before {
   width: 2px;
-  background: #16a06e;
+  background: var(--brand-green);
 }
 
 .ProseMirror [data-type="details"] > div {

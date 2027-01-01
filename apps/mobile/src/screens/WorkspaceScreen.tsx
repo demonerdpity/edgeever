@@ -104,10 +104,10 @@ export const WorkspaceScreen = ({
   incomingSharePayloads?: MobileSharedPayload[];
   onIncomingShareHandled?: () => void;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const { preference: localePreference, resolvedLocale, setPreference: setLocalePreference, translate } = useMobileLocale();
   const hasUpdate = useMobileUpdateAvailable();
-  refreshWorkspaceThemeStyles(resolvedTheme);
+  refreshWorkspaceThemeStyles(resolvedTheme, appPalette);
   const { client, session, signOut } = useSession();
   const queryClient = useQueryClient();
   const safeAreaInsets = useSafeAreaInsets();

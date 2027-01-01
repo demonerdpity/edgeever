@@ -75,7 +75,7 @@ test("desktop shell menu controller builds application and tray menus and manage
   });
   expect(aboutPanelOptions.credits).toContain("AGPL-3.0");
   expect(aboutPanelOptions.credits).toContain("NO WARRANTY");
-  expect(aboutPanelOptions.credits).toContain("https://github.com/tianma-if/edgeever/blob/main/LICENSE");
+  expect(aboutPanelOptions.credits).toContain("https://github.com/demonerdpity/edgeever/blob/main/LICENSE");
   expect(commands).toContain("apply-menu-bar");
 
   const copy = desktopMenuCopy("en-US");

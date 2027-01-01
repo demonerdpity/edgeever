@@ -94,9 +94,11 @@ describe("responsive table layout contracts", () => {
   });
 
   test("markdown tables omit row hover highlighting and align zebra striping below header rows", () => {
-    for (const css of [globals, noteProse, editorThemeBase, publishLayout, mobileEditor, iosEditor, androidEditor]) {
+    for (const css of [noteProse, editorThemeBase, publishLayout, mobileEditor, iosEditor, androidEditor]) {
       expect(css).not.toContain("tbody tr:hover");
     }
+    // The PHYCAT surface is the one place that keeps a very faint row wash.
+    expect(globals).toContain(".ProseMirror tbody tr:hover > td");
 
     expect(globals).toContain(".ProseMirror tbody:where(:has(> tr:first-child > th)) > tr:nth-child(2n+3) > td");
     expect(globals).toContain("background: #fafafa;");

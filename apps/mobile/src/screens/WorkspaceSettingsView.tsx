@@ -13,7 +13,7 @@ import { MobileLegalNoticeCard } from "../components/MobileLegalNoticeCard";
 import { useMobileLocale, getMobileCatalog, type MobileLocale } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
 import { useMobileUpdate } from "../lib/mobile-update";
-import type { MobileLocalePreference } from "../lib/preferences";
+import type { MobileAppPalette, MobileLocalePreference } from "../lib/preferences";
 import { useSession } from "../lib/session";
 import { loadMobileSyncQueueSummary } from "../lib/sync-queue";
 import {
@@ -137,8 +137,8 @@ export const SettingsView = ({
   };
   tapBodyToEditEnabled: boolean;
 }) => {
-  const { resolvedTheme, toggleTheme } = useMobileTheme();
-  refreshSettingsLocalStyles(resolvedTheme);
+  const { resolvedTheme, appPalette, paletteColors, toggleTheme } = useMobileTheme();
+  refreshSettingsLocalStyles(resolvedTheme, appPalette);
   const { resolvedLocale, translate } = useMobileLocale();
   const { hasUpdate } = useMobileUpdate();
   const { client, refreshSession, session } = useSession();
@@ -170,7 +170,7 @@ export const SettingsView = ({
   const effectiveCloudEmail = cloudAccountEmail || cloudStatusQuery.data?.account.email || null;
   const avatarUrl = resolveSafeMobileAvatarUrl(currentUser?.avatarUrl);
   const avatarInitials = resolveMobileAvatarInitials(currentUser, effectiveCloudEmail);
-  const settingsIconColor = resolvedTheme === "dark" ? "#dddddf" : "#363c44";
+  const settingsIconColor = paletteColors.textSecondary;
   const syncQueueScope = session?.baseUrl ?? "";
 
   useEffect(() => {
@@ -398,7 +398,7 @@ export const SettingsView = ({
             onPress={() => setActiveTab(null)}
             style={({ pressed }) => [localStyles.headerBackButton, pressed && localStyles.pressed]}
           >
-            <ChevronLeft color="#525b66" size={21} />
+            <ChevronLeft color={paletteColors.textSecondary} size={21} />
           </Pressable>
         ) : null}
         <View style={[styles.settingsHeaderTitle, activeTab === null && localStyles.rootHeaderTitle]}>
@@ -412,7 +412,7 @@ export const SettingsView = ({
             onPress={toggleTheme}
             style={({ pressed }) => [localStyles.themeIconButton, pressed && localStyles.pressed]}
           >
-            {resolvedTheme === "dark" ? <Sun color="#525b66" size={19} /> : <Moon color="#525b66" size={19} />}
+            {resolvedTheme === "dark" ? <Sun color={paletteColors.textSecondary} size={19} /> : <Moon color={paletteColors.textSecondary} size={19} />}
           </Pressable>
         ) : null}
       </View>
@@ -429,11 +429,11 @@ export const SettingsView = ({
         keyboardShouldPersistTaps="handled"
         refreshControl={canPullToRefresh ? (
           <RefreshControl
-            colors={[resolvedTheme === "dark" ? "#dddddf" : "#2a3037"]}
+            colors={[paletteColors.text]}
             onRefresh={() => void handleRefresh()}
-            progressBackgroundColor={resolvedTheme === "dark" ? "#27282a" : "#ffffff"}
+            progressBackgroundColor={paletteColors.card}
             refreshing={isRefreshing}
-            tintColor={resolvedTheme === "dark" ? "#b6b6b8" : "#363c44"}
+            tintColor={paletteColors.textSecondary}
           />
         ) : undefined}
         showsVerticalScrollIndicator={false}
@@ -1218,10 +1218,12 @@ const baseSettingsLocalStyles = StyleSheet.create({
 
 let localStyles = baseSettingsLocalStyles;
 let settingsLocalStylesTheme: MobileResolvedTheme = "light";
+let settingsLocalStylesPalette: MobileAppPalette | null = null;
 
-const refreshSettingsLocalStyles = (theme: MobileResolvedTheme) => {
-  if (settingsLocalStylesTheme !== theme) {
-    localStyles = resolveMobileThemeStyles(baseSettingsLocalStyles, theme);
+const refreshSettingsLocalStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (settingsLocalStylesTheme !== theme || settingsLocalStylesPalette !== appPalette) {
+    localStyles = resolveMobileThemeStyles(baseSettingsLocalStyles, theme, appPalette);
     settingsLocalStylesTheme = theme;
+    settingsLocalStylesPalette = appPalette;
   }
 };

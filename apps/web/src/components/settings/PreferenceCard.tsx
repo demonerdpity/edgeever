@@ -1,5 +1,5 @@
 import { SidebarSettingsItem, type SidebarSettingsProps } from "@/components/settings/SidebarSettingsItem";
-import { AlignLeft, AlignVerticalSpaceAround, AppWindow, BookOpenText, ChartNoAxesCombined, ChevronsDownUp, Code2, Heading, Highlighter, Image, Languages, ListOrdered, ListTree, MousePointerClick, MoveHorizontal, Palette, Pilcrow, Quote, Rows3, Sparkles, SpellCheck, SunMoon, Type } from "lucide-react";
+import { AlignLeft, AlignVerticalSpaceAround, AppWindow, BookOpenText, ChartNoAxesCombined, Check, ChevronsDownUp, Code2, Heading, Highlighter, Image, Languages, Layers, ListOrdered, ListTree, MousePointerClick, MoveHorizontal, Palette, Pilcrow, Quote, Rows3, Sparkles, SpellCheck, SunMoon, Type } from "lucide-react";
 import { lazy, Suspense, useState, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -95,10 +95,14 @@ const PreferenceSection = ({ title, children }: { title: string; children: React
   </section>
 );
 import {
+  APP_PALETTES,
+  APP_PALETTE_IDS,
   MERMAID_THEME_PREFERENCES,
+  UI_SURFACE_STYLES,
   useAppearanceTheme,
   useMermaidTheme,
   type ThemePreference,
+  type UiSurfaceStyle,
 } from "../ThemeProvider";
 
 const NoteProsePaletteSwatch = ({ paletteId }: { paletteId: NoteProsePaletteChoice }) => (
@@ -141,7 +145,15 @@ export const PreferenceCard = ({
   const { t } = useTranslation();
   const showDescendantNotes = useShowDescendantNotesPreference();
   const codeBlockCollapse = useCodeBlockCollapsePreference();
-  const { preference: appearancePreference, resolvedTheme, setPreference: setAppearancePreference } = useAppearanceTheme();
+  const {
+    preference: appearancePreference,
+    resolvedTheme,
+    setPreference: setAppearancePreference,
+    appPalette,
+    setAppPalette,
+    uiSurface,
+    setUiSurface,
+  } = useAppearanceTheme();
   const { mermaidThemePreference, setMermaidTheme } = useMermaidTheme();
   const [cssDialogOpen, setCssDialogOpen] = useState(false);
   const [cssDraft, setCssDraft] = useState(noteProse.customCss);
@@ -299,6 +311,86 @@ export const PreferenceCard = ({
                   <SelectItem value="dark">{t("settings.themeDark")}</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+          </div>
+
+          <div className="flex min-h-16 flex-col items-start gap-3 px-4 py-3 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <Palette className="h-4 w-4 shrink-0 text-slate-500" />
+              <div className="min-w-0">
+                <div className={SETTINGS_ITEM_TITLE_CLASSNAME}>{t("settings.appPaletteTitle")}</div>
+              </div>
+            </div>
+            <div
+              role="group"
+              aria-label={t("settings.appPaletteTitle")}
+              className="flex w-full flex-wrap gap-2"
+            >
+              {APP_PALETTE_IDS.map((paletteId) => {
+                const palette = APP_PALETTES[paletteId];
+                const selected = appPalette === paletteId;
+                return (
+                  <button
+                    key={paletteId}
+                    type="button"
+                    data-app-palette-id={paletteId}
+                    aria-pressed={selected}
+                    aria-label={t(palette.labelKey)}
+                    onClick={() => setAppPalette(paletteId)}
+                    className={`flex min-w-[8.5rem] flex-1 items-center gap-2 rounded-lg border px-2.5 py-2 text-left text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 ${
+                      selected
+                        ? "border-[var(--brand-green)] bg-[var(--brand-green-soft)] font-medium text-slate-950"
+                        : "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span aria-hidden className="flex shrink-0 -space-x-1">
+                      <span
+                        className="h-4 w-4 rounded-full border border-black/10"
+                        style={{ backgroundColor: palette.light }}
+                      />
+                      <span
+                        className="h-4 w-4 rounded-full border border-white/50 shadow-[0_0_0_1px_rgba(0,0,0,0.08)]"
+                        style={{ backgroundColor: palette.accent }}
+                      />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">{t(palette.labelKey)}</span>
+                    {selected ? (
+                      <Check className="h-3.5 w-3.5 shrink-0 text-[var(--brand-green-text)]" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex min-h-16 flex-col items-start gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Layers className="h-4 w-4 shrink-0 text-slate-500" />
+              <div className="min-w-0">
+                <div className={SETTINGS_ITEM_TITLE_CLASSNAME}>{t("settings.uiSurfaceTitle")}</div>
+              </div>
+            </div>
+            <div className="w-full shrink-0 sm:w-80">
+              <ToggleGroup
+                type="single"
+                value={uiSurface}
+                onValueChange={(value) => {
+                  if (value === "phycat" || value === "classic") setUiSurface(value as UiSurfaceStyle);
+                }}
+                aria-label={t("settings.uiSurfaceTitle")}
+                className="justify-start rounded-md bg-muted p-0.5"
+              >
+                {UI_SURFACE_STYLES.map((surfaceId) => (
+                  <ToggleGroupItem
+                    key={surfaceId}
+                    value={surfaceId}
+                    size="sm"
+                    className="h-8 flex-1 rounded px-2.5 text-xs data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+                  >
+                    {t(`settings.uiSurfaces.${surfaceId}`)}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
             </div>
           </div>
 

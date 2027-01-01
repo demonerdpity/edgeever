@@ -114,9 +114,8 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
   }, [resolvedLocale, showLinkError]);
 
   const openInstallUpdateOptions = useCallback((release: MobileRelease | null) => {
-    const googlePlay = ANDROID_INSTALL_UPDATE_SOURCES.find((source) => source.id === "google-play");
     const github = ANDROID_INSTALL_UPDATE_SOURCES.find((source) => source.id === "github");
-    if (!googlePlay || !github) {
+    if (!github) {
       return;
     }
     Alert.alert(
@@ -133,11 +132,6 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
           icon: "github",
           text: getMobileCatalog(resolvedLocale).mobile.update.sources[github.id],
           onPress: () => openManualUpdateSource(github),
-        },
-        {
-          icon: "google-play",
-          text: getMobileCatalog(resolvedLocale).mobile.update.sources[googlePlay.id],
-          onPress: () => openManualUpdateSource(googlePlay),
         },
       ]
     );

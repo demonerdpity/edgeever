@@ -16,6 +16,7 @@ import {
 } from "../components/TotpFlowParts";
 import { formatMobileCopy } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme, type MobileResolvedTheme } from "../lib/mobile-theme";
+import type { MobileAppPalette } from "../lib/preferences";
 import { getTotpErrorKey, isCompleteTotpCode, type TwoFactorCopyKey } from "../lib/mobile-totp";
 import { useSession } from "../lib/session";
 
@@ -24,8 +25,8 @@ import { useSession } from "../lib/session";
  * save new recovery codes, then continue with the rotated normal session.
  */
 export const MfaRebindScreen = () => {
-  const { resolvedTheme } = useMobileTheme();
-  refreshRebindThemeStyles(resolvedTheme);
+  const { resolvedTheme, appPalette } = useMobileTheme();
+  refreshRebindThemeStyles(resolvedTheme, appPalette);
   const { t } = useTwoFactorCopy();
   const { client, finishMfaRebind, session, signOut } = useSession();
   const [bindCode, setBindCode] = useState("");
@@ -195,10 +196,12 @@ const baseRebindStyles = StyleSheet.create({
 
 let styles = baseRebindStyles;
 let rebindStylesTheme: MobileResolvedTheme = "light";
+let rebindStylesPalette: MobileAppPalette | null = null;
 
-const refreshRebindThemeStyles = (theme: MobileResolvedTheme) => {
-  if (rebindStylesTheme !== theme) {
-    styles = resolveMobileThemeStyles(baseRebindStyles, theme);
+const refreshRebindThemeStyles = (theme: MobileResolvedTheme, appPalette: MobileAppPalette) => {
+  if (rebindStylesTheme !== theme || rebindStylesPalette !== appPalette) {
+    styles = resolveMobileThemeStyles(baseRebindStyles, theme, appPalette);
     rebindStylesTheme = theme;
+    rebindStylesPalette = appPalette;
   }
 };

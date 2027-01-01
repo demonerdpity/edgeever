@@ -86,6 +86,27 @@ describe("memo list service", () => {
     expect(pageQuery.parameters.at(-1)).toBe(3);
   });
 
+  test("scopes title search to the note title without touching the full-text index", async () => {
+    const database = createDatabase({ rows: [memoRow("memo_1")] });
+    await listMemos(database, { workspaceId: "ws_1", query: "alpha", searchScope: "title" });
+
+    expect(database.calls).toHaveLength(2);
+    for (const call of database.calls) {
+      expect(call.sql).toContain("(m.title LIKE ? ESCAPE '\\')");
+      expect(call.sql).not.toContain("c.content_text LIKE ? ESCAPE '\\'");
+      expect(call.sql).not.toContain("memos_fts MATCH ?");
+    }
+    expect(database.calls[0].parameters).toContain("%alpha%");
+  });
+
+  test("keeps the full-text search for content and default scopes", async () => {
+    for (const searchScope of ["content", "all", undefined]) {
+      const database = createDatabase({ rows: [memoRow("memo_1")] });
+      await listMemos(database, { workspaceId: "ws_1", query: "alpha", searchScope });
+      expect(database.calls.some((call) => call.sql.includes("memos_fts MATCH ?")), String(searchScope)).toBe(true);
+    }
+  });
+
   test("applies descendant, trash, and tag filters to page and count queries", async () => {
     const database = createDatabase();
     await listMemos(database, {

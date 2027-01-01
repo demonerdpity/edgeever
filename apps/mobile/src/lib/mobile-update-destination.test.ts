@@ -1,11 +1,18 @@
 import { expect, test } from "bun:test";
-import { ANDROID_INSTALL_UPDATE_SOURCES, GOOGLE_PLAY_WEB_URL } from "./mobile-release";
+import { ANDROID_INSTALL_UPDATE_SOURCES, type MobileInstallUpdateSource } from "./mobile-release";
 import { openMobileInstallUpdateSource } from "./mobile-update-destination";
 
-const googlePlay = ANDROID_INSTALL_UPDATE_SOURCES.find((source) => source.id === "google-play");
+// Store-based installs are no longer offered by this fork; keep a fixture to
+// exercise the generic store destination code.
+const googlePlay: MobileInstallUpdateSource = {
+  applicationId: "com.example.store",
+  fallbackUrl: "https://example.com/store",
+  id: "google-play",
+  url: "market://details?id=com.example.store",
+};
 const github = ANDROID_INSTALL_UPDATE_SOURCES.find((source) => source.id === "github");
 
-if (!googlePlay || !github) {
+if (!github) {
   throw new Error("Android update sources are incomplete");
 }
 
@@ -25,7 +32,7 @@ test("opens the app listing directly in Google Play without invoking a generic U
     },
   });
 
-  expect(openedApplicationIds).toEqual(["org.edgeever.mobile"]);
+  expect(openedApplicationIds).toEqual(["com.example.store"]);
   expect(openedUrls).toEqual([]);
   expect(result).toEqual({ status: "opened" });
 });
@@ -56,7 +63,7 @@ test("preserves the disabled Google Play reason", async () => {
   });
 
   expect(result).toEqual({
-    fallbackUrl: GOOGLE_PLAY_WEB_URL,
+    fallbackUrl: "https://example.com/store",
     reason: "disabled",
     status: "google-play-unavailable",
   });
@@ -77,7 +84,7 @@ test("reports Google Play as unavailable when the native launch fails unexpected
   });
 
   expect(result).toEqual({
-    fallbackUrl: GOOGLE_PLAY_WEB_URL,
+    fallbackUrl: "https://example.com/store",
     reason: "unavailable",
     status: "google-play-unavailable",
   });

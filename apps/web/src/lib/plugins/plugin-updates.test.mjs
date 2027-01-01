@@ -182,14 +182,13 @@ describe("plugin update checks", () => {
   });
 });
 
-describe("official plugin auto-update workspace notice", () => {
-  test("updates silently without interrupting the workspace", () => {
+describe("official plugin auto-update is disabled", () => {
+  test("never pulls or applies the official marketplace from the workspace", () => {
     const workspace = [
       readFileSync(new URL("../../components/WorkspaceApp.tsx", import.meta.url), "utf8"),
       readFileSync(new URL("../../hooks/useWorkspacePluginHost.ts", import.meta.url), "utf8"),
     ].join("\n");
-    expect(workspace).toContain("updateOfficialMarketplacePlugins");
-    expect(workspace).not.toContain("officialAutoUpdated");
-    expect(workspace).not.toContain("result.updated.length");
+    expect(workspace).not.toContain("updateOfficialMarketplacePlugins");
+    expect(workspace).not.toContain("loadResolvedPluginMarketplace");
   });
 });

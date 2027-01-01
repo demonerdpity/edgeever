@@ -46,8 +46,10 @@ describe("official Mermaid theme variables", () => {
     expect(lightVariables.primaryBorderColor).toBe(light.border);
     expect(lightVariables.lineColor).toBe(light.line);
     expect(lightVariables.fontSize).toBe("12px");
+    // The Mermaid canvas keeps its own neutral surface; the workspace editor
+    // follows the active app palette.
     const globals = readGlobalsCss();
-    expect(globals).toContain(`--workspace-editor: ${dark.bg};`);
+    expect(globals).toContain("--workspace-editor: #23211e;");
     expect(dark.bg).toBe("#222325");
     expect(dark.line).toBe("#85898f");
     expect(dark.surface).toBe("#2d2f32");

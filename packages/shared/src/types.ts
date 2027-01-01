@@ -37,6 +37,8 @@ export type MemoSummary = {
   notebookId: string;
   title: string | null;
   excerpt: string;
+  /** Plain-text body excerpt around the content-search hit, filled by local search. */
+  searchSnippet?: string;
   diagramKind?: DiagramKind | null;
   diagramPreview?: DiagramSummaryPreview;
   structuredTable?: boolean;

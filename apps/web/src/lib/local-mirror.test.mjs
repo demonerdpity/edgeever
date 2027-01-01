@@ -8,6 +8,7 @@ globalThis.IDBKeyRange = IDBKeyRange;
 
 const { localDb } = await import("./local-db.ts");
 const {
+  buildSearchSnippet,
   createLocalDataScope,
   clearLocalScope,
   createLocalMemo,
@@ -286,6 +287,32 @@ describe("local mirror", () => {
     const relaxed = await listLocalMemos(scope, { q: "深度学习 deployment" });
     expect(relaxed.totalCount).toBe(2);
     expect(relaxed.memos.map((m) => m.id)).toEqual([deploy.id, ops.id]);
+  });
+
+  test("scopes local search to titles or to note content with a body snippet", async () => {
+    const scope = createLocalDataScope("https://notes.example.org", "user-1");
+    const titleHit = await createLocalMemo(scope, {
+      notebookId: "nb-inbox",
+      title: "季度预算",
+      contentMarkdown: "只讨论执行细节",
+    });
+    const bodyHit = await createLocalMemo(scope, {
+      notebookId: "nb-inbox",
+      title: "杂物清单",
+      contentMarkdown: "第三季度预算的备注写在正文里",
+    });
+
+    const titleOnly = await listLocalMemos(scope, { q: "预算", searchScope: "title" });
+    expect(titleOnly.memos.map((memo) => memo.id)).toEqual([titleHit.id]);
+    expect(titleOnly.memos[0].searchSnippet).toBeUndefined();
+
+    const contentOnly = await listLocalMemos(scope, { q: "预算", searchScope: "content" });
+    expect(contentOnly.memos.map((memo) => memo.id).sort()).toEqual([titleHit.id, bodyHit.id].sort());
+    const bodySummary = contentOnly.memos.find((memo) => memo.id === bodyHit.id);
+    expect(bodySummary.searchSnippet).toContain("预算");
+    expect(buildSearchSnippet("开头内容，命中关键词藏在中间位置，后面还有一点内容", "关键词", 6)).toBe(
+      "…头内容，命中关键词藏在中间位置…",
+    );
   });
 
   test("puts pinned notes first before paginating each active list sort", async () => {

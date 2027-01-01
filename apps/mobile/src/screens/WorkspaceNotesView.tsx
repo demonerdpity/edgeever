@@ -124,7 +124,7 @@ export const NotesView = ({
   selectionMode: boolean;
   selectedMemoIds: Set<string>;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, paletteColors } = useMobileTheme();
   const { translate } = useMobileLocale();
   const [searchFocused, setSearchFocused] = useState(false);
   const searchActive = searchText.trim().length > 0;
@@ -247,9 +247,9 @@ export const NotesView = ({
                   onChangeText={onSearchTextChange}
                   onFocus={() => setSearchFocused(true)}
                   placeholder="搜索笔记"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={paletteColors.textTertiary}
                   returnKeyType="search"
-                  selectionColor={resolvedTheme === "dark" ? "#b6b6b8" : "#2a3037"}
+                  selectionColor={paletteColors.text}
                   style={styles.mobileSearchInput}
                   value={searchText}
                 />
@@ -422,7 +422,7 @@ const MemoList = ({
   selectionMode?: boolean;
   selectedMemoIds?: Set<string>;
 }) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, paletteColors } = useMobileTheme();
   const { translate } = useMobileLocale();
   const { width } = useWindowDimensions();
   const columnCount = width >= 1000 ? 3 : width >= 600 ? 2 : 1;
@@ -487,11 +487,11 @@ const MemoList = ({
       removeClippedSubviews={Platform.OS === "android"}
       refreshControl={(
         <RefreshControl
-          colors={[resolvedTheme === "dark" ? "#dddddf" : "#2a3037"]}
+          colors={[paletteColors.text]}
           onRefresh={onRefresh}
-          progressBackgroundColor={resolvedTheme === "dark" ? "#27282a" : "#ffffff"}
+          progressBackgroundColor={paletteColors.card}
           refreshing={isRefreshing}
-          tintColor={resolvedTheme === "dark" ? "#b6b6b8" : "#363c44"}
+          tintColor={paletteColors.textSecondary}
         />
       )}
       showsVerticalScrollIndicator={false}

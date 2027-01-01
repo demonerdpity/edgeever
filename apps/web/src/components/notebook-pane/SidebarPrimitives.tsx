@@ -19,6 +19,12 @@ import {
 } from "lucide-react";
 import type { PluginSidebarIcon } from "@edgeever/plugin-api";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
 import { cn } from "@/lib/utils";
 
 export const NOTEBOOK_SIDEBAR_ID = "edgeever-notebook-sidebar";
@@ -161,6 +167,54 @@ export const SidebarTrashShortcut = ({
         </button>
       </div>
     </div>
+  );
+};
+
+/** Compact footer entry for the trash: left click opens it, right click empties it. */
+export const SidebarTrashButton = ({
+  active = false,
+  onOpenTrash,
+  onEmptyTrash,
+}: {
+  active?: boolean;
+  onOpenTrash: () => void;
+  onEmptyTrash: () => void;
+}) => {
+  const { t } = useTranslation();
+
+  return (
+    <TooltipProvider delayDuration={0} skipDelayDuration={0}>
+      <Tooltip>
+        <ContextMenu>
+          <TooltipTrigger asChild>
+            <ContextMenuTrigger asChild>
+              <button
+                type="button"
+                aria-current={active ? "page" : undefined}
+                aria-label={t("notebookPane.trash")}
+                onClick={onOpenTrash}
+                className={cn(
+                  "flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70",
+                  active ? "edgeever-workspace-selection text-slate-950" : "text-slate-600 hover:bg-workspace-hover hover:text-slate-950",
+                )}
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </ContextMenuTrigger>
+          </TooltipTrigger>
+          <TooltipContent side="top">{t("notebookPane.trash")}</TooltipContent>
+        </ContextMenu>
+        <ContextMenuContent className="w-52 rounded-md border border-slate-200 bg-card py-1 shadow-md">
+          <ContextMenuItem
+            className="flex h-9 items-center gap-2 px-3 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer outline-none"
+            onClick={onEmptyTrash}
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {t("notebookPane.emptyTrash")}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 };
 

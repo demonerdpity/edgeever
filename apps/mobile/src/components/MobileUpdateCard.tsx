@@ -9,10 +9,10 @@ import { useMobileTheme, resolveMobileThemeStyles } from "../lib/mobile-theme";
 
 export const MobileUpdateCard = () => {
   const { resolvedLocale } = useMobileLocale();
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const { checkForUpdate, hasUpdate, isSupported, openUpdate, status, updateKind } = useMobileUpdate();
   const busy = status === "checking" || status === "downloading";
-  const styles = resolveMobileThemeStyles(baseStyles, resolvedTheme);
+  const styles = resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette);
   const checkLabel = status === "checking"
     ? getMobileCatalog(resolvedLocale).mobile.update.checking
     : getMobileCatalog(resolvedLocale).mobile.update.checkForUpdates;

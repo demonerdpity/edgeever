@@ -42,9 +42,9 @@ const AudioRecorderSession = ({
   onComplete: (asset: MobileImageUploadAsset) => void;
 }) => {
   const { resolvedLocale } = useMobileLocale();
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   const copy = getMobileAudioRecorderCopy(resolvedLocale);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder, 200);

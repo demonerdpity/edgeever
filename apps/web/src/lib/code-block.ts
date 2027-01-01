@@ -287,6 +287,7 @@ export const CODE_BLOCK_LANGUAGES = [
   { value: "crystal", label: "Crystal" },
   { value: "csharp", label: "C#" },
   { value: "css", label: "CSS" },
+  { value: "d2", label: "D2" },
   { value: "dart", label: "Dart" },
   { value: "diff", label: "Diff" },
   { value: "django", label: "Django / Jinja" },
@@ -399,7 +400,8 @@ export type NotebookSiteCodeBlockKind = "frontMatter" | "mermaid" | "code";
 
 export const getNotebookSiteCodeBlockKind = (language: unknown): NotebookSiteCodeBlockKind => {
   if (language === FRONT_MATTER_LANGUAGE) return "frontMatter";
-  return getCodeBlockLanguageValue(language) === "mermaid" ? "mermaid" : "code";
+  const normalized = getCodeBlockLanguageValue(language);
+  return normalized === "mermaid" || normalized === "d2" ? "mermaid" : "code";
 };
 
 export const shouldUpdateCodeBlockLanguage = (currentLanguage: unknown, nextLanguage: string): boolean => {

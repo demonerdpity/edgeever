@@ -40,6 +40,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
@@ -143,15 +144,75 @@ const toggleCodeBlock = (editor: Editor) => {
     .run();
 };
 
-const insertMermaidDiagram = (editor: Editor) => {
+const DIAGRAM_TEMPLATES = [
+  {
+    id: "mermaid-flowchart",
+    language: "mermaid",
+    labelKey: "editorToolbar.diagramFlowchart",
+    source: [
+      "flowchart LR",
+      "  idea[Idea]:::focus --> draft[Draft]",
+      "  draft --> review[Review]",
+      "  review --> ship[Ship]:::dim",
+    ].join("\n"),
+  },
+  {
+    id: "mermaid-sequence",
+    language: "mermaid",
+    labelKey: "editorToolbar.diagramSequence",
+    source: [
+      "sequenceDiagram",
+      "  participant U as User",
+      "  participant S as Service",
+      "  U->>S: Request",
+      "  S-->>U: Response",
+    ].join("\n"),
+  },
+  {
+    id: "mermaid-mindmap",
+    language: "mermaid",
+    labelKey: "editorToolbar.diagramMindmap",
+    source: [
+      "mindmap",
+      "  root((Topic))",
+      "    Branch A",
+      "    Branch B",
+    ].join("\n"),
+  },
+  {
+    id: "d2-architecture",
+    language: "d2",
+    labelKey: "editorToolbar.diagramD2",
+    source: [
+      "direction: right",
+      "",
+      "client: Web client {class: external}",
+      "cache: Cache {class: dim}",
+      "",
+      "api: API gateway {",
+      "  auth: Auth",
+      "  orders: Orders {class: focus}",
+      "}",
+      "",
+      "db: Database {shape: cylinder}",
+      "",
+      "client -> api.auth: sign in",
+      "api.auth -> api.orders: token",
+      "api.orders -> db: read / write",
+      "api.orders -> cache: hot keys",
+    ].join("\n"),
+  },
+] as const;
+
+const insertDiagram = (editor: Editor, template: (typeof DIAGRAM_TEMPLATES)[number]) => {
+  // Inside a diagram block, picking a template just switches the language.
   if (editor.isActive("codeBlock")) {
-    editor.chain().focus().updateAttributes("codeBlock", { language: "mermaid" }).run();
+    editor.chain().focus().updateAttributes("codeBlock", { language: template.language }).run();
     return;
   }
 
   const { from, to } = editor.state.selection;
   const selectedText = editor.state.doc.textBetween(from, to, "\n", "\n").trim();
-  const source = selectedText || "flowchart LR\n  A[Start] --> B[End]";
 
   editor
     .chain()
@@ -160,8 +221,8 @@ const insertMermaidDiagram = (editor: Editor) => {
       { from, to },
       {
         type: "codeBlock",
-        attrs: { language: "mermaid" },
-        content: [{ type: "text", text: source }],
+        attrs: { language: template.language },
+        content: [{ type: "text", text: selectedText || template.source }],
       }
     )
     .run();
@@ -644,14 +705,41 @@ export const EditorToolbar = ({
               </SelectContent>
             </Select>
           )}
-          <EditorToolbarButton
-            title={t("editorToolbar.mermaidDiagram")}
-            active={codeBlockActive && codeBlockLanguage === "mermaid"}
-            disabled={disabled}
-            onClick={() => run(insertMermaidDiagram)}
-          >
-            <ChartNoAxesCombined className="h-4 w-4" />
-          </EditorToolbarButton>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    className={cn(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition disabled:pointer-events-none disabled:opacity-40",
+                      codeBlockActive && (codeBlockLanguage === "mermaid" || codeBlockLanguage === "d2")
+                        ? "bg-slate-200/80 text-slate-900"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    )}
+                    type="button"
+                    aria-label={t("editorToolbar.diagramMenu")}
+                    disabled={disabled}
+                    onMouseDown={(event) => event.preventDefault()}
+                  >
+                    <ChartNoAxesCombined className="h-4 w-4" />
+                  </button>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t("editorToolbar.diagramMenu")}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start" className="w-56 border border-slate-200 bg-card py-1 shadow-md">
+              <DropdownMenuLabel className="text-xs text-slate-500">{t("editorToolbar.diagramMenu")}</DropdownMenuLabel>
+              {DIAGRAM_TEMPLATES.map((template) => (
+                <DropdownMenuItem
+                  key={template.id}
+                  className="text-xs leading-5"
+                  onSelect={() => run((current) => insertDiagram(current, template))}
+                >
+                  {t(template.labelKey)}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
           {onInsertEmbeddedWhiteboard && (
             <EditorToolbarButton
               title={t("editorToolbar.embeddedWhiteboard")}

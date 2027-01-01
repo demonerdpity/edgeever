@@ -27,6 +27,7 @@ import type {
   MobileBottomNavItem,
   NotebookNameDialogState,
   Pane,
+  WorkspaceQuickSwitcherMode,
 } from "@/lib/app-helpers";
 import {
   formatShortcutBinding,
@@ -255,6 +256,7 @@ export const WorkspaceApp = ({
   const [mobileSearchFocusToken, setMobileSearchFocusToken] = useState(0);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [quickSwitcherQuery, setQuickSwitcherQuery] = useState("");
+  const [quickSwitcherMode, setQuickSwitcherMode] = useState<WorkspaceQuickSwitcherMode>("title");
   const [noteSearchFocusToken, setNoteSearchFocusToken] = useState(0);
   const [noteReplaceFocusToken, setNoteReplaceFocusToken] = useState(0);
   const [noteAiAssistantOpenToken, setNoteAiAssistantOpenToken] = useState(0);
@@ -441,6 +443,7 @@ export const WorkspaceApp = ({
     user,
     isLoggingOut,
     isOnline,
+    isDesktop: runtime.isDesktop,
     repository,
     queryClient,
     localDataScope,
@@ -699,6 +702,7 @@ export const WorkspaceApp = ({
     setMobileMoreOpen,
     setQuickSwitcherOpen,
     setQuickSwitcherQuery,
+    setQuickSwitcherMode,
     setActivePane,
     setSelectedMemoId: selection.setSelectedMemoId,
     setCreatedMemoEditId,
@@ -776,7 +780,8 @@ export const WorkspaceApp = ({
       && rightView === "editor"
       && !desktopFocusModeActive
   );
-  const hideMemoListPane = Boolean(desktopFocusModeActive || rightView !== "editor" || hideMemoListForPluginSidebar);
+  // Desktop always uses the two-pane layout: the note list lives in the left tree.
+  const hideMemoListPane = Boolean(runtime.isDesktop || desktopFocusModeActive || rightView !== "editor" || hideMemoListForPluginSidebar);
   const workspaceGridLayoutClass = hideSidebarPane
     ? (hideMemoListPane ? "edgeever-workspace-grid--focus" : "edgeever-workspace-grid--memo-and-editor")
     : (hideMemoListPane ? "edgeever-workspace-grid--single-right" : "edgeever-workspace-grid--editor");
@@ -992,6 +997,15 @@ export const WorkspaceApp = ({
           pluginHost={plugin.pluginHost}
           quickSwitcherOpen={quickSwitcherOpen}
           quickSwitcherQuery={quickSwitcherQuery}
+          quickSwitcherMode={quickSwitcherMode}
+          quickSwitcherShortcuts={{
+            title: formatShortcutBinding(prefs.shortcutSettings.openQuickSwitcher),
+            content: formatShortcutBinding(prefs.shortcutSettings.focusGlobalSearch),
+          }}
+          onQuickSwitcherModeChange={(mode) => {
+            setQuickSwitcherMode(mode);
+            setQuickSwitcherQuery("");
+          }}
           onQuickSwitcherOpenChange={(open) => {
             setQuickSwitcherOpen(open);
             if (!open) setQuickSwitcherQuery("");

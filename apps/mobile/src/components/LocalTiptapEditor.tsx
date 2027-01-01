@@ -39,11 +39,13 @@ import { createNativeImageGalleryView } from "@edgeever/shared/native-image-gall
 import { createNativeVideoPreviewExtension } from "@edgeever/shared/native-video-preview";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resolveMobileAttachmentContent } from "../lib/mobile-attachment-content";
+import type { MobileAppPalette } from "../lib/preferences";
 import { getMobileAudioRecorderActionLabel } from "../lib/mobile-audio-recorder";
 import { createMobileNoteSearchHighlightPlugin } from "../lib/mobile-note-search";
 import { createMobileDiagramImageBridge } from "../lib/mobile-diagram-images";
 import { getEditorChromeStyles } from "./local-tiptap/editor-chrome-styles";
 import {
+  MOBILE_MERMAID_APPEARANCE_EVENT,
   MermaidRenderRuntime,
   ReadOnlyX6Diagram,
   createMobileCodeBlockExtension,
@@ -168,10 +170,21 @@ function LocalTiptapEditorImpl(props: LocalTiptapEditorProps) {
     [props.baseUrl, props.locale],
   );
   const diagramViewer = isViewer && Boolean(props.mode === "viewer" && props.visualDiagramNote);
+  const mermaidAppearanceRef = useRef({
+    theme: props.theme,
+    appPalette: props.appPalette ?? "claude-warm",
+  });
+  mermaidAppearanceRef.current = {
+    theme: props.theme,
+    appPalette: props.appPalette ?? "claude-warm",
+  };
   const mermaidCodeBlockExtension = useMemo(
-    () => createMobileCodeBlockExtension(props.locale, props.theme, diagramViewer),
-    [diagramViewer, props.locale, props.theme],
+    () => createMobileCodeBlockExtension(props.locale, () => mermaidAppearanceRef.current, diagramViewer),
+    [diagramViewer, props.locale],
   );
+  useEffect(() => {
+    window.dispatchEvent(new Event(MOBILE_MERMAID_APPEARANCE_EVENT));
+  }, [props.appPalette, props.theme]);
   const videoPreviewExtension = useMemo(
     () => createNativeVideoPreviewExtension({
       loadThumbnail: (targetJson) => onLoadVideoThumbnailRef.current?.(targetJson) ?? Promise.resolve(null),
@@ -599,7 +612,7 @@ function LocalTiptapEditorImpl(props: LocalTiptapEditorProps) {
 
   return (
     <div ref={shellRef} data-grid-height={height} className={isViewer ? "edgeever-editor-shell edgeever-viewer-shell" : "edgeever-editor-shell"}>
-      <style>{getEditorStyles(props.theme, { viewer: isViewer })}</style>
+      <style>{getEditorStyles(props.theme, { viewer: isViewer, appPalette: props.appPalette })}</style>
       {height && <label className="grid-height-picker">
         {heights[0]}
         <select value={height} onChange={(event) => setPreviewHeight(event.target.value as TableRowHeight)}>
@@ -727,7 +740,7 @@ function LocalTiptapEditorImpl(props: LocalTiptapEditorProps) {
   );
 }
 
-const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }) => {
+const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean; appPalette?: MobileAppPalette }) => {
   const bodyFontSize = MEMO_CONTENT_STYLE.body.fontSize;
   const bodyLineHeight = MEMO_CONTENT_STYLE.body.lineHeight / bodyFontSize;
   const paragraphSpacing = 6;
@@ -741,7 +754,7 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
     --editor-body-line-height: ${bodyLineHeight};
     --editor-paragraph-spacing: ${paragraphSpacing}px;
   }
-  ${getEditorChromeStyles(theme, options)}
+  ${getEditorChromeStyles(theme, options?.appPalette, options)}
   .edgeever-editor-content h1,
   .edgeever-editor-content h2,
   .edgeever-editor-content h3,
@@ -752,9 +765,9 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
     overflow-wrap: anywhere;
     line-height: 1.35;
     font-weight: 600;
-    color: ${theme === "dark" ? "#f2f2f2" : "#2a3037"};
+    color: var(--ee-text);
   }
-  .edgeever-editor-content h1 { margin: 0.75em 0 0.5em; font-size: 1.875rem; font-weight: 650; line-height: 1.26; color: ${theme === "dark" ? "#f2f2f2" : "#2a3037"}; }
+  .edgeever-editor-content h1 { margin: 0.75em 0 0.5em; font-size: 1.875rem; font-weight: 650; line-height: 1.26; color: var(--ee-text); }
   .edgeever-editor-content h2 { margin: 1.15em 0 0.45em; font-size: 1.5rem; line-height: 1.3; }
   .edgeever-editor-content h3 { margin: 1em 0 0.4em; font-size: 1.25rem; line-height: 1.35; }
   .edgeever-editor-content h4 { margin: 0.9em 0 0.35em; font-size: 1.125rem; line-height: 1.38; }
@@ -763,18 +776,18 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
   .edgeever-editor-content ul[data-type="taskList"] { margin: 0 0 var(--editor-paragraph-spacing); padding-left: 0; list-style: none; }
   .edgeever-editor-content ul[data-type="taskList"] li[data-checked] { display: flex; align-items: flex-start; gap: 9px; margin: 4px 0; }
   .edgeever-editor-content ul[data-type="taskList"] li[data-checked] > label { display: inline-flex; flex: 0 0 auto; align-items: center; margin-top: 3px; user-select: none; }
-  .edgeever-editor-content ul[data-type="taskList"] li[data-checked] > label input { width: 18px; height: 18px; margin: 0; border-radius: 3px; accent-color: ${theme === "dark" ? "#b6b6b8" : "#2a3037"}; }
+  .edgeever-editor-content ul[data-type="taskList"] li[data-checked] > label input { width: 18px; height: 18px; margin: 0; border-radius: 3px; accent-color: var(--ee-accent); }
   .edgeever-editor-content ul[data-type="taskList"] li[data-checked] > div { min-width: 0; flex: 1 1 auto; }
   .edgeever-editor-content ul[data-type="taskList"] li[data-checked] > div > p { margin-bottom: 0; }
   .edgeever-editor-content ul[data-type="taskList"] li[data-checked="true"] > div > p { color: #94a3b8; text-decoration: line-through; }
   .edgeever-editor-content ul[data-type="taskList"] ul[data-type="taskList"] { margin: 4px 0 0; padding-left: 24px; }
-  .edgeever-editor-content blockquote { margin: 0 0 1rem; max-width: 100%; border: 0; border-radius: 8px; padding: 0.75rem 1rem; background: ${theme === "dark" ? "rgba(255, 255, 255, 0.05)" : "#f3f5f7"}; color: ${theme === "dark" ? "#dddddf" : "#363c44"}; }
+  .edgeever-editor-content blockquote { margin: 0 0 1rem; max-width: 100%; border: 0; border-radius: 8px; padding: 0.75rem 1rem; background: var(--ee-accent-soft); color: var(--ee-text-secondary); }
   .edgeever-editor-content blockquote > :last-child { margin-bottom: 0; }
   .edgeever-editor-content [data-leeef-excerpt-timestamp] { font-size: 0.875em; opacity: 0.75; }
   .edgeever-editor-scroll:has(.edgeever-x6-document) { display: flex; flex-direction: column; overflow: hidden; }
-  .edgeever-x6-document, .edgeever-diagram-reader-host { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding: 8px 12px 12px; background: ${theme === "dark" ? "#121315" : "#fff"}; }
+  .edgeever-x6-document, .edgeever-diagram-reader-host { display: flex; flex-direction: column; height: 100%; min-height: 100%; padding: 8px 12px 12px; background: var(--ee-bg); }
   .edgeever-diagram-reader-controls { flex: 0 0 auto; }
-  .edgeever-x6-diagram { flex: 1 1 auto; width: 100%; height: auto; min-height: 240px; overflow: hidden; border: 1px solid ${theme === "dark" ? "#383a3d" : "#e2e8f0"}; border-radius: 14px; background: ${theme === "dark" ? DIAGRAM_CANVAS_DARK : DIAGRAM_CANVAS_LIGHT}; touch-action: none; }
+  .edgeever-x6-diagram { flex: 1 1 auto; width: 100%; height: auto; min-height: 240px; overflow: hidden; border: 1px solid var(--ee-border); border-radius: 14px; background: ${theme === "dark" ? DIAGRAM_CANVAS_DARK : DIAGRAM_CANVAS_LIGHT}; touch-action: none; }
   .edgeever-x6-diagram .x6-graph-svg { overflow: hidden; }
   .edgeever-x6-diagram .x6-node { cursor: pointer; }
   /* Shared by preview + edit (same LocalTiptapEditor styles).
@@ -791,10 +804,10 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
     overflow-y: hidden;
     -webkit-overflow-scrolling: touch;
     margin: 18px 0;
-    border: 1px solid ${theme === "dark" ? "#383a3d" : "#e2e8f0"};
+    border: 1px solid var(--ee-border);
     border-radius: 8px;
-    background: ${theme === "dark" ? "#121315" : "#fff"};
-    box-shadow: 0 1px 3px ${theme === "dark" ? "rgba(0, 0, 0, 0.2)" : "rgba(42, 48, 55, 0.03)"};
+    background: var(--ee-card);
+    box-shadow: 0 1px 3px var(--ee-shadow);
     overscroll-behavior-inline: contain;
     scrollbar-width: none;
   }
@@ -827,8 +840,8 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
     min-width: var(--mobile-table-min-column-width, var(--mobile-table-column-width, 6.5rem));
     max-width: var(--mobile-table-column-width, none);
     border: 0;
-    border-right: 1px solid ${theme === "dark" ? "#383a3d" : "#e2e8f0"};
-    border-bottom: 1px solid ${theme === "dark" ? "#383a3d" : "#e2e8f0"};
+    border-right: 1px solid var(--ee-border);
+    border-bottom: 1px solid var(--ee-border);
     padding: 8px 10px;
     text-align: left;
     vertical-align: top;
@@ -837,12 +850,12 @@ const getEditorStyles = (theme: "light" | "dark", options?: { viewer?: boolean }
     word-break: normal;
     line-height: 1.45;
   }
-  .edgeever-editor-content th { background: ${theme === "dark" ? "#1d1e20" : "#f7f8fa"}; color: ${theme === "dark" ? "#f2f2f2" : "#2a3037"}; font-size: 1em; font-weight: 600; word-break: keep-all; }
+  .edgeever-editor-content th { background: var(--ee-sidebar); color: var(--ee-text); font-size: 1em; font-weight: 600; word-break: keep-all; }
   .edgeever-editor-content table:not(:has([rowspan])) th:last-child, .edgeever-editor-content table:not(:has([rowspan])) td:last-child { border-right: 0; }
   .edgeever-editor-content table:not(:has([rowspan])) tr:last-child th, .edgeever-editor-content table:not(:has([rowspan])) tr:last-child td { border-bottom: 0; }
   .edgeever-editor-content table:has([rowspan]) { margin-bottom: -1px; }
   .edgeever-editor-content tbody:where(:has(> tr:first-child > th)) > tr:nth-child(2n+3) > td,
-  .edgeever-editor-content tbody:where(:not(:has(> tr:first-child > th))) > tr:nth-child(even) > td { background: ${theme === "dark" ? "rgba(255, 255, 255, 0.025)" : "#fafafa"}; }
+  .edgeever-editor-content tbody:where(:not(:has(> tr:first-child > th))) > tr:nth-child(even) > td { background: var(--ee-neutral-fill); }
   .edgeever-editor-content th p, .edgeever-editor-content td p { margin: 0; }
   ${PHONE_IMAGE_FILL_CSS}
 `;

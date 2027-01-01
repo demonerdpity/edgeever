@@ -8,9 +8,9 @@ import { translateCurrentMobileText } from "../lib/mobile-locale";
 import { resolveMobileThemeStyles, useMobileTheme } from "../lib/mobile-theme";
 
 export const AppDialogProvider = ({ children }: { children: ReactNode }) => {
-  const { resolvedTheme } = useMobileTheme();
+  const { resolvedTheme, appPalette } = useMobileTheme();
   const insets = useSafeAreaInsets();
-  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme), [resolvedTheme]);
+  const styles = useMemo(() => resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette), [appPalette, resolvedTheme]);
   const [request, setRequest] = useState<AppDialogRequest | null>(null);
 
   useEffect(() => registerAppDialogPresenter(setRequest), []);
