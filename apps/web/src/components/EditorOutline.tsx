@@ -101,7 +101,7 @@ export const EditorOutline = ({ editor, memoId, editingMemoIdRef, scrollContaine
     // heading and make two rows appear selected (active + hovered).
     pauseScrollTracking(800);
     setActivePos(item.pos);
-    scrollToOutlineHeading(editor, item, { focus: true });
+    scrollToOutlineHeading(editor, item, { focus: true, scrollContainer });
   };
 
   const renderItems = (treeItems: OutlineTreeItem[], depth = 0) => (
@@ -326,7 +326,8 @@ export const EditorOutline = ({ editor, memoId, editingMemoIdRef, scrollContaine
         <aside
           ref={outlineRef}
           className="sticky top-6 h-fit max-h-[calc(100vh-8rem)] shrink-0 select-none overflow-x-hidden overflow-y-auto pt-2 pb-16"
-          style={{ width: EDITOR_OUTLINE_WIDTH }}
+          // The annotation rail sets the shared width so both side rails match.
+          style={{ width: `var(--editor-side-rail-width, ${EDITOR_OUTLINE_WIDTH})` }}
           aria-label={t("editor.outline")}
           data-editor-outline="expanded"
         >

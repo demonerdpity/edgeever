@@ -13,6 +13,7 @@ import {
   TABLE_ROW_HEIGHTS,
   createEdgeEverDocumentExtensions,
   createNativeUnsupportedContentExtensions,
+  handleInlineAnnotationClick,
   prepareNativeEditorContent,
   wrapDetailsContentHtml,
   type DiagramDocument,
@@ -233,6 +234,8 @@ function LocalTiptapEditorImpl(props: LocalTiptapEditorProps) {
         file: false,
         pluginEmbed: false,
         table: { table: { renderWrapper: true } },
+        // A phone has no room for a margin rail, so notes open below the paragraph.
+        annotationInlineExpansion: true,
       }),
       EdgeEverLink.configure({ openOnClick: false }),
       NativeAttachmentMetadata,
@@ -254,9 +257,9 @@ function LocalTiptapEditorImpl(props: LocalTiptapEditorProps) {
       ),
       transformPastedHTML: (html) => wrapDetailsContentHtml(html),
       handleDOMEvents: {
-        // Intercept attachment anchors before ProseMirror's later click phase so
-        // the embedded file:// WebView never follows relative resource URLs.
-        click: (_view, event) => handleMobileResourceEvent(event, onResourcePressRef.current, {
+        // Tapping an annotated sentence (or its open card) folds the note under
+        // the paragraph; the resource handler below never sees that tap.
+        click: (view, event) => handleInlineAnnotationClick(view, event) || handleMobileResourceEvent(event, onResourcePressRef.current, {
           allowImagePreview: isViewerRef.current,
           allowVideoPreview: isViewerRef.current,
           onImagePreview: onImagePreviewRef.current,

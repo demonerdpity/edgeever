@@ -8,18 +8,20 @@ export const EDITOR_SPELLCHECK_CHANGED_EVENT = "edgeever:editor-spellcheck-chang
 // stays consistent for the rest of the session instead of reverting on remount.
 let unsavedEditorSpellcheckPreference: boolean | null = null;
 
+// Off by default: code and technical notes are full of words a spell checker
+// flags, and the red squiggles were more noise than help.
 export const resolveStoredEditorSpellcheckPreference = (stored: string | null): boolean =>
-  stored !== "false";
+  stored === "true";
 
 export const readEditorSpellcheckPreference = (): boolean => {
   if (unsavedEditorSpellcheckPreference !== null) return unsavedEditorSpellcheckPreference;
-  if (typeof window === "undefined") return true;
+  if (typeof window === "undefined") return false;
   try {
     return resolveStoredEditorSpellcheckPreference(
       window.localStorage?.getItem(EDITOR_SPELLCHECK_STORAGE_KEY) ?? null,
     );
   } catch {
-    return true;
+    return false;
   }
 };
 

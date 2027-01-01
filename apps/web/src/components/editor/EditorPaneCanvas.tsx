@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useState,
   type CSSProperties,
   type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
@@ -18,6 +19,9 @@ import {
   type ResolvedNoteProse,
 } from "@edgeever/shared";
 import { DeferredToolLoading } from "@/components/DeferredToolLoading";
+import { EditorAnnotationCapsules } from "./EditorAnnotationCapsules";
+import { EditorAnnotationRail, type AnnotationOutOfView } from "./EditorAnnotationRail";
+import { useEditorAnnotations } from "./useEditorAnnotations";
 import { EditorOutline } from "@/components/EditorOutline";
 import { EditorTableContextMenu } from "@/components/EditorTableContextMenu";
 import {
@@ -195,6 +199,17 @@ export const EditorPaneCanvas = ({
   onEditorOutlineCollapsedChange,
 }: EditorPaneCanvasProps) => {
   const { t } = useTranslation();
+  const richMode = !useMobilePlainTextEditor && !useMarkdownSourceEditor;
+  // Narrow panes have no room for a rail, so the note opens below the paragraph.
+  const narrowAnnotationLayout = isMobileViewport || editorPaneTight;
+  const annotations = useEditorAnnotations({
+    editor,
+    memoId: memo?.id ?? "",
+    enabled: richMode,
+    inlineMode: richMode && narrowAnnotationLayout,
+  });
+  const showAnnotationRail = richMode && !narrowAnnotationLayout && annotations.openAnnotationIds.length > 0;
+  const [annotationOutOfView, setAnnotationOutOfView] = useState<AnnotationOutOfView>({ above: [], below: [] });
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
@@ -248,7 +263,7 @@ export const EditorPaneCanvas = ({
             : useMarkdownSourceEditor
               // Source mode: fill the pane and scroll inside the textarea (not a 300px card).
               ? "flex flex-col overflow-hidden"
-              : "overscroll-y-contain overflow-y-auto lg:[scrollbar-gutter:stable_both-edges]",
+              : "overscroll-y-contain overflow-y-auto [overflow-anchor:none] lg:[scrollbar-gutter:stable_both-edges]",
         )}
       >
         {noteProse.customCss.trim() ? (
@@ -263,12 +278,17 @@ export const EditorPaneCanvas = ({
           onKeyDownCapture={() => { editorCanvasInteractionVersionRef.current += 1; }}
           onBeforeInputCapture={() => { editorCanvasInteractionVersionRef.current += 1; }}
           onClickCapture={
-            !useMobilePlainTextEditor && !useMarkdownSourceEditor
-              ? onEditorClickCapture
+            richMode
+              ? (event) => {
+                  // Annotation clicks toggle a note; everything else keeps the caret.
+                  if (annotations.handleClickCapture(event)) return;
+                  onEditorClickCapture(event);
+                }
               : undefined
           }
           className={cn(
-            "flex gap-8 transition-[padding] duration-200",
+            "flex transition-[padding] duration-200",
+            showAnnotationRail ? "gap-6" : "gap-8",
             useMarkdownSourceEditor
               ? "h-full min-h-0 flex-1 items-stretch px-0 py-0"
               : cn("min-h-full items-start py-2", MEMO_EDITOR_READING_GUTTER_CLASS_NAME),
@@ -280,16 +300,37 @@ export const EditorPaneCanvas = ({
                 ? "w-full justify-center"
                 : "w-full",
           )}
-          style={(editorPaneTight || compactEditorReadingGutter) && !useMarkdownSourceEditor
-            ? { "--editor-reading-gutter": EDITOR_COMPACT_READING_GUTTER } as CSSProperties
-            : undefined}
+          style={
+            showAnnotationRail
+              // Symmetric Tufte row: 24px margins and gaps, equal side rails.
+              ? {
+                  "--editor-reading-gutter": "24px",
+                  "--editor-side-rail-width": "clamp(192px, 19%, 248px)",
+                } as CSSProperties
+              : (editorPaneTight || compactEditorReadingGutter) && !useMarkdownSourceEditor
+                ? { "--editor-reading-gutter": EDITOR_COMPACT_READING_GUTTER } as CSSProperties
+                : undefined
+          }
         >
+          {showAnnotationRail && (
+            <EditorAnnotationRail
+              editor={editor}
+              openIds={annotations.openAnnotationIds}
+              hoveredId={annotations.hoveredAnnotationId}
+              scrollContainer={editorScrollContainer}
+              onHover={annotations.setHoveredAnnotationId}
+              onClose={annotations.closeAnnotation}
+              onUpdateComment={annotations.updateAnnotationComment}
+              onDelete={annotations.removeAnnotation}
+              onOutOfViewChange={setAnnotationOutOfView}
+            />
+          )}
           <div
             data-editor-column=""
             className={cn(
               "min-w-0 flex-1 transition-[max-width] duration-200",
               useMarkdownSourceEditor && "flex h-full min-h-0 flex-col",
-              isDesktopColumn && "mx-auto",
+              isDesktopColumn && !showAnnotationRail && "mx-auto",
             )}
             style={{
               ...(isDesktopColumn ? { maxWidth: desktopFocusMode ? focusContentMaxWidth : `var(--editor-content-max-width, ${EDITOR_CONTENT_MAX_WIDTH})` } : {}),
@@ -391,8 +432,14 @@ export const EditorPaneCanvas = ({
             ) : (
               <div
                 className="relative"
-                onMouseOver={onEditorMouseOver}
-                onMouseOut={onEditorMouseOut}
+                onMouseOver={(event) => {
+                  annotations.handleHover(event.target);
+                  onEditorMouseOver(event);
+                }}
+                onMouseOut={(event) => {
+                  annotations.handleHover(null);
+                  onEditorMouseOut(event);
+                }}
                 onFocusCapture={onEditorFocusCapture}
                 onBlurCapture={onEditorBlurCapture}
               >
@@ -460,6 +507,16 @@ export const EditorPaneCanvas = ({
           )}
         </div>
       </div>
+      {showAnnotationRail ? (
+        <EditorAnnotationCapsules
+          outOfView={annotationOutOfView}
+          onJump={annotations.jumpToAnnotation}
+          onCloseAll={() => {
+            annotations.closeAllAnnotations();
+            setAnnotationOutOfView({ above: [], below: [] });
+          }}
+        />
+      ) : null}
       {showDocumentOutline ? (
         <div
           ref={setCollapsedOutlineAnchor}

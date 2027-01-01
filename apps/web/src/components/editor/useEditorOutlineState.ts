@@ -2,6 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { Transaction } from "@tiptap/pm/state";
 import type { Editor } from "@tiptap/react";
 import { buildOutlineTree, findActiveOutlineItem, type OutlineItem, type OutlineTreeItem } from "@/lib/editor-outline";
+import {
+  OUTLINE_SCROLL_TOP_OFFSET_PX,
+  lockOutlineScrollTarget,
+  scrollElementToContainerTop,
+} from "@/lib/editor-scroll-anchor";
+import { getVerticalScrollContainer } from "@/lib/workspace-shell";
 import { mapCollapsedOutlinePositions, readOutlineSnapshot, restoreOutlinePositions, writeOutlineSnapshot, type OutlineSnapshot } from "@/lib/editor-outline-state";
 
 export const OUTLINE_INDENT = 12;
@@ -64,11 +70,26 @@ export const expandClosedDetailsAncestors = (element: HTMLElement) => {
 export const scrollToOutlineHeading = (
   editor: Editor,
   item: OutlineItem,
-  options: { focus?: boolean } = {},
+  options: { focus?: boolean; scrollContainer?: HTMLElement | null } = {},
 ) => {
   const domElement = resolveHeadingDomElement(editor, item.pos);
   if (domElement) {
     expandClosedDetailsAncestors(domElement);
+  }
+
+  // Position the heading at the top of the reading area BEFORE moving the
+  // ProseMirror caret. Otherwise Chromium's deferred caret scroll-into-view
+  // lands the heading at the bottom edge of the viewport and cancels our scroll.
+  const initialTarget = domElement?.isConnected ? domElement : resolveHeadingDomElement(editor, item.pos);
+  const scrollContainer = options.scrollContainer
+    ?? (initialTarget ? getVerticalScrollContainer(initialTarget) : null);
+
+  if (initialTarget) {
+    if (scrollContainer) {
+      scrollElementToContainerTop(scrollContainer, initialTarget, OUTLINE_SCROLL_TOP_OFFSET_PX, "instant");
+    } else {
+      initialTarget.scrollIntoView({ behavior: "instant", block: "start" });
+    }
   }
 
   if (options.focus !== false) {
@@ -84,11 +105,10 @@ export const scrollToOutlineHeading = (
     }
   }
 
-  const targetElement = domElement?.isConnected ? domElement : resolveHeadingDomElement(editor, item.pos);
-  if (targetElement) {
-    const prefersReducedMotion = typeof window.matchMedia === "function"
-      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    targetElement.scrollIntoView({ behavior: prefersReducedMotion ? "instant" : "smooth", block: "start" });
+  const targetElement = initialTarget?.isConnected ? initialTarget : resolveHeadingDomElement(editor, item.pos);
+  if (targetElement && scrollContainer) {
+    scrollElementToContainerTop(scrollContainer, targetElement, OUTLINE_SCROLL_TOP_OFFSET_PX, "instant");
+    lockOutlineScrollTarget(scrollContainer, targetElement, OUTLINE_SCROLL_TOP_OFFSET_PX);
   }
 };
 

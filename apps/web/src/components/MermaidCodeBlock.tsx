@@ -1,4 +1,4 @@
-import { Suspense, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronsDownUp, ChevronsUpDown, CircleAlert, Code2, Copy, Maximize2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -19,8 +19,11 @@ import { useCodeBlockCollapsePreference } from "@/lib/code-block-collapse-prefer
 import { AllCodeBlocksCollapseContext } from "@/lib/all-code-blocks-collapse";
 import { CodeCollapseMinLinesContext } from "@/lib/code-collapse-min-lines";
 import { deleteCodeBlockAt, getCodeBlockLanguageValue, insertBlankLineBetweenCodeBlocks, rememberCodeBlockLanguage, syncNoteCodeBlockLanguages } from "@/lib/code-block";
+import { scheduleBackgroundDiagramRender } from "@/lib/diagram-render-scheduler";
+import { compensateScrollForHeightDelta } from "@/lib/editor-scroll-anchor";
 import { mermaidDisplayScale } from "@/lib/mermaid-svg";
 import { resolveSemanticDiagramColors } from "@/lib/mermaid-theme";
+import { getVerticalScrollContainer } from "@/lib/workspace-shell";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 
 const MermaidViewer = lazyWithRetry(() =>
@@ -141,6 +144,11 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   const [isInViewport, setIsInViewport] = useState(
     () => typeof IntersectionObserver === "undefined",
   );
+  // Only ever turns on: a diagram that has been drawn keeps its SVG, so
+  // scrolling past it never tears the render down and back up.
+  const [shouldRender, setShouldRender] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyTooltipOpen, setCopyTooltipOpen] = useState(false);
   const [caretInside, setCaretInside] = useState(false);
@@ -158,9 +166,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   const copyLabel = t(copyState === "copied" ? "editorToolbar.codeCopied" : copyState === "error" ? "editorToolbar.codeCopyFailed" : "editorToolbar.copyCode");
   const previewRef = useRef<HTMLDivElement>(null);
   const wrapperRef = useRef<HTMLDivElement>(null);
-  const isInViewportRef = useRef(isInViewport);
   const renderedKeyRef = useRef<string | null>(null);
-  isInViewportRef.current = isInViewport;
 
   // One effect owns both inputs: the setting has to re-apply to blocks already on screen,
   // and a share page batch action has to reach them too. Reading both here keeps the
@@ -190,15 +196,9 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   }, [collapsible, editor, getPos, isEditable, node.nodeSize]);
 
   useEffect(() => {
-    if (!isDiagram || !source) {
-      const fallback = typeof IntersectionObserver === "undefined";
-      isInViewportRef.current = fallback;
-      setIsInViewport(fallback);
-      return;
-    }
-    if (typeof IntersectionObserver === "undefined") {
-      isInViewportRef.current = true;
-      setIsInViewport(true);
+    const usesFallback = typeof IntersectionObserver === "undefined";
+    if (!isDiagram || !source || usesFallback) {
+      setIsInViewport(usesFallback);
       return;
     }
     const preview = previewRef.current;
@@ -208,14 +208,27 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       (entries) => {
         const latest = entries.at(-1);
         if (!latest) return;
-        isInViewportRef.current = latest.isIntersecting;
         setIsInViewport(latest.isIntersecting);
       },
-      { rootMargin: "160px 0px" },
+      // A full viewport of margin on each side: a note that was just opened
+      // renders every diagram within 2x the viewport first, not a 160px sliver.
+      { rootMargin: "100% 0px" },
     );
     observer.observe(preview);
     return () => observer.disconnect();
   }, [isDiagram, source]);
+
+  // Everything outside that first screen is handed to the background queue, so
+  // the reader's first seconds belong to the text instead of to diagrams they
+  // cannot see yet.
+  useEffect(() => {
+    if (!isDiagram || !source || shouldRender) return;
+    if (isInViewport) {
+      setShouldRender(true);
+      return;
+    }
+    return scheduleBackgroundDiagramRender(() => setShouldRender(true));
+  }, [isDiagram, isInViewport, shouldRender, source]);
 
   useEffect(() => {
     const preview = previewRef.current;
@@ -297,13 +310,12 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       return;
     }
     const renderKey = `${language}\n${mermaidTheme}\n${appPalette}\n${resolvedTheme}\n${source}`;
-    if (!isInViewport || renderedKeyRef.current === renderKey) {
+    if (!shouldRender || renderedKeyRef.current === renderKey) {
       return;
     }
 
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      if (!isInViewportRef.current) return;
       setRenderState("loading");
       setRenderError("");
       const palette = MERMAID_THEME_PALETTES[mermaidTheme];
@@ -318,7 +330,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
               font: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif",
               padding: 24,
               semanticColors,
-              shouldStart: () => !cancelled && isInViewportRef.current,
+              shouldStart: () => !cancelled,
             }),
           );
 
@@ -347,7 +359,27 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [appPalette, isDiagram, isD2, isInViewport, language, mermaidTheme, resolvedTheme, semanticColors, source]);
+  }, [appPalette, isDiagram, isD2, language, mermaidTheme, resolvedTheme, semanticColors, shouldRender, source]);
+
+  // A diagram that appears or grows below the top of the reading area pushes
+  // the text down by its own height. Hand that delta to the scroll anchor so
+  // the paragraph in front of the reader stays exactly where it was.
+  useLayoutEffect(() => {
+    const preview = previewRef.current;
+    const block = wrapperRef.current;
+    if (!isDiagram || !preview || !block || typeof ResizeObserver === "undefined") return;
+    let lastHeight = preview.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const nextHeight = preview.offsetHeight;
+      const deltaHeight = nextHeight - lastHeight;
+      lastHeight = nextHeight;
+      if (!deltaHeight) return;
+      const scrollContainer = getVerticalScrollContainer(block);
+      if (scrollContainer) compensateScrollForHeightDelta(scrollContainer, block, deltaHeight);
+    });
+    observer.observe(preview);
+    return () => observer.disconnect();
+  }, [isDiagram]);
 
   return (
     <NodeViewWrapper

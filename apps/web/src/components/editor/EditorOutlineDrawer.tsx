@@ -77,7 +77,7 @@ export const EditorOutlineDrawer = ({
     pauseScrollTracking(800);
     setActivePos(item.pos);
     // Avoid grabbing focus in mobile read-only mode so the virtual keyboard stays closed.
-    scrollToOutlineHeading(editor, item, { focus: editor.isEditable });
+    scrollToOutlineHeading(editor, item, { focus: editor.isEditable, scrollContainer });
   };
 
   const renderItems = (treeItems: OutlineTreeItem[], depth = 0) => (

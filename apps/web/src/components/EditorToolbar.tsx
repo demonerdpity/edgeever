@@ -29,11 +29,21 @@ import {
   FileCode2,
   FileText,
   Heading,
+  Highlighter,
+  Baseline,
   Palette,
   PanelTopClose,
   PenTool,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { EditorToolbarColorMenu } from "@/components/EditorToolbarColorMenu";
+import { EditorToolbarAnnotationMenu } from "@/components/EditorToolbarAnnotationMenu";
+import {
+  HIGHLIGHT_COLORS,
+  TEXT_COLOR_PRESETS,
+  type HighlightColor,
+  type TextColorPreset,
+} from "@edgeever/shared";
 import { MEMO_EDITOR_TOOLBAR_COLLAPSED_CLASS_NAME } from "@/components/MemoEditorChromeDensity";
 import { MemoEditorToolbarDivider, MemoEditorToolbarRow } from "@/components/MemoEditorToolbarChrome";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
@@ -316,6 +326,8 @@ export const EditorToolbar = ({
       return false;
     }
   };
+  const highlightColorValue = editorReady ? (editor.getAttributes("highlight").color as HighlightColor | null) ?? null : null;
+  const textColorValue = editorReady ? (editor.getAttributes("textColor").color as TextColorPreset | null) ?? null : null;
   const codeBlockActive = isActive("codeBlock");
   const showCodeLanguageSelector = codeBlockActive;
   const codeBlockLanguage = editorReady
@@ -618,6 +630,41 @@ export const EditorToolbar = ({
           >
             <Code2 className="h-4 w-4" />
           </EditorToolbarButton>
+          <EditorToolbarColorMenu
+            title={t("editorToolbar.highlight")}
+            icon={<Highlighter className="h-4 w-4" />}
+            active={isActive("highlight")}
+            activeValue={highlightColorValue}
+            clearLabel={t("editorToolbar.clearFormatColor")}
+            disabled={disabled}
+            labelFor={(color) => t(`editorToolbar.highlightColors.${color}`)}
+            renderSwatch={(color) => (
+              <span className="h-5 w-5 rounded-[3px]" style={{ backgroundColor: `var(--ee-highlight-${color})` }} />
+            )}
+            swatches={HIGHLIGHT_COLORS}
+            onClear={() => run((current) => current.chain().focus().unsetHighlight().run())}
+            onClosed={() => run((current) => current.commands.focus())}
+            onPick={(color) => run((current) => current.chain().focus().setHighlight({ color }).run())}
+          />
+          <EditorToolbarColorMenu
+            title={t("editorToolbar.textColor")}
+            icon={<Baseline className="h-4 w-4" />}
+            active={isActive("textColor")}
+            activeValue={textColorValue}
+            clearLabel={t("editorToolbar.clearFormatColor")}
+            disabled={disabled}
+            labelFor={(color) => t(`editorToolbar.textColors.${color}`)}
+            renderSwatch={(color) => (
+              <span className="text-sm font-bold leading-none" style={{ color: `var(--ee-text-${color})` }}>
+                A
+              </span>
+            )}
+            swatches={TEXT_COLOR_PRESETS}
+            onClear={() => run((current) => current.chain().focus().unsetTextColor().run())}
+            onClosed={() => run((current) => current.commands.focus())}
+            onPick={(color) => run((current) => current.chain().focus().setTextColor(color).run())}
+          />
+          <EditorToolbarAnnotationMenu editor={editor} disabled={disabled} />
 
           <MemoEditorToolbarDivider className="hidden sm:block" />
           <EditorToolbarButton

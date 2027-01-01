@@ -29,16 +29,16 @@ const installWindow = () => {
 };
 
 describe("editor spellcheck preference", () => {
-  test("defaults to enabled unless explicitly disabled", () => {
-    expect(resolveStoredEditorSpellcheckPreference(null)).toBe(true);
-    expect(resolveStoredEditorSpellcheckPreference("unsupported")).toBe(true);
-    expect(resolveStoredEditorSpellcheckPreference("true")).toBe(true);
+  test("defaults to disabled unless explicitly enabled", () => {
+    expect(resolveStoredEditorSpellcheckPreference(null)).toBe(false);
+    expect(resolveStoredEditorSpellcheckPreference("unsupported")).toBe(false);
     expect(resolveStoredEditorSpellcheckPreference("false")).toBe(false);
+    expect(resolveStoredEditorSpellcheckPreference("true")).toBe(true);
   });
 
   test("persists changes and notifies the current document", () => {
     const { events, values } = installWindow();
-    expect(readEditorSpellcheckPreference()).toBe(true);
+    expect(readEditorSpellcheckPreference()).toBe(false);
 
     writeEditorSpellcheckPreference(false);
     expect(values.get(EDITOR_SPELLCHECK_STORAGE_KEY)).toBe("false");
@@ -64,7 +64,7 @@ describe("editor spellcheck preference", () => {
       },
     };
 
-    expect(readEditorSpellcheckPreference()).toBe(true);
+    expect(readEditorSpellcheckPreference()).toBe(false);
     expect(() => writeEditorSpellcheckPreference(false)).not.toThrow();
     expect(events.at(-1)?.detail).toBe(false);
     expect(readEditorSpellcheckPreference()).toBe(false);

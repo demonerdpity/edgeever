@@ -18,6 +18,8 @@ import { BookmarkCard } from "./bookmark-card";
 import { EmptyExternalLink } from "./empty-external-link";
 import { EdgeEverLink } from "./editor-link";
 import { EdgeEverInlineMarkdownEdit } from "./inline-markdown-edit";
+import { EdgeEverHighlight, EdgeEverTextColor, EdgeEverTyporaInlineRules } from "./rich-inline-marks";
+import { EdgeEverAnnotation, EdgeEverAnnotationExpansion } from "./annotation-mark";
 import { createEdgeEverTaskItem } from "./task-item-input";
 import { MathCodeFence } from "./mathematics-markdown";
 import { EdgeEverCodeBlockNode } from "./code-block";
@@ -36,6 +38,8 @@ export type CreateEdgeEverDocumentExtensionsOptions = {
   embeddedCanvas?: AnyExtension | false;
   bookmarkCard?: AnyExtension | false;
   table?: Parameters<typeof TableKit.configure>[0];
+  /** Native editors turn on the below-paragraph cards of narrow layouts. */
+  annotationInlineExpansion?: boolean;
   markdown?: boolean;
 };
 
@@ -61,6 +65,11 @@ export const createEdgeEverDocumentExtensions = (
     ...(options.markdown ? [EdgeEverLink] : []),
     EmptyExternalLink,
   EdgeEverInlineMarkdownEdit,
+  EdgeEverHighlight,
+  EdgeEverTextColor,
+  EdgeEverAnnotation,
+  EdgeEverAnnotationExpansion.configure({ enabled: options.annotationInlineExpansion === true }),
+  EdgeEverTyporaInlineRules,
   TaskList,
   createEdgeEverTaskItem(),
   options.table === undefined ? TableKit : TableKit.configure(options.table),

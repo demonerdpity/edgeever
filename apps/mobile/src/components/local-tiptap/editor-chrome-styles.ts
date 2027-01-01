@@ -184,6 +184,36 @@ export const getEditorChromeStyles = (
   .edgeever-editor-content pre { max-width: 100%; overflow-x: auto; border-radius: 8px; border: 1px solid var(--ee-border); padding: 12px 90px 12px 14px; background: var(--ee-code-bg); color: var(--ee-text-secondary); font-size: 0.88rem; box-shadow: 0 1px 2px var(--ee-shadow); }
   .edgeever-editor-content code { border-radius: 4px; padding: 2px 5px; border: 1px solid var(--ee-border); background: var(--ee-neutral-fill); color: var(--ee-text-secondary); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.88em; font-weight: 400; }
   .edgeever-editor-content pre code { padding: 0; border: 0; background: transparent; font-size: inherit; font-weight: normal; color: inherit; }
+  /* Rich inline marks mirror the web theme tokens, so Android renders the same note identically. */
+  .edgeever-editor-content mark[data-ee-highlight] { border-radius: 2px; padding: 0 2px; color: ${theme === "dark" ? "inherit" : "#2e2d2a"}; font-weight: inherit; }
+  .edgeever-editor-content mark[data-ee-highlight="yellow"] { background-color: ${theme === "dark" ? "rgba(217, 181, 82, 0.28)" : "#f6e9b2"}; }
+  .edgeever-editor-content mark[data-ee-highlight="green"] { background-color: ${theme === "dark" ? "rgba(116, 178, 128, 0.26)" : "#dcefd8"}; }
+  .edgeever-editor-content mark[data-ee-highlight="blue"] { background-color: ${theme === "dark" ? "rgba(112, 162, 206, 0.26)" : "#dceaf6"}; }
+  .edgeever-editor-content mark[data-ee-highlight="pink"] { background-color: ${theme === "dark" ? "rgba(209, 122, 134, 0.26)" : "#f7dfdf"}; }
+  .edgeever-editor-content mark[data-ee-highlight="purple"] { background-color: ${theme === "dark" ? "rgba(164, 134, 212, 0.26)" : "#e8e0f5"}; }
+  .edgeever-editor-content span[data-ee-color="amber"] { color: ${theme === "dark" ? "#e2b06c" : "#a6681b"}; }
+  .edgeever-editor-content span[data-ee-color="rose"] { color: ${theme === "dark" ? "#e28b92" : "#ae4a52"}; }
+  .edgeever-editor-content span[data-ee-color="sage"] { color: ${theme === "dark" ? "#84be9c" : "#3b7456"}; }
+  .edgeever-editor-content span[data-ee-color="slate"] { color: ${theme === "dark" ? "#93b3ce" : "#48647d"}; }
+  .edgeever-editor-content span[data-ee-color="violet"] { color: ${theme === "dark" ? "#b69fe0" : "#6d549b"}; }
+  .edgeever-editor-content span[data-ee-color="muted"] { color: ${theme === "dark" ? "#9e988e" : "#7d786f"}; }
+  /* Tufte annotations: dashed underline in the text, italic note below the paragraph. */
+  .edgeever-editor-content .edgeever-annotation { border-bottom: 1.5px dashed ${theme === "dark" ? "#a88d6d" : "#c5a682"}; padding-bottom: 1px; cursor: pointer; }
+  .edgeever-editor-content .edgeever-annotation-inline-card {
+    margin: 6px 0 10px;
+    border-left: 2px dashed ${theme === "dark" ? "#a88d6d" : "#c5a682"};
+    border-radius: 0 6px 6px 0;
+    padding: 8px 12px;
+    background-color: ${theme === "dark" ? "#25231e" : "#f3ece0"};
+    color: var(--ee-text-secondary);
+    font-family: Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+    font-style: italic;
+    font-size: 0.875em;
+    line-height: 1.65;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+  }
   .edgeever-editor-content .tiptap-mathematics-render[data-type="block-math"] { max-width: 100%; margin: 16px 0; overflow-x: auto; overflow-y: hidden; padding: 4px 0; text-align: center; -webkit-overflow-scrolling: touch; }
   .edgeever-editor-content .inline-math-error, .edgeever-editor-content .block-math-error { color: ${theme === "dark" ? "#fda4af" : "#be123c"}; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   /* External hyperlinks (match Web default ProseMirror). Attachment chips override below. */

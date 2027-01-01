@@ -36,6 +36,8 @@ export * from "./note-prose-css";
 export * from "./notebooks";
 export * from "./startup-notebook";
 export * from "./notebook-appearance";
+export * from "./rich-inline-marks";
+export * from "./annotation-mark";
 export * from "./revision-diff";
 export * from "./resource-links";
 export * from "./resource-timestamps";

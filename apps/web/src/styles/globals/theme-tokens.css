@@ -284,6 +284,163 @@
   color: #fda4af;
 }
 
+/* Rich inline marks. The color is carried by `data-ee-*` attributes instead of
+ * inline styles, so one rule set serves the editor, public shares (`.ProseMirror`)
+ * and template previews (`.markdown-content`), and light/dark stays consistent. */
+:root {
+  --ee-highlight-yellow: #f6e9b2;
+  --ee-highlight-green: #dcefd8;
+  --ee-highlight-blue: #dceaf6;
+  --ee-highlight-pink: #f7dfdf;
+  --ee-highlight-purple: #e8e0f5;
+  --ee-highlight-foreground: #2e2d2a;
+  --ee-text-amber: #a6681b;
+  --ee-text-rose: #ae4a52;
+  --ee-text-sage: #3b7456;
+  --ee-text-slate: #48647d;
+  --ee-text-violet: #6d549b;
+  --ee-text-muted: #7d786f;
+}
+
+:root.dark {
+  --ee-highlight-yellow: rgb(217 181 82 / 0.28);
+  --ee-highlight-green: rgb(116 178 128 / 0.26);
+  --ee-highlight-blue: rgb(112 162 206 / 0.26);
+  --ee-highlight-pink: rgb(209 122 134 / 0.26);
+  --ee-highlight-purple: rgb(164 134 212 / 0.26);
+  --ee-highlight-foreground: inherit;
+  --ee-text-amber: #e2b06c;
+  --ee-text-rose: #e28b92;
+  --ee-text-sage: #84be9c;
+  --ee-text-slate: #93b3ce;
+  --ee-text-violet: #b69fe0;
+  --ee-text-muted: #9e988e;
+}
+
+:root .ProseMirror mark[data-ee-highlight],
+:root .markdown-content mark[data-ee-highlight] {
+  border-radius: 2px;
+  padding: 0 2px;
+  background-color: var(--ee-highlight-current, var(--ee-highlight-yellow));
+  color: var(--ee-highlight-foreground);
+  font-weight: inherit;
+}
+
+:root .ProseMirror mark[data-ee-highlight="yellow"],
+:root .markdown-content mark[data-ee-highlight="yellow"] {
+  --ee-highlight-current: var(--ee-highlight-yellow);
+}
+
+:root .ProseMirror mark[data-ee-highlight="green"],
+:root .markdown-content mark[data-ee-highlight="green"] {
+  --ee-highlight-current: var(--ee-highlight-green);
+}
+
+:root .ProseMirror mark[data-ee-highlight="blue"],
+:root .markdown-content mark[data-ee-highlight="blue"] {
+  --ee-highlight-current: var(--ee-highlight-blue);
+}
+
+:root .ProseMirror mark[data-ee-highlight="pink"],
+:root .markdown-content mark[data-ee-highlight="pink"] {
+  --ee-highlight-current: var(--ee-highlight-pink);
+}
+
+:root .ProseMirror mark[data-ee-highlight="purple"],
+:root .markdown-content mark[data-ee-highlight="purple"] {
+  --ee-highlight-current: var(--ee-highlight-purple);
+}
+
+:root .ProseMirror span[data-ee-color],
+:root .markdown-content span[data-ee-color] {
+  color: var(--ee-text-current, inherit);
+}
+
+:root .ProseMirror span[data-ee-color="amber"],
+:root .markdown-content span[data-ee-color="amber"] {
+  --ee-text-current: var(--ee-text-amber);
+}
+
+:root .ProseMirror span[data-ee-color="rose"],
+:root .markdown-content span[data-ee-color="rose"] {
+  --ee-text-current: var(--ee-text-rose);
+}
+
+:root .ProseMirror span[data-ee-color="sage"],
+:root .markdown-content span[data-ee-color="sage"] {
+  --ee-text-current: var(--ee-text-sage);
+}
+
+:root .ProseMirror span[data-ee-color="slate"],
+:root .markdown-content span[data-ee-color="slate"] {
+  --ee-text-current: var(--ee-text-slate);
+}
+
+:root .ProseMirror span[data-ee-color="violet"],
+:root .markdown-content span[data-ee-color="violet"] {
+  --ee-text-current: var(--ee-text-violet);
+}
+
+:root .ProseMirror span[data-ee-color="muted"],
+:root .markdown-content span[data-ee-color="muted"] {
+  --ee-text-current: var(--ee-text-muted);
+}
+
+/* Tufte annotations. A dashed warm underline marks the sentence; the note itself
+ * lives in the left rail on desktop and below the paragraph on narrow layouts. */
+:root {
+  --ee-annotation-underline: #c5a682;
+  --ee-annotation-underline-strong: #ae8b62;
+  --ee-annotation-tint: rgb(197 166 130 / 0.16);
+  --ee-annotation-card-bg: #f3ece0;
+  --ee-annotation-rail-bg: #f5efe4;
+  --ee-annotation-rail-border: #e6dbc8;
+}
+
+:root.dark {
+  --ee-annotation-underline: #a88d6d;
+  --ee-annotation-underline-strong: #c9ae8a;
+  --ee-annotation-tint: rgb(168 141 109 / 0.2);
+  --ee-annotation-card-bg: #25231e;
+  --ee-annotation-rail-bg: #24221e;
+  --ee-annotation-rail-border: #3a362e;
+}
+
+:root .ProseMirror .edgeever-annotation,
+:root .markdown-content .edgeever-annotation {
+  border-bottom: 1.5px dashed var(--ee-annotation-underline);
+  padding-bottom: 1px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+:root .ProseMirror .edgeever-annotation:hover,
+:root .markdown-content .edgeever-annotation:hover,
+:root .ProseMirror .edgeever-annotation[data-annotation-open="true"],
+:root .markdown-content .edgeever-annotation[data-annotation-open="true"],
+:root .ProseMirror .edgeever-annotation[data-annotation-hovered="true"],
+:root .markdown-content .edgeever-annotation[data-annotation-hovered="true"] {
+  border-bottom-color: var(--ee-annotation-underline-strong);
+  background-color: var(--ee-annotation-tint);
+}
+
+:root .ProseMirror .edgeever-annotation-inline-card,
+:root .markdown-content .edgeever-annotation-inline-card {
+  margin: 6px 0 10px;
+  border-left: 2px dashed var(--ee-annotation-underline);
+  border-radius: 0 6px 6px 0;
+  padding: 8px 12px;
+  background-color: var(--ee-annotation-card-bg);
+  color: inherit;
+  font-family: Georgia, "Songti SC", "STSong", "Noto Serif SC", serif;
+  font-style: italic;
+  font-size: 0.875em;
+  line-height: 1.65;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 @layer base {
   /* Claude Warm Paper — the default palette. Other palettes override below. */
   :root {

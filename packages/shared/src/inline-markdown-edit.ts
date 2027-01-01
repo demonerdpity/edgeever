@@ -6,7 +6,7 @@ import { closeHistory } from "@tiptap/pm/history";
 export const INLINE_MARKDOWN_EDIT_PLUGIN_KEY = new PluginKey<TrackedEditBlock | null>("edgeever-inline-markdown-edit");
 const INLINE_MARKDOWN_EDIT_META = "edgeeverInlineMarkdownEdit";
 
-const BOUNDARY_MANAGED_MARKS = new Set(["code", "bold", "italic", "strike"]);
+const BOUNDARY_MANAGED_MARKS = new Set(["code", "bold", "italic", "strike", "highlight", "textColor", "annotation"]);
 
 type TrackedEditBlock = {
   from: number;
@@ -14,7 +14,7 @@ type TrackedEditBlock = {
 };
 
 type DelimiterRule = {
-  markName: "code" | "bold" | "italic" | "strike";
+  markName: "code" | "bold" | "italic" | "strike" | "highlight";
   delimiter: string;
   regex: RegExp;
   allowFlankingWhitespace: boolean;
@@ -27,6 +27,12 @@ const DELIMITER_RULES: readonly DelimiterRule[] = [
     delimiter: "`",
     regex: /`([^`\n]+)`/g,
     allowFlankingWhitespace: true,
+  },
+  {
+    markName: "highlight",
+    delimiter: "==",
+    regex: /==([^=\n]+)==/g,
+    allowFlankingWhitespace: false,
   },
   {
     markName: "bold",
