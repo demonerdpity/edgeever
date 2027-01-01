@@ -804,7 +804,7 @@ export const WorkspaceApp = ({
   return (
     <WorkspaceMotionProvider>
       <div
-        className="edgeever-workspace-shell flex h-[100dvh] overflow-hidden text-slate-950"
+        className="edgeever-workspace-shell flex h-full overflow-hidden text-slate-950"
         data-edgeever-plugin-sidebar-view={plugin.activeSidebarViewKey ?? undefined}
       >
         <DesktopAttachmentWritebacks scope={localDataScope} />

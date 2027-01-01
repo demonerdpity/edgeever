@@ -4,6 +4,7 @@ import { type QueryClient, useQuery, useMutation, useQueryClient } from "@tansta
 import { Navigate, Route, Routes, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
+import { DesktopWindowFrame } from "@/components/DesktopWindowTitleBar";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import {
@@ -70,7 +71,7 @@ export const AuthLoadingScreen = ({ title = "EdgeEver", detail }: { title?: stri
   const statusDetail = detail ?? `${t("common.loading")}…`;
 
   return (
-    <div className="flex h-[100dvh] items-center justify-center bg-workspace-canvas px-6 text-center text-foreground">
+    <div className="flex h-full items-center justify-center bg-workspace-canvas px-6 text-center text-foreground">
       <div role="status" aria-live="polite" className="flex flex-col items-center">
         <Loader2 aria-hidden="true" className="mb-3 h-5 w-5 animate-spin text-muted-foreground motion-reduce:animate-none" />
         <div className="text-sm font-semibold tracking-tight">{title}</div>
@@ -397,7 +398,7 @@ const AuthenticatedWorkspace = ({
   if (desktopBridge?.isAvailable && !desktopScopeReady) {
     if (desktopScopeError) {
       return (
-        <main className="flex h-[100dvh] items-center justify-center bg-slate-50 px-4 text-slate-900">
+        <main className="flex h-full items-center justify-center bg-slate-50 px-4 text-slate-900">
           <section className="w-full max-w-md rounded-xl border border-rose-200 bg-card p-6 shadow-sm">
             <p className="text-sm leading-6 text-rose-800">{t("login.desktopScopeUnavailable")}</p>
             <Button className="mt-4" variant="outline" onClick={() => setDesktopScopeAttempt((value) => value + 1)}>
@@ -501,29 +502,31 @@ export const App = () => {
 
   return (
     <TooltipProvider delayDuration={0} skipDelayDuration={0}>
-      <Routes>
-        <Route path="/share/notebook/:token/:memoId?" element={<Suspense fallback={<AuthLoadingScreen />}><PublicNotebookSharePage /></Suspense>} />
-        <Route path="/s/:slug/:memoId?" element={<Suspense fallback={<AuthLoadingScreen />}><PublicNotebookSharePage /></Suspense>} />
-          <Route path="/share/note/:token/raw" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage rawContent /></Suspense>} />
-          <Route path="/share/note/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage /></Suspense>} />
-          <Route path="/share/:token/raw" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage rawContent /></Suspense>} />
-        <Route path="/share/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage /></Suspense>} />
-        <Route path="/form/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicTableFormPage /></Suspense>} />
-        <Route path={EVERNOTE_MIGRATION_PATH} element={<EvernoteMigrationRoute />} />
-        <Route path="/" element={<AuthenticatedWorkspace />} />
-        <Route path="/notes/:memoId" element={<AuthenticatedWorkspace />} />
-        <Route path="/settings" element={<AuthenticatedWorkspace />} />
-        <Route path="/oauth/authorize" element={<AuthenticatedWorkspace oauthAuthorize />} />
-        <Route path="/notebooks/:notebookId/site" element={<AuthenticatedWorkspace siteManagement />} />
-        <Route path="/plugins" element={<AuthenticatedWorkspace />} />
-        <Route path="/plugins/:pluginId" element={<AuthenticatedWorkspace />} />
-        <Route path="/templates" element={<AuthenticatedWorkspace />} />
-        <Route path="/ai-prompts" element={<AuthenticatedWorkspace />} />
-        <Route path="/execution-center" element={<AuthenticatedWorkspace />} />
-        <Route path="/assets" element={<AuthenticatedWorkspace />} />
-        <Route path="/tags" element={<AuthenticatedWorkspace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <DesktopWindowFrame>
+        <Routes>
+          <Route path="/share/notebook/:token/:memoId?" element={<Suspense fallback={<AuthLoadingScreen />}><PublicNotebookSharePage /></Suspense>} />
+          <Route path="/s/:slug/:memoId?" element={<Suspense fallback={<AuthLoadingScreen />}><PublicNotebookSharePage /></Suspense>} />
+            <Route path="/share/note/:token/raw" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage rawContent /></Suspense>} />
+            <Route path="/share/note/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage /></Suspense>} />
+            <Route path="/share/:token/raw" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage rawContent /></Suspense>} />
+          <Route path="/share/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicSharePage /></Suspense>} />
+          <Route path="/form/:token" element={<Suspense fallback={<AuthLoadingScreen />}><PublicTableFormPage /></Suspense>} />
+          <Route path={EVERNOTE_MIGRATION_PATH} element={<EvernoteMigrationRoute />} />
+          <Route path="/" element={<AuthenticatedWorkspace />} />
+          <Route path="/notes/:memoId" element={<AuthenticatedWorkspace />} />
+          <Route path="/settings" element={<AuthenticatedWorkspace />} />
+          <Route path="/oauth/authorize" element={<AuthenticatedWorkspace oauthAuthorize />} />
+          <Route path="/notebooks/:notebookId/site" element={<AuthenticatedWorkspace siteManagement />} />
+          <Route path="/plugins" element={<AuthenticatedWorkspace />} />
+          <Route path="/plugins/:pluginId" element={<AuthenticatedWorkspace />} />
+          <Route path="/templates" element={<AuthenticatedWorkspace />} />
+          <Route path="/ai-prompts" element={<AuthenticatedWorkspace />} />
+          <Route path="/execution-center" element={<AuthenticatedWorkspace />} />
+          <Route path="/assets" element={<AuthenticatedWorkspace />} />
+          <Route path="/tags" element={<AuthenticatedWorkspace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </DesktopWindowFrame>
     </TooltipProvider>
   );
 };

@@ -84,6 +84,35 @@ html[data-edgeever-extension-theme] body {
   background: var(--workspace-canvas);
 }
 
+/* --- Windows custom title bar -------------------------------------------- */
+/* The desktop app draws its own 32px caption over the native window controls,
+ * so it has to drag the window the way the system caption does. */
+.edgeever-desktop-titlebar {
+  -webkit-app-region: drag;
+  app-region: drag;
+}
+
+.edgeever-desktop-titlebar button,
+.edgeever-desktop-titlebar a,
+.edgeever-desktop-titlebar input,
+.edgeever-desktop-titlebar [data-no-drag] {
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+
+/* A note window keeps one paper block under the same title bar. */
+html[data-edgeever-custom-titlebar="true"] .edgeever-note-window {
+  background: var(--workspace-canvas);
+}
+
+html[data-edgeever-custom-titlebar="true"] .edgeever-note-window-panel {
+  margin: 2px 6px 6px;
+  overflow: hidden;
+  border: 1px solid var(--workspace-divider);
+  border-radius: 8px;
+  background: var(--workspace-editor);
+}
+
 .edgeever-workspace-sidebar {
   /* The sidebar is the darkest pane; scope a deeper selection so active rows read as clearly as in the memo list. */
   --workspace-selection: var(--workspace-sidebar-selection);

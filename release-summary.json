@@ -1,28 +1,28 @@
 {
-  "version": "2.85.2",
+  "version": "2.85.3",
   "changes": {
     "en-US": [
-      "Hardened Mermaid/D2 worker pool, scheduler, and IndexedDB cache with per-task timeouts, background-tab rAF fallback, and inline retry to prevent WAN rendering stalls.",
-      "Restored editor top header and formatting toolbar; moved open notes list into a persistent bottom-left rail symmetrical with the right-side document outline."
+      "Replaced the native white Windows title bar with a borderless 32px integrated title bar (titleBarStyle: hidden + titleBarOverlay) that dynamically follows light/dark themes and all 5 palettes across both the main window and detached note windows.",
+      "Widened the right-side document outline (240–300px) and bottom-left open-notes rail (210–260px) for better readability."
     ],
     "zh-CN": [
-      "加固 Mermaid / D2 渲染 Worker 池、调度队列与 IndexedDB 缓存超时看门狗，修复后台标签页 rAF 冻结并提供失败原地重试，彻底消除公网偶发卡在「图表渲染中」的问题。",
-      "恢复编辑器顶部两栏原貌，将「已打开文件」列表移至正文左下方常驻显示，与右侧文档大纲对称且不遮挡正文。"
+      "Windows 桌面端移除突兀的原生白色标题栏，升级为 32px 无边框一体化顶栏（titleBarStyle: hidden + titleBarOverlay），主窗口与独立笔记窗口实时跟随明暗模式及 5 套主题配色，保留 Windows 11 原生圆角与贴靠布局。",
+      "加宽右侧文档大纲（240–300px）与左下角已打开文件常驻栏（210–260px），提升长文阅读体验。"
     ],
     "ja": [
-      "Mermaid / D2 の Worker プール・スケジューラ・IndexedDB キャッシュにタイムアウト監視と再試行ボタンを追加し、描画の停止を防止しました。",
-      "エディタ上部ツールバーを元に戻し、開いているノート一覧を本文左下に常駐配置しました。"
+      "Windows デスクトップ版の白い標準タイトルバーを廃止し、テーマとカラーパレットにリアルタイム追従する 32px 一体型タイトルバーを導入しました。",
+      "右側のドキュメントアウトライン（240〜300px）と左下の開いているノート欄（210〜260px）を拡張しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Hardened diagram rendering against slow networks and refined desktop open-notes rail layout."
+      "Added seamless theme-matched borderless title bar on Windows desktop and widened desktop side rails."
     ],
     "zh-CN": [
-      "加固公网图表渲染防卡死机制，优化桌面端左下角已打开文件常驻栏。"
+      "Windows 桌面端升级无边框主题一体化顶栏，并加宽大纲与已打开文件栏。"
     ],
     "ja": [
-      "図表描画のタイムアウト保護とデスクトップの開いているノート欄を改善しました。"
+      "Windows デスクトップの一体型タイトルバー対応とサイドパネル幅の最適化を行いました。"
     ]
   }
 }

@@ -22,7 +22,7 @@ export const NotebookSiteManagementPage = () => {
     refetchOnMount: "always",
   });
   const share = query.isError ? null : query.data?.share;
-  return <div className="flex h-[100dvh] flex-col bg-background text-foreground">
+  return <div className="flex h-full flex-col bg-background text-foreground">
     <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3 sm:px-6">
       <div className="flex min-w-0 items-center gap-3">
         <Button asChild size="sm" variant="ghost"><Link to="/"><ArrowLeft className="size-4" />{t("notebookSite.backToNotes")}</Link></Button>

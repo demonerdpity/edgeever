@@ -24,6 +24,12 @@
     background: var(--workspace-canvas);
   }
 
+  /* The Windows custom title bar already is the top frame: keep the paper
+   * blocks tight against it and leave the canvas frame on the other sides. */
+  :root[data-edgeever-custom-titlebar="true"][data-ui-surface="phycat"] .edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus) {
+    padding-top: 2px;
+  }
+
   :root[data-ui-surface="phycat"] .edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus) > :is(.edgeever-workspace-sidebar, .edgeever-workspace-editor) {
     margin: 0;
     overflow: hidden;

@@ -48,6 +48,16 @@ export const APP_PALETTES: Record<AppPaletteId, AppPaletteDefinition> = {
   "linear-slate": { labelKey: "settings.appPalettes.linear-slate", light: "#FFFFFF", dark: "#1B1E24", accent: "#5E6AD2" },
   "everforest-sage": { labelKey: "settings.appPalettes.everforest-sage", light: "#FAF8F0", dark: "#29302B", accent: "#5B8A68" },
 };
+
+/** `--workspace-canvas` per palette, the color the Windows title bar blends into. */
+export const APP_PALETTE_CANVAS: Record<AppPaletteId, { light: string; dark: string }> = {
+  "claude-warm": { light: "#eae6de", dark: "#141311" },
+  "morandi-blue": { light: "#eff2f6", dark: "#161b22" },
+  "mist-violet": { light: "#f3f1f7", dark: "#181620" },
+  "linear-slate": { light: "#f1f2f4", dark: "#111215" },
+  "everforest-sage": { light: "#f2efe4", dark: "#1e2320" },
+};
+
 export const MERMAID_THEME_NAMES = ["zinc-light", "zinc-dark"] as const;
 export type MermaidThemeName = (typeof MERMAID_THEME_NAMES)[number];
 export const MERMAID_THEME_PREFERENCES = ["auto", ...MERMAID_THEME_NAMES] as const;
@@ -336,6 +346,52 @@ export const getStoredCustomEditorThemes = (): CustomEditorTheme[] => {
 };
 
 
+const TITLEBAR_SYMBOL_COLORS: Record<ResolvedTheme, string> = {
+  light: "#494640",
+  dark: "#e2ddd3",
+};
+
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+
+/** `#rrggbb` from a computed CSS color value, or null when it cannot be read. */
+const toHexColor = (raw: string): string | null => {
+  const value = raw.trim();
+  if (HEX_COLOR.test(value)) return value.toLowerCase();
+  const match = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})/i.exec(value);
+  if (!match) return null;
+  return `#${match.slice(1, 4).map((channel) => Math.min(255, Number(channel)).toString(16).padStart(2, "0")).join("")}`;
+};
+
+/** The live canvas color, so extension themes move the window chrome with them. */
+const readWorkspaceCanvasColor = (): string | null => {
+  if (typeof document === "undefined") return null;
+  return toHexColor(getComputedStyle(document.documentElement).getPropertyValue("--workspace-canvas"));
+};
+
+let lastSyncedWindowTheme = "";
+
+/** Mirrors the resolved palette onto the native window chrome (Windows only). */
+const syncDesktopWindowTheme = (
+  resolvedTheme: ResolvedTheme,
+  appPalette: AppPaletteId,
+  themeSource: ThemePreference = resolvedTheme,
+  { force = false } = {},
+) => {
+  const bridge = typeof window === "undefined" ? undefined : window.edgeeverDesktop;
+  if (!bridge?.isAvailable || !bridge.setWindowTheme) return;
+  const backgroundColor = readWorkspaceCanvasColor() ?? APP_PALETTE_CANVAS[appPalette][resolvedTheme];
+  const key = `${backgroundColor}:${resolvedTheme}:${themeSource}`;
+  if (!force && key === lastSyncedWindowTheme) return;
+  lastSyncedWindowTheme = key;
+  const request = bridge.setWindowTheme({
+    backgroundColor,
+    symbolColor: TITLEBAR_SYMBOL_COLORS[resolvedTheme],
+    appearance: resolvedTheme,
+    themeSource,
+  });
+  if (request instanceof Promise) void request.catch(() => undefined);
+};
+
 const applyThemeToDocument = (
   preference: ThemePreference,
   appPalette: AppPaletteId = getStoredAppPalette(),
@@ -351,6 +407,7 @@ const applyThemeToDocument = (
   const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   const palette = APP_PALETTES[appPalette];
   themeColor?.setAttribute("content", resolvedTheme === "dark" ? palette.dark : palette.light);
+  syncDesktopWindowTheme(resolvedTheme, appPalette, preference);
   return resolvedTheme;
 };
 
@@ -371,7 +428,10 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
   // Keep the document in sync even when the provider mounts without the
   // bootstrap `initializeTheme` call (embedded previews, isolated tests).
   useEffect(() => {
-    applyThemeToDocument(preference, appPalette, uiSurface);
+    const resolved = applyThemeToDocument(preference, appPalette, uiSurface);
+    // The bootstrap sync can run before the palette variables resolve, so
+    // re-read the live CSS color once the document is mounted.
+    syncDesktopWindowTheme(resolved, appPalette, preference, { force: true });
   }, [preference, appPalette, uiSurface]);
 
   useEffect(() => {

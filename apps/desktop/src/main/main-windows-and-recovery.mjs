@@ -19,6 +19,7 @@ import { formatMainStartupFailure } from "./startup-failure.mjs";
 import { createWeChatShareController } from "./wechat-share-import.mjs";
 import { createAppWindowOpenHandler, isAllowedAppNavigation, isResourceDownloadUrl } from "./window-open-policy.mjs";
 import { showWindow } from "./window-visibility.mjs";
+import { createWindowChromeOptions } from "./window-titlebar.mjs";
 import { shareFilePathsFromCommandLine } from "./windows-share-menu.mjs";
 
 export const createMainWindowsController = ({
@@ -36,6 +37,7 @@ export const createMainWindowsController = ({
   noteWindowHeadingShortcutGuards,
   getMenuBarPreferences,
   windowMaterialController,
+  nativeTheme = null,
   isQuitting,
   isUsingPrivateAppProtocol,
   desktopRendererEntryUrl,
@@ -47,6 +49,9 @@ export const createMainWindowsController = ({
   openDesktopDiagnosticIssue,
 }) => {
   let mainWindow = null;
+  // The renderer's last window theme, so a note window opened later starts in
+  // the current palette instead of flashing the default one.
+  let currentWindowTheme = null;
   let rendererReady = false;
   let rendererCrashDialogOpen = false;
   let rendererStartupFailureDialogOpen = false;
@@ -420,6 +425,11 @@ export const createMainWindowsController = ({
       minWidth: 480,
       minHeight: 400,
       show: false,
+      ...createWindowChromeOptions({
+        platform: process.platform,
+        shouldUseDarkColors: nativeTheme?.shouldUseDarkColors === true,
+        theme: currentWindowTheme,
+      }),
       ...menuBarPreferences?.browserWindowOptions(),
       webPreferences: {
         preload: join(currentDirectory, "../preload/index.cjs"),
@@ -494,6 +504,11 @@ export const createMainWindowsController = ({
       minWidth: 960,
       minHeight: 640,
       show,
+      ...createWindowChromeOptions({
+        platform: process.platform,
+        shouldUseDarkColors: nativeTheme?.shouldUseDarkColors === true,
+        theme: currentWindowTheme,
+      }),
       ...menuBarPreferences?.browserWindowOptions(),
       webPreferences: {
         preload: join(currentDirectory, "../preload/index.cjs"),
@@ -642,6 +657,8 @@ export const createMainWindowsController = ({
 
   return {
     getMainWindow: () => mainWindow,
+    getCurrentWindowTheme: () => currentWindowTheme,
+    setCurrentWindowTheme: (theme) => { currentWindowTheme = theme; },
     isRendererReady: () => rendererReady,
     setRendererReady: (value) => { rendererReady = value; },
     completeStartupGuard: () => {

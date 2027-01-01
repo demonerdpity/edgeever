@@ -1,4 +1,5 @@
 import { DesktopAttachmentWritebacks } from "./attachments/DesktopAttachmentWritebacks";
+import { DesktopWindowFrame } from "./DesktopWindowTitleBar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -144,9 +145,10 @@ export const NoteWindowApp = ({ memoId }: { memoId: string }) => {
     ]);
   }), [bridge, memoId, queryClient]);
 
+  const memoTitle = memo ? getMemoDisplayTitle(memo.title, t("common.untitledMemo")) : null;
   useEffect(() => {
-    document.title = memo ? `${getMemoDisplayTitle(memo.title, t("common.untitledMemo"))} · EdgeEver` : "EdgeEver";
-  }, [memo, t]);
+    document.title = memoTitle ? `${memoTitle} · EdgeEver` : "EdgeEver";
+  }, [memoTitle]);
 
   const registerPendingSave = useCallback((save: (() => Promise<boolean>) | null) => {
     pendingSaveRef.current = save;
@@ -221,73 +223,77 @@ export const NoteWindowApp = ({ memoId }: { memoId: string }) => {
 
   if (unavailable) {
     return (
-      <main className="flex h-[100dvh] items-center justify-center bg-background px-6 text-center">
-        <div className="flex max-w-sm flex-col items-center gap-3">
-          <p className="text-sm leading-6 text-slate-600">{t("editor.noteWindowUnavailable")}</p>
-          <Button variant="outline" size="sm" onClick={() => {
-            deletedRef.current = true;
-            window.close();
-          }}>
-            {t("editor.closeNoteWindow")}
-          </Button>
-        </div>
-      </main>
+      <DesktopWindowFrame label={memoTitle ?? "EdgeEver"}>
+        <main className="flex h-full items-center justify-center bg-background px-6 text-center">
+          <div className="flex max-w-sm flex-col items-center gap-3">
+            <p className="text-sm leading-6 text-slate-600">{t("editor.noteWindowUnavailable")}</p>
+            <Button variant="outline" size="sm" onClick={() => {
+              deletedRef.current = true;
+              window.close();
+            }}>
+              {t("editor.closeNoteWindow")}
+            </Button>
+          </div>
+        </main>
+      </DesktopWindowFrame>
     );
   }
 
   return (
-    <main className="flex h-[100dvh] min-h-0 flex-col bg-background">
-      <DesktopAttachmentWritebacks scope={localDataScope} />
-      {closeError && (
-        <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs leading-5 text-rose-800">
-          {t("editor.noteWindowCloseSaveFailed")}
+    <DesktopWindowFrame label={memoTitle ?? "EdgeEver"}>
+      <main className="edgeever-note-window flex h-full min-h-0 flex-col bg-background">
+        <DesktopAttachmentWritebacks scope={localDataScope} />
+        {closeError && (
+          <div role="alert" className="border-b border-rose-200 bg-rose-50 px-4 py-2 text-xs leading-5 text-rose-800">
+            {t("editor.noteWindowCloseSaveFailed")}
+          </div>
+        )}
+        <div className="edgeever-note-window-panel flex min-h-0 flex-1 flex-col">
+          <EditorPaneErrorBoundary resetKey={memoId} onBackToList={noop}>
+            <EditorPane
+              key={memoId}
+              memo={memo}
+              repository={repository}
+              localDataScope={localDataScope}
+              pluginHost={pluginHost}
+              desktopFocusMode={focusMode}
+              onToggleDesktopFocusMode={() => setFocusMode((value) => !value)}
+              desktopFocusWidth={focusWidth}
+              onChangeDesktopFocusWidth={handleFocusWidthChange}
+              noteProse={noteProse}
+              mobileDefaultEditMemoId={null}
+              isTrashView={false}
+              notebooks={notebooksQuery.data?.notebooks ?? []}
+              isLoading={memoQuery.isLoading || sessionQuery.isLoading}
+              imageCompressionEnabled={imageCompressionEnabled}
+              shortcutSettings={shortcutSettings}
+              searchFocusToken={tokens.search}
+              replaceFocusToken={tokens.replace}
+              aiAssistantOpenToken={tokens.ai}
+              saveAndSyncToken={tokens.saveAndSync}
+              readingProtectionToggleToken={tokens.readingProtection}
+              editorModeToggleToken={tokens.editorMode}
+              outlineToggleToken={tokens.outline}
+              titleFocusToken={tokens.title}
+              bodyFocusToken={tokens.body}
+              onSyncRequested={async () => bridge?.notifyNoteWindowSaved?.()}
+              onOpenMemo={openInMainWindow}
+              onOpenCompanionNote={openCompanionNoteInMainWindow}
+              onOpenExecutionCenter={noop}
+              onBackToList={noop}
+              onSaved={handleSaved}
+              onDeleted={handleDeleted}
+              onPermanentDeleted={handleDeleted}
+              onRestored={async () => undefined}
+              onMobileDefaultEditConsumed={noop}
+              onSaveAsTemplate={async (source, name) => {
+                await repository.createTemplate({ name, memoId: source.id });
+              }}
+              onRegisterPendingSave={registerPendingSave}
+            />
+          </EditorPaneErrorBoundary>
         </div>
-      )}
-      <div className="min-h-0 flex-1">
-        <EditorPaneErrorBoundary resetKey={memoId} onBackToList={noop}>
-          <EditorPane
-            key={memoId}
-            memo={memo}
-            repository={repository}
-            localDataScope={localDataScope}
-            pluginHost={pluginHost}
-            desktopFocusMode={focusMode}
-            onToggleDesktopFocusMode={() => setFocusMode((value) => !value)}
-            desktopFocusWidth={focusWidth}
-            onChangeDesktopFocusWidth={handleFocusWidthChange}
-            noteProse={noteProse}
-            mobileDefaultEditMemoId={null}
-            isTrashView={false}
-            notebooks={notebooksQuery.data?.notebooks ?? []}
-            isLoading={memoQuery.isLoading || sessionQuery.isLoading}
-            imageCompressionEnabled={imageCompressionEnabled}
-            shortcutSettings={shortcutSettings}
-            searchFocusToken={tokens.search}
-            replaceFocusToken={tokens.replace}
-            aiAssistantOpenToken={tokens.ai}
-            saveAndSyncToken={tokens.saveAndSync}
-            readingProtectionToggleToken={tokens.readingProtection}
-            editorModeToggleToken={tokens.editorMode}
-            outlineToggleToken={tokens.outline}
-            titleFocusToken={tokens.title}
-            bodyFocusToken={tokens.body}
-            onSyncRequested={async () => bridge?.notifyNoteWindowSaved?.()}
-            onOpenMemo={openInMainWindow}
-            onOpenCompanionNote={openCompanionNoteInMainWindow}
-            onOpenExecutionCenter={noop}
-            onBackToList={noop}
-            onSaved={handleSaved}
-            onDeleted={handleDeleted}
-            onPermanentDeleted={handleDeleted}
-            onRestored={async () => undefined}
-            onMobileDefaultEditConsumed={noop}
-            onSaveAsTemplate={async (source, name) => {
-              await repository.createTemplate({ name, memoId: source.id });
-            }}
-            onRegisterPendingSave={registerPendingSave}
-          />
-        </EditorPaneErrorBoundary>
-      </div>
-    </main>
+      </main>
+    </DesktopWindowFrame>
   );
 };

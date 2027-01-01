@@ -37,6 +37,7 @@ import { registerStagedResourceIpc } from "./staged-resource-ipc.mjs";
 import { resolveDesktopBilibiliShortUrl } from "./video-short-url.mjs";
 import { registerWeChatShareIpc } from "./wechat-share-ipc.mjs";
 import { isAllowedAppNavigation, isAllowedPrintPreviewUrl } from "./window-open-policy.mjs";
+import { applyWindowThemeToWindow, normalizeWindowThemePayload } from "./window-titlebar.mjs";
 import { showWindow } from "./window-visibility.mjs";
 
 export const registerDesktopMainIpc = async ({
@@ -72,6 +73,7 @@ export const registerDesktopMainIpc = async ({
   loginItems,
   getMenuBarPreferences,
   windowMaterialController,
+  nativeTheme = null,
   agentSessionScanner,
   getRecoveredAfterAbnormalExit,
   flushPendingScheduledTaskRuns,
@@ -210,6 +212,38 @@ export const registerDesktopMainIpc = async ({
       return { applied: false, material: "none", transparentBackground: false };
     }
     return windowMaterialController?.apply(options) ?? { applied: false, material: "none", transparentBackground: false };
+  });
+  // Note windows run the same renderer, so both window kinds may sync the
+  // theme they resolved from CSS.
+  ipcMain.handle("desktop:set-window-theme", (event, payload) => {
+    if (!isAppRendererSender(event)) return { applied: false };
+    const theme = normalizeWindowThemePayload(payload);
+    if (!theme) return { applied: false };
+    const fromMainWindow = event.sender === getMainWindow()?.webContents;
+    const materialActive = Boolean(windowMaterialController?.isActive());
+    if (fromMainWindow) {
+      windowsController.setCurrentWindowTheme(theme);
+      // A transparent plugin material owns the window background; the native
+      // appearance still follows the app so the caption buttons stay legible.
+      if (nativeTheme && !materialActive) {
+        try {
+          nativeTheme.themeSource = theme.themeSource;
+        } catch {
+          // Older Electron builds may refuse the theme source; keep the colors.
+        }
+      }
+    }
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const applied = applyWindowThemeToWindow(targetWindow, theme, {
+      skipBackgroundColor: fromMainWindow && materialActive,
+    });
+    // Keep already-open note windows on the same palette as the main window.
+    if (fromMainWindow) {
+      for (const noteWindow of noteWindows.windows()) {
+        if (noteWindow !== targetWindow) applyWindowThemeToWindow(noteWindow, theme);
+      }
+    }
+    return { applied };
   });
   ipcMain.handle("desktop:agent-sessions-sources", async (event) => {
     if (event.sender !== getMainWindow()?.webContents || event.senderFrame !== event.sender.mainFrame) {

@@ -183,6 +183,14 @@ interface EdgeEverDesktopBridge {
     transparentBackground?: boolean;
     appearance?: "light" | "dark";
   } | null): Promise<import("@edgeever/plugin-api").PluginWindowMaterialResult>;
+  /** Windows only: the app paints its own title bar over the native overlay. */
+  hasCustomTitleBar?: boolean;
+  setWindowTheme?(theme: {
+    backgroundColor: string;
+    symbolColor: string;
+    appearance: "light" | "dark";
+    themeSource?: "system" | "light" | "dark";
+  }): Promise<{ applied: boolean } | void>;
   listAgentSessionSources?(): Promise<import("@edgeever/plugin-api").PluginAgentSessionSourceStatus[]>;
   scanAgentSessions?(
     input?: import("@edgeever/plugin-api").PluginAgentSessionScanInput,

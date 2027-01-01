@@ -49,6 +49,8 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
   setMenuBar: (patch) => ipcRenderer.invoke("desktop:set-menu-bar", patch),
   windowMaterialCapabilities: () => ipcRenderer.invoke("desktop:window-material-capabilities"),
   setWindowMaterial: (options) => ipcRenderer.invoke("desktop:set-window-material", options),
+  hasCustomTitleBar: process.platform === "win32",
+  setWindowTheme: (theme) => ipcRenderer.invoke("desktop:set-window-theme", theme),
   listAgentSessionSources: () => ipcRenderer.invoke("desktop:agent-sessions-sources"),
   scanAgentSessions: (input) => ipcRenderer.invoke("desktop:agent-sessions-scan", input),
   captureGlobalShortcut: (capturing) => ipcRenderer.invoke("desktop:capture-global-shortcut", capturing),
