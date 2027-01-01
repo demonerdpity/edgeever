@@ -1,8 +1,46 @@
 import { describe, expect, test } from "bun:test";
-import { shouldOpenInDocContextMenu } from "./EditorInDocActionMenu.tsx";
+import { filterInDocMenuItems, shouldOpenInDocContextMenu } from "./EditorInDocActionMenu.tsx";
 import { DIAGRAM_TEMPLATES, insertEditorDiagramTemplate } from "../../lib/editor-diagram-templates.ts";
 
 const contextEvent = (overrides = {}) => ({ defaultPrevented: false, shiftKey: false, ...overrides });
+
+const menuItems = [
+  { key: "table", label: "插入表格", keywords: ["table", "表格"] },
+  { key: "diagram-mermaid-flowchart", label: "流程图", keywords: ["mermaid", "flowchart", "diagram", "流程图", "图表"] },
+  { key: "diagram-d2-architecture", label: "架构图", keywords: ["d2", "architecture", "diagram", "架构图", "图表"] },
+  { key: "heading-1", label: "标题 1", keywords: ["heading-1", "h1", "标题"] },
+  { key: "blockquote", label: "引用", keywords: ["blockquote", "quote", "引用"] },
+];
+
+const keysOf = (items) => items.map((item) => item.key);
+
+describe("filterInDocMenuItems", () => {
+  test("returns every item for a blank query", () => {
+    expect(filterInDocMenuItems(menuItems, "")).toEqual(menuItems);
+    expect(filterInDocMenuItems(menuItems, "   ")).toEqual(menuItems);
+  });
+
+  test("matches Chinese labels", () => {
+    expect(keysOf(filterInDocMenuItems(menuItems, "表格"))).toEqual(["table"]);
+    expect(keysOf(filterInDocMenuItems(menuItems, "流程图"))).toEqual(["diagram-mermaid-flowchart"]);
+  });
+
+  test("matches English keywords and aliases", () => {
+    expect(keysOf(filterInDocMenuItems(menuItems, "h1"))).toEqual(["heading-1"]);
+    expect(keysOf(filterInDocMenuItems(menuItems, "d2"))).toEqual(["diagram-d2-architecture"]);
+    expect(keysOf(filterInDocMenuItems(menuItems, "mermaid"))).toEqual(["diagram-mermaid-flowchart"]);
+    expect(keysOf(filterInDocMenuItems(menuItems, "quote"))).toEqual(["blockquote"]);
+  });
+
+  test("matches case-insensitively", () => {
+    expect(keysOf(filterInDocMenuItems(menuItems, "TABLE"))).toEqual(["table"]);
+    expect(keysOf(filterInDocMenuItems(menuItems, "MerMaid"))).toEqual(["diagram-mermaid-flowchart"]);
+  });
+
+  test("returns an empty array when nothing matches", () => {
+    expect(filterInDocMenuItems(menuItems, "zzz-no-match")).toEqual([]);
+  });
+});
 
 describe("shouldOpenInDocContextMenu", () => {
   test("opens the in-document menu for a plain right click in the body", () => {

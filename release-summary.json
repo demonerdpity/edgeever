@@ -1,28 +1,25 @@
 {
-  "version": "2.85.5",
+  "version": "2.85.6",
   "changes": {
     "en-US": [
-      "Enabled signed one-click in-app updates on Windows desktop using a dedicated Fork Ed25519 release signing key and automated latest-windows.json.sig generation in CI.",
-      "Enabled direct one-click in-app APK updates on Android (no Google Play required) with permanent Fork APK signing, live download progress, SHA-256 & certificate verification, and automatic FileProvider system installer handoff."
+      "Added an auto-focused search input with real-time Chinese/English/keyword/pinyin filtering and keyboard navigation (ArrowUp/ArrowDown/Enter/Esc) to the in-document empty-line and right-click action menu."
     ],
     "zh-CN": [
-      "打通 Windows 桌面端应用内一键自动更新：绑定 Fork 专属 Ed25519 更新验签公钥并在 CI 自动签发与审计 latest-windows.json.sig。",
-      "打通 Android 手机端无 Google Play 依赖的应用内一键更新：固定 Fork 永久 APK 签名证书，支持端内直连 GitHub Release 下载（带实时进度）、SHA-256 与同证书一致性校验，并自动唤起系统安装器覆盖安装。"
+      "文档内空行「-」与正文右键呼出菜单新增顶部固定搜索框，呼出后光标默认自动聚焦在搜索框内，支持中英文、命令别名及拼音实时筛选，并支持方向键切换、回车执行与 Esc 关闭回焦点。"
     ],
     "ja": [
-      "Windows デスクトップ版の署名付きワンクリックアプリ内アップデート（Fork 専用 Ed25519 鍵）を有効化しました。",
-      "Android 版の Google Play 不要なアプリ内直接 APK ダウンロード・検証・システムインストーラー起動によるワンクリック更新を有効化しました。"
+      "ドキュメント内の空行・右クリックメニューに自動フォーカスの検索欄（日本語・英語・キーワード・ピンイン対応およびキーボード操作）を追加しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added signed one-click in-app updates for both Windows desktop and Android."
+      "Added auto-focused search filtering and keyboard navigation to the in-document action menu."
     ],
     "zh-CN": [
-      "打通 Windows 桌面端与 Android 手机端应用内一键直接更新。"
+      "文档内呼出菜单新增默认聚焦搜索框与键盘筛选导航。"
     ],
     "ja": [
-      "Windows と Android のアプリ内ワンクリック更新に対応しました。"
+      "ドキュメント内メニューに自動フォーカス検索とキーボード操作を追加しました。"
     ]
   }
 }
