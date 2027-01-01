@@ -3175,7 +3175,7 @@ export const zhCN = {
   },
   editor: {
     closeTab: "关闭标签页",
-    tabsAria: "已打开的笔记标签页",
+    tabsAria: "已打开文件",
     imageScale: "图片缩放",
     imageAlignment: "图片对齐",
     imageAlignments: { left: "图片左对齐", center: "图片居中", right: "图片右对齐" },

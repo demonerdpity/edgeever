@@ -13,6 +13,11 @@ export const DIAGRAM_SVG_MEMORY_CACHE_LIMIT = 400;
 export const DIAGRAM_SVG_PERSISTED_CACHE_LIMIT = 600;
 export const DIAGRAM_SVG_PERSISTED_EVICT_COUNT = 100;
 
+// Another tab holding an older version open can leave the upgrade blocked, and
+// a wedged transaction never settles. Neither may hold a diagram render, so
+// every storage step gives up after this and falls back to the memory tier.
+export const DIAGRAM_CACHE_TIMEOUT_MS = 1_500;
+
 const DATABASE_NAME = "edgeever-diagram-svg-cache";
 const DATABASE_VERSION = 1;
 const STORE_NAME = "svgs";
@@ -95,6 +100,23 @@ const transactionDone = (transaction: IDBTransaction) => new Promise<void>((reso
   transaction.addEventListener("error", () => reject(transaction.error ?? new Error("IndexedDB transaction failed.")), { once: true });
 });
 
+// Resolves with `onTimeout()` instead of waiting forever when the promise has
+// not settled within the cache timeout. A rejection resolves the same way: the
+// caller only needs to know that storage did not answer in time.
+const settleWithinCacheTimeout = <T>(promise: Promise<T>, onTimeout: () => T): Promise<T> => new Promise((resolve) => {
+  const timer = setTimeout(() => resolve(onTimeout()), DIAGRAM_CACHE_TIMEOUT_MS);
+  promise.then(
+    (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    },
+    () => {
+      clearTimeout(timer);
+      resolve(onTimeout());
+    },
+  );
+});
+
 const openDatabase = () => new Promise<IDBDatabase>((resolve, reject) => {
   // Private windows and non-browser hosts have no IndexedDB at all.
   if (typeof indexedDB === "undefined") {
@@ -102,24 +124,49 @@ const openDatabase = () => new Promise<IDBDatabase>((resolve, reject) => {
     return;
   }
   const request = indexedDB.open(DATABASE_NAME, DATABASE_VERSION);
+  let settled = false;
   request.addEventListener("upgradeneeded", () => {
     const database = request.result;
     if (database.objectStoreNames.contains(STORE_NAME)) return;
     database.createObjectStore(STORE_NAME, { keyPath: "key" }).createIndex(TIMESTAMP_INDEX, "ts");
   });
-  request.addEventListener("success", () => resolve(request.result), { once: true });
-  request.addEventListener("error", () => reject(request.error ?? new Error("Diagram cache is unavailable.")), { once: true });
+  request.addEventListener("success", () => {
+    // A connection that arrives after we gave up would hold the version open.
+    if (settled) {
+      request.result.close();
+      return;
+    }
+    settled = true;
+    resolve(request.result);
+  }, { once: true });
+  request.addEventListener("error", () => {
+    settled = true;
+    reject(request.error ?? new Error("Diagram cache is unavailable."));
+  }, { once: true });
+  // Another tab still running an older version keeps the upgrade waiting. The
+  // memory tier can serve this session, so stop waiting on the upgrade.
+  request.addEventListener("blocked", () => {
+    settled = true;
+    reject(new Error("Diagram cache upgrade is blocked by another tab."));
+  }, { once: true });
 });
 
 let databasePromise: Promise<IDBDatabase> | null = null;
 
 const getDatabase = () => {
   if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB is unavailable."));
-  databasePromise ??= openDatabase().catch((error: unknown) => {
-    // A failed open must not poison the tier for the rest of the session.
-    databasePromise = null;
-    throw error;
-  });
+  databasePromise ??= (async () => {
+    try {
+      const database = await settleWithinCacheTimeout<IDBDatabase | null>(openDatabase(), () => null);
+      if (database !== null) return database;
+      throw new Error("Timed out opening the diagram cache.");
+    } catch (error) {
+      // A failed, blocked or timed-out open must not poison the tier for the
+      // rest of the session.
+      databasePromise = null;
+      throw error;
+    }
+  })();
   return databasePromise;
 };
 
@@ -163,17 +210,27 @@ export const setCachedDiagramSvg = (key: string, svg: string): void => {
 export const getCachedDiagramSvg = async (key: string): Promise<string | null> => {
   const cached = getCachedDiagramSvgSync(key);
   if (cached !== null) return cached;
-  try {
-    const database = await getDatabase();
-    const transaction = database.transaction(STORE_NAME, "readonly");
-    const record = await requestResult(transaction.objectStore(STORE_NAME).get(key)) as PersistedSvg | undefined;
-    await transactionDone(transaction);
-    if (!record || !isRenderableSvg(record.svg)) return null;
-    rememberInMemory(key, record.svg);
-    return record.svg;
-  } catch {
+
+  const readPersistedSvg = async (): Promise<string | null> => {
+    try {
+      const database = await getDatabase();
+      const transaction = database.transaction(STORE_NAME, "readonly");
+      const record = await requestResult(transaction.objectStore(STORE_NAME).get(key)) as PersistedSvg | undefined;
+      await transactionDone(transaction);
+      if (!record || !isRenderableSvg(record.svg)) return null;
+      rememberInMemory(key, record.svg);
+      return record.svg;
+    } catch {
+      return null;
+    }
+  };
+
+  // A stuck transaction must not keep the caller waiting: the diagram renders
+  // instead, and the next read tries a fresh connection.
+  return settleWithinCacheTimeout<string | null>(readPersistedSvg(), () => {
+    databasePromise = null;
     return null;
-  }
+  });
 };
 
 /** Drops the in-memory tier (and the database handle) so a test can exercise the L2 path from a clean slate. */

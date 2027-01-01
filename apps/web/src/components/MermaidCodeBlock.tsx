@@ -187,6 +187,8 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     () => (svg ? "ready" : "idle"),
   );
   const [renderError, setRenderError] = useState("");
+  // Bumped by the error-state retry button so the render effect runs again.
+  const [retryNonce, setRetryNonce] = useState(0);
   const [copyState, setCopyState] = useState<"idle" | "copied" | "error">("idle");
   const [copyTooltipOpen, setCopyTooltipOpen] = useState(false);
   const [caretInside, setCaretInside] = useState(false);
@@ -353,6 +355,14 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
     const copied = await copyTextToClipboard(node.textContent);
     setCopyState(copied ? "copied" : "error");
   };
+  // The refs are what let a failed diagram be rendered again without a reload.
+  const retryRender = () => {
+    renderedKeyRef.current = null;
+    renderedSourceRef.current = null;
+    setRenderError("");
+    setRenderState("idle");
+    setRetryNonce((nonce) => nonce + 1);
+  };
   const insertBlankLineAfterBlock = () => {
     if (typeof getPos !== "function") return;
     const position = getPos();
@@ -492,7 +502,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
       taskHandleRef.current?.cancel();
       taskHandleRef.current = null;
     };
-  }, [cacheKey, isD2, semanticColors, source, themePalette]);
+  }, [cacheKey, isD2, retryNonce, semanticColors, source, themePalette]);
 
   return (
     <NodeViewWrapper
@@ -735,6 +745,19 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
             <div className="edgeever-mermaid-error" role="alert">
               <p>{t("editorToolbar.mermaidInvalid")}</p>
               {renderError && <pre>{renderError}</pre>}
+              {/* Reuses the generic retry label so a failed diagram never needs a page reload. */}
+              <button
+                type="button"
+                className="mt-2 rounded-md border border-current px-2 py-0.5 text-xs font-medium hover:opacity-70"
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  retryRender();
+                }}
+                onMouseDown={(event) => event.preventDefault()}
+              >
+                {t("errorScreens.retry")}
+              </button>
             </div>
           )}
           {svg && (

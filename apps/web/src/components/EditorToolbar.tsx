@@ -38,8 +38,6 @@ import {
 import { cn } from "@/lib/utils";
 import { EditorToolbarColorMenu } from "@/components/EditorToolbarColorMenu";
 import { EditorToolbarAnnotationMenu } from "@/components/EditorToolbarAnnotationMenu";
-import { EditorTabBar } from "@/components/editor/EditorTabBar";
-import { useHasOpenEditorTabs } from "@/lib/editor-tabs-store";
 import {
   HIGHLIGHT_COLORS,
   TEXT_COLOR_PRESETS,
@@ -281,9 +279,6 @@ export const EditorToolbar = ({
   pluginTaskActions = [],
   externalLinkActive = false,
   onCollapseToolbar,
-  activeMemoId = null,
-  onSelectTabMemo,
-  onCloseTabMemo,
   isActiveTab = true,
 }: {
   editor: Editor | null;
@@ -311,15 +306,11 @@ export const EditorToolbar = ({
   }>;
   externalLinkActive?: boolean;
   onCollapseToolbar?: () => void;
-  activeMemoId?: string | null;
-  onSelectTabMemo?: (memoId: string) => void;
-  onCloseTabMemo?: (memoId: string) => void;
-  /** Only the visible tab renders the strip, so the DOM keeps a single tablist. */
+  /** Hidden kept-alive tabs skip overflow measuring, so only the visible toolbar reflows. */
   isActiveTab?: boolean;
 }) => {
   const { t } = useTranslation();
   const { markdownThemePreference, setMarkdownTheme } = useMarkdownTheme();
-  const hasOpenEditorTabs = useHasOpenEditorTabs() && isActiveTab;
   const controlsRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(readEditorToolbarExpandedPreference);
   const [hasOverflow, setHasOverflow] = useState(false);
@@ -397,7 +388,6 @@ export const EditorToolbar = ({
   }, [
     isActiveTab,
     expanded,
-    hasOpenEditorTabs,
     showFormattingTools,
     showCodeLanguageSelector,
     pluginTaskActions.length,
@@ -460,10 +450,7 @@ export const EditorToolbar = ({
         <div className="flex min-w-0 max-w-full items-start">
         <MemoEditorToolbarRow
           ref={controlsRef}
-          className={cn(
-            hasOpenEditorTabs && "lg:max-w-[66%] xl:max-w-[72%]",
-            !expanded && MEMO_EDITOR_TOOLBAR_COLLAPSED_CLASS_NAME
-          )}
+          className={cn(!expanded && MEMO_EDITOR_TOOLBAR_COLLAPSED_CLASS_NAME)}
         >
           {canCycleEditorView ? (
             <>
@@ -824,18 +811,6 @@ export const EditorToolbar = ({
             </>
           ) : null}
         </MemoEditorToolbarRow>
-        {hasOpenEditorTabs && (
-          <>
-            <MemoEditorToolbarDivider className="mt-2 hidden sm:mt-1.5 lg:block" />
-            <div className="hidden h-9 min-w-0 flex-1 items-center px-2 lg:flex">
-              <EditorTabBar
-                activeMemoId={activeMemoId}
-                onSelectTab={onSelectTabMemo}
-                onCloseTab={onCloseTabMemo}
-              />
-            </div>
-          </>
-        )}
         {(hasOverflow || onCollapseToolbar) && (
           <div className="ml-auto flex h-9 shrink-0 items-center gap-0.5 pr-2">
             {hasOverflow && (

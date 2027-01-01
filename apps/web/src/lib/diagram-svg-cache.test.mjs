@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, jest, test } from "bun:test";
 import {
+  DIAGRAM_CACHE_TIMEOUT_MS,
   DIAGRAM_SVG_MEMORY_CACHE_LIMIT,
   DIAGRAM_SVG_PERSISTED_CACHE_LIMIT,
   buildDiagramCacheKey,
@@ -248,6 +249,42 @@ describe("diagram SVG cache", () => {
     expect(await getCachedDiagramSvg(key)).toBe(SVG);
     // The L2 hit backfills L1, so the next mount paints synchronously.
     expect(getCachedDiagramSvgSync(key)).toBe(SVG);
+  });
+
+  test("gives up on a blocked upgrade instead of waiting on another tab", async () => {
+    const fakeIndexedDb = createFakeIndexedDb();
+    const openNormally = fakeIndexedDb.open;
+    fakeIndexedDb.open = () => {
+      const request = { ...createEventSource(), result: undefined, error: null };
+      queueMicrotask(() => request.emit("blocked"));
+      return request;
+    };
+    globalThis.indexedDB = fakeIndexedDb;
+    const key = keyFor("graph TD\n  A --> B");
+
+    expect(await getCachedDiagramSvg(key)).toBeNull();
+
+    // The other tab closes: the tier must recover without a page reload.
+    fakeIndexedDb.open = openNormally;
+    setCachedDiagramSvg(key, SVG);
+    await settle();
+    resetDiagramSvgCacheForTests();
+    expect(getCachedDiagramSvgSync(key)).toBeNull();
+    expect(await getCachedDiagramSvg(key)).toBe(SVG);
+  });
+
+  test("gives up on an open that never answers", async () => {
+    jest.useFakeTimers();
+    try {
+      globalThis.indexedDB = { open: () => ({ ...createEventSource(), result: undefined, error: null }) };
+      const pending = getCachedDiagramSvg(keyFor("graph TD\n  A --> B"));
+      await settle();
+      jest.advanceTimersByTime(DIAGRAM_CACHE_TIMEOUT_MS);
+      await settle();
+      expect(await pending).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   test("evicts the oldest persisted entries past the limit", async () => {

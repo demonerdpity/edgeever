@@ -3175,7 +3175,7 @@ export const zhTW = {
   },
   editor: {
     closeTab: "關閉分頁",
-    tabsAria: "已開啟的筆記分頁",
+    tabsAria: "已開啟檔案",
     imageScale: "圖片縮放",
     imageAlignment: "圖片對齊",
     imageAlignments: { left: "圖片左對齊", center: "圖片居中", right: "圖片右對齊" },

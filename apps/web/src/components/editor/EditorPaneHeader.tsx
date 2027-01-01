@@ -45,13 +45,11 @@ import {
 } from "@/lib/app-helpers";
 import type { DesktopFocusWidthLayout } from "@/lib/editor-reading-gutter";
 import { isLocalMemoId } from "@/lib/local-mirror";
-import { useHasMultipleEditorTabs } from "@/lib/editor-tabs-store";
 import { updateMemoReadingStyle } from "@/lib/memo-reading-style";
 import { statusSettleMotion } from "@/lib/motion";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "./EditorPaneChrome";
-import { EditorTabBar } from "./EditorTabBar";
 import { EditorPaneMoreMenu } from "./EditorPaneMoreMenu";
 import { EditorSaveRecoveryBanner } from "./EditorSaveRecoveryBanner";
 import { EditorVoiceRecorderBar } from "./EditorVoiceRecorderBar";
@@ -229,6 +227,7 @@ export type EditorPaneHeaderProps = {
   onAdoptCloudAndReload: () => void;
   onCopyLocalDraft: () => void;
   onRetrySave: () => void;
+  /** Still forwarded by EditorPane's slots; the open-notes list lives in the workspace surface. */
   onSelectTabMemo?: (memoId: string) => void;
   onCloseTabMemo?: (memoId: string) => void;
 };
@@ -379,11 +378,8 @@ export const EditorPaneHeader = ({
   onAdoptCloudAndReload,
   onCopyLocalDraft,
   onRetrySave,
-  onSelectTabMemo,
-  onCloseTabMemo,
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
-  const hasMultipleEditorTabs = useHasMultipleEditorTabs();
 
   return (
     <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
@@ -877,20 +873,8 @@ export const EditorPaneHeader = ({
           onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
           pluginTaskActions={pluginTaskActions}
           onCollapseToolbar={!isMobileViewport && !readOnly ? onToggleDesktopToolbarVisible : undefined}
-          activeMemoId={memo.id}
-          onSelectTabMemo={onSelectTabMemo}
-          onCloseTabMemo={onCloseTabMemo}
           isActiveTab={isActiveTab}
         />
-      )}
-      {isActiveTab && !isMobileViewport && !desktopToolbarVisible && hasMultipleEditorTabs && (
-        <div className="hidden min-w-0 items-center border-t border-[var(--workspace-divider)] py-0.5 pl-3 pr-10 sm:pl-4 lg:flex">
-          <EditorTabBar
-            activeMemoId={memo.id}
-            onSelectTab={onSelectTabMemo}
-            onCloseTab={onCloseTabMemo}
-          />
-        </div>
       )}
       {readingStyleSaveError === memo.id && (
         <p role="alert" className="px-4 py-2 text-xs text-rose-700 dark:text-rose-300">

@@ -3150,7 +3150,7 @@ export const enUS = {
   },
   editor: {
     closeTab: "Close tab",
-    tabsAria: "Open note tabs",
+    tabsAria: "Open notes",
     imageScale: "Image scale",
     imageAlignment: "Image alignment",
     imageAlignments: { left: "Align image left", center: "Center image", right: "Align image right" },

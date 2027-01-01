@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
+  MERMAID_WORKER_RENDER_TIMEOUT_MS,
   getAdaptiveMermaidWorkerCount,
   renderMermaidInWorker,
   resetMermaidWorkerPoolForTests,
@@ -183,5 +184,55 @@ describe("Mermaid worker pool", () => {
       throw new Error("worker blocked");
     });
     expect(await renderMermaidInWorker("graph TD\n  A --> B", {})).toBeNull();
+  });
+});
+
+describe("Mermaid worker render watchdog", () => {
+  test("abandons a wedged worker, drops only that slot and keeps the queue moving", async () => {
+    jest.useFakeTimers();
+    try {
+      setMermaidWorkerPoolSizeForTests(1);
+      const workers = createFakeWorkers();
+      workers.install();
+
+      const stuck = renderMermaidInWorker("graph TD\n  A --> B", {}, 0);
+      const queued = renderMermaidInWorker("graph TD\n  B --> C", {}, 1);
+      expect(workers.created).toHaveLength(1);
+      expect(workers.created[0].received).toHaveLength(1);
+
+      jest.advanceTimersByTime(MERMAID_WORKER_RENDER_TIMEOUT_MS);
+
+      // The caller silently falls back to official Mermaid…
+      expect(await stuck).toBeNull();
+      expect(workers.created[0].terminated).toBe(true);
+      // …and the pool rebuilds instead of staying poisoned.
+      expect(workers.created).toHaveLength(2);
+      const replacement = workers.created[1];
+      expect(replacement.received[0].source).toBe("graph TD\n  B --> C");
+
+      replacement.respond(replacement.received[0], "<svg>queued</svg>");
+      expect(await queued).toBe("<svg>queued</svg>");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test("clears the watchdog once a render answers", async () => {
+    jest.useFakeTimers();
+    try {
+      const workers = createFakeWorkers();
+      workers.install();
+
+      const done = renderMermaidInWorker("graph TD\n  A --> B", {});
+      const worker = workers.created[0];
+      worker.respond(worker.received[0], "<svg>ok</svg>");
+      expect(await done).toBe("<svg>ok</svg>");
+
+      jest.advanceTimersByTime(MERMAID_WORKER_RENDER_TIMEOUT_MS * 2);
+      expect(worker.terminated).toBe(false);
+      expect(workers.created).toHaveLength(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

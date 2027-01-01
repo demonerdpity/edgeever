@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import {
   DIAGRAM_BACKGROUND_COOLDOWN_MS,
+  DIAGRAM_FRAME_YIELD_TIMEOUT_MS,
   DIAGRAM_PRIORITY_BACKGROUND,
   DIAGRAM_PRIORITY_NEARBY,
   DIAGRAM_PRIORITY_VISIBLE,
   DIAGRAM_PUMP_IDLE_TIMEOUT_MS,
+  DIAGRAM_TASK_TIMEOUT_MS,
   DIAGRAM_USER_ACTIVITY_QUIET_MS,
   enqueueDiagramRenderTask,
   markUserInteraction,
@@ -220,6 +222,51 @@ describe("diagram render scheduler", () => {
     await expect(pull()).resolves.toBeUndefined();
     await pull();
     expect(runs).toEqual(["b"]);
+  });
+
+  test("a hung diagram releases its slot when the watchdog fires", async () => {
+    const { runs, enqueue } = createHarness();
+    enqueue("hung", DIAGRAM_PRIORITY_VISIBLE, () => new Promise(() => {}));
+    enqueue("b", DIAGRAM_PRIORITY_VISIBLE);
+
+    await pull();
+    expect(runs).toEqual([]);
+
+    await advance(DIAGRAM_TASK_TIMEOUT_MS - 1);
+    expect(runs).toEqual([]);
+
+    // The freed slot goes through the frame yield before the queue resumes.
+    await advance(1);
+    await pull();
+    await pull();
+    expect(runs).toEqual(["b"]);
+  });
+
+  test("drains a hidden tab where requestAnimationFrame never fires", async () => {
+    const originalWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+    // A frozen rAF is exactly what a backgrounded Chrome tab gives the scheduler.
+    globalThis.window = {
+      requestAnimationFrame: () => 1,
+      cancelAnimationFrame: () => {},
+      setTimeout: (handler, ms) => setTimeout(handler, ms),
+      clearTimeout: (handle) => clearTimeout(handle),
+      addEventListener: () => {},
+    };
+    try {
+      const { runs, enqueue } = createHarness();
+      enqueue("a", DIAGRAM_PRIORITY_VISIBLE);
+      enqueue("b", DIAGRAM_PRIORITY_VISIBLE);
+
+      await pull();
+      expect(runs).toEqual(["a"]);
+
+      await advance(DIAGRAM_FRAME_YIELD_TIMEOUT_MS);
+      await pull();
+      expect(runs).toEqual(["a", "b"]);
+    } finally {
+      if (originalWindow) Object.defineProperty(globalThis, "window", originalWindow);
+      else delete globalThis.window;
+    }
   });
 });
 

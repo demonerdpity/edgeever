@@ -9,6 +9,11 @@ import type { MermaidWorkerRequest, MermaidWorkerResponse } from "./mermaid-work
 export const getAdaptiveMermaidWorkerCount = (): number =>
   Math.max(2, Math.min(4, Math.floor(((typeof navigator !== "undefined" ? navigator.hardwareConcurrency : 4) || 4) / 2)));
 
+// A worker that never posts back (a wedged layout, a swallowed script error)
+// would keep its slot reserved forever, which is what leaves diagrams stuck on
+// "rendering" until the page is reloaded.
+export const MERMAID_WORKER_RENDER_TIMEOUT_MS = 12_000;
+
 type PendingRender = {
   id: number;
   source: string;
@@ -23,14 +28,21 @@ type WorkerSlot = {
   activeId: number | null;
 };
 
+type ActiveRender = {
+  request: PendingRender;
+  slot: WorkerSlot;
+  timer: ReturnType<typeof setTimeout> | null;
+};
+
 let slots: WorkerSlot[] = [];
 let pendingRenders: PendingRender[] = [];
-let activeRenders = new Map<number, { request: PendingRender; slot: WorkerSlot }>();
+let activeRenders = new Map<number, ActiveRender>();
 let nextRequestId = 1;
 let nextOrder = 0;
 let poolUnavailable = false;
 let workerCountOverride: number | null = null;
 let workerFactoryOverride: (() => Worker) | null = null;
+let renderTimeoutOverride: number | null = null;
 
 const defaultWorkerFactory = () =>
   new Worker(new URL("./mermaid-worker.ts", import.meta.url), { type: "module" });
@@ -48,14 +60,34 @@ const terminateSlot = (slot: WorkerSlot) => {
   }
 };
 
+const clearRenderTimer = (entry: ActiveRender) => {
+  if (entry.timer === null) return;
+  clearTimeout(entry.timer);
+  entry.timer = null;
+};
+
+// A single wedged worker is dropped on its own instead of poisoning the pool:
+// the next request builds a fresh worker, and this one falls back to official
+// Mermaid like any other worker failure.
+const handleRenderTimeout = (id: number) => {
+  const entry = activeRenders.get(id);
+  if (!entry) return;
+  activeRenders.delete(id);
+  slots = slots.filter((candidate) => candidate !== entry.slot);
+  terminateSlot(entry.slot);
+  entry.request.resolve(null);
+  pump();
+};
+
 // A worker script that cannot load (or an environment without workers) keeps
 // failing, so resolve everything with `null` and let callers use official
 // Mermaid instead of retrying a broken pool forever.
 const settleUnavailable = () => {
   poolUnavailable = true;
-  for (const { request, slot } of activeRenders.values()) {
-    slot.activeId = null;
-    request.resolve(null);
+  for (const entry of activeRenders.values()) {
+    clearRenderTimer(entry);
+    entry.slot.activeId = null;
+    entry.request.resolve(null);
   }
   activeRenders.clear();
   for (const request of pendingRenders) request.resolve(null);
@@ -80,6 +112,7 @@ const pickNextPending = (): PendingRender | null => {
 const handleMessage = (slot: WorkerSlot, response: MermaidWorkerResponse) => {
   const entry = activeRenders.get(response.id);
   if (!entry) return;
+  clearRenderTimer(entry);
   activeRenders.delete(response.id);
   slot.activeId = null;
   const svg = response.ok && response.svg.includes("<svg") ? response.svg : null;
@@ -120,15 +153,21 @@ const pump = () => {
     if (!request) return;
     pendingRenders.splice(pendingRenders.indexOf(request), 1);
     slot.activeId = request.id;
-    activeRenders.set(request.id, { request, slot });
+    const entry: ActiveRender = { request, slot, timer: null };
+    activeRenders.set(request.id, entry);
     try {
       const message: MermaidWorkerRequest = {
         id: request.id,
         source: request.source,
         options: request.options,
       };
+      entry.timer = setTimeout(
+        () => handleRenderTimeout(request.id),
+        renderTimeoutOverride ?? MERMAID_WORKER_RENDER_TIMEOUT_MS,
+      );
       slot.worker.postMessage(message);
     } catch {
+      clearRenderTimer(entry);
       activeRenders.delete(request.id);
       slot.activeId = null;
       request.resolve(null);
@@ -164,9 +203,16 @@ export const setMermaidWorkerFactoryForTests = (factory: (() => Worker) | null):
   workerFactoryOverride = factory;
 };
 
+export const setMermaidWorkerRenderTimeoutForTests = (ms: number | null): void => {
+  renderTimeoutOverride = ms;
+};
+
 /** Terminates every worker and resolves queued renders with `null`, so a test starts clean. */
 export const resetMermaidWorkerPoolForTests = (): void => {
-  for (const { request } of activeRenders.values()) request.resolve(null);
+  for (const entry of activeRenders.values()) {
+    clearRenderTimer(entry);
+    entry.request.resolve(null);
+  }
   activeRenders.clear();
   for (const request of pendingRenders) request.resolve(null);
   pendingRenders = [];
@@ -175,6 +221,7 @@ export const resetMermaidWorkerPoolForTests = (): void => {
   poolUnavailable = false;
   workerCountOverride = null;
   workerFactoryOverride = null;
+  renderTimeoutOverride = null;
   nextRequestId = 1;
   nextOrder = 0;
 };

@@ -1,31 +1,28 @@
 {
-  "version": "2.85.0",
+  "version": "2.85.1",
   "changes": {
     "en-US": [
-      "Unified two-column sidebar tree with #tag fuzzy search (AND/OR), warm cream-paper theme, and follow-theme Mermaid & D2 diagrams.",
-      "Multi-core Web Worker Mermaid rendering, two-layer SVG caching, and keep-alive multi-tab instant document switching.",
-      "Added Typora-style CJK inline shortcuts, 5-color highlights, semantic text colors, GitHub Alerts callouts, Tufte left-margin annotations, and a floating selection formatting & annotation bubble menu."
+      "Hardened Mermaid/D2 worker pool, scheduler, and IndexedDB cache with per-task timeouts, background-tab rAF fallback, and inline retry to prevent WAN rendering stalls.",
+      "Restored editor top header and formatting toolbar; moved open notes list into a persistent bottom-left rail symmetrical with the right-side document outline."
     ],
     "zh-CN": [
-      "统一两栏目录树、# 标签模糊搜索（AND/OR）、奶油暖纸配色与跟随主题的 Mermaid / D2 图表渲染。",
-      "新增多核 Web Worker 图表并行渲染、双层 SVG 缓存与多标签保活秒切体验。",
-      "新增 Typora 风格中文无空格行内语法、5 色高亮、6 色语义文字色、GitHub Alerts 提示块、左侧对称批注与划词悬浮格式/批注气泡菜单。"
+      "加固 Mermaid / D2 渲染 Worker 池、调度队列与 IndexedDB 缓存超时看门狗，修复后台标签页 rAF 冻结并提供失败原地重试，彻底消除公网偶发卡在「图表渲染中」的问题。",
+      "恢复编辑器顶部两栏原貌，将「已打开文件」列表移至正文左下方常驻显示，与右侧文档大纲对称且不遮挡正文。"
     ],
     "ja": [
-      "2カラム統合ツリー、#タグあいまい検索（AND/OR）、ウォームクリーム紙テーマ、テーマ連動 Mermaid / D2 描画に対応しました。",
-      "マルチコア Web Worker 並列 Mermaid 描画、2層 SVG キャッシュ、キープアライブ多タブ即時切替を実装しました。",
-      "Typora 風インライン記法、ハイライト・文字色、GitHub Alerts、左余白注釈、選択テキストのフローティングメニューを追加しました。"
+      "Mermaid / D2 の Worker プール・スケジューラ・IndexedDB キャッシュにタイムアウト監視と再試行ボタンを追加し、描画の停止を防止しました。",
+      "エディタ上部ツールバーを元に戻し、開いているノート一覧を本文左下に常駐配置しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Warm cream-paper theme, follow-theme Mermaid/D2 diagrams, GitHub Alerts, and inline mobile annotations."
+      "Hardened diagram rendering against slow networks and refined desktop open-notes rail layout."
     ],
     "zh-CN": [
-      "新增奶油暖纸配色、跟随主题图表、GitHub Alerts 提示块与移动端纵向批注展开。"
+      "加固公网图表渲染防卡死机制，优化桌面端左下角已打开文件常驻栏。"
     ],
     "ja": [
-      "ウォームクリームテーマ、テーマ連動図表、GitHub Alerts、モバイル縦展開注釈を追加しました。"
+      "図表描画のタイムアウト保護とデスクトップの開いているノート欄を改善しました。"
     ]
   }
 }

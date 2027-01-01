@@ -21,6 +21,11 @@ export const DIAGRAM_BACKGROUND_COOLDOWN_MS = 180;
 export const DIAGRAM_PUMP_IDLE_TIMEOUT_MS = 80;
 // Idle background diagrams render two at a time before the cooldown.
 export const DIAGRAM_BACKGROUND_BATCH_SIZE = 2;
+// Chrome pauses requestAnimationFrame in a hidden tab; without this fallback a
+// background batch would wait for a frame that never comes.
+export const DIAGRAM_FRAME_YIELD_TIMEOUT_MS = 50;
+// Safety net so a render that never settles cannot hold a concurrency slot.
+export const DIAGRAM_TASK_TIMEOUT_MS = 20_000;
 
 const ACTIVITY_EVENTS = ["scroll", "wheel", "pointerdown", "keydown"] as const;
 
@@ -49,6 +54,7 @@ let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
 let activityListenersAttached = false;
 let concurrencyOverride: number | null = null;
+let taskTimeoutOverride: number | null = null;
 
 const getMaxConcurrency = () => Math.max(1, concurrencyOverride ?? getAdaptiveMermaidWorkerCount());
 
@@ -63,11 +69,36 @@ const requestIdle = (callback: () => void): (() => void) => {
 };
 
 const yieldFrame = () => new Promise<void>((resolve) => {
-  if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
-    window.requestAnimationFrame(() => resolve());
+  if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+    setTimeout(resolve, 0);
     return;
   }
-  setTimeout(resolve, 0);
+  // Whichever comes first wins, and the loser is cleaned up.
+  let settled = false;
+  const finish = () => {
+    if (settled) return;
+    settled = true;
+    window.clearTimeout(timer);
+    window.cancelAnimationFrame(frame);
+    resolve();
+  };
+  const frame = window.requestAnimationFrame(finish);
+  const timer = window.setTimeout(finish, DIAGRAM_FRAME_YIELD_TIMEOUT_MS);
+});
+
+// The render is abandoned, not cancelled, so the slot is freed either way.
+const runWithTaskTimeout = (task: RenderTask): Promise<void> => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => resolve(), taskTimeoutOverride ?? DIAGRAM_TASK_TIMEOUT_MS);
+  task.run().then(
+    () => {
+      clearTimeout(timer);
+      resolve();
+    },
+    (error: unknown) => {
+      clearTimeout(timer);
+      reject(error);
+    },
+  );
 });
 
 /** Records reader activity. Background diagrams pause until the note has been still for a moment. */
@@ -114,7 +145,7 @@ const countRunningBackground = () => {
 
 const finishTask = async (task: RenderTask, isBackground: boolean) => {
   try {
-    await task.run();
+    await runWithTaskTimeout(task);
   } catch {
     // One broken diagram must not stall the diagrams queued behind it.
   }
@@ -197,11 +228,17 @@ export const setDiagramRenderConcurrencyForTests = (limit: number | null): void 
   concurrencyOverride = limit;
 };
 
+/** Overrides the per-task watchdog so a test can trip it without waiting 20s. */
+export const setDiagramTaskTimeoutForTests = (ms: number | null): void => {
+  taskTimeoutOverride = ms;
+};
+
 /** Drops every queued task and pending timer, so a test starts from an empty scheduler. */
 export const resetDiagramRenderSchedulerForTests = (): void => {
   pendingTasks = [];
   runningTasks.clear();
   concurrencyOverride = null;
+  taskTimeoutOverride = null;
   cancelIdlePump?.();
   cancelIdlePump = null;
   if (cooldownTimer !== null) {

@@ -213,6 +213,9 @@ export const EditorPaneCanvas = ({
     isActiveTab,
   });
   const showAnnotationRail = richMode && !narrowAnnotationLayout && annotations.openAnnotationIds.length > 0;
+  // The left rail slot stays reserved whether or not a note is annotated, so the
+  // article never shifts when annotations or tabs open and close.
+  const showPersistentLeftRail = richMode && !narrowAnnotationLayout && !desktopFocusMode;
   const [annotationOutOfView, setAnnotationOutOfView] = useState<AnnotationOutOfView>({ above: [], below: [] });
 
   return (
@@ -292,7 +295,7 @@ export const EditorPaneCanvas = ({
           }
           className={cn(
             "flex transition-[padding] duration-200",
-            showAnnotationRail ? "gap-4" : "gap-8",
+            showPersistentLeftRail ? "gap-4" : "gap-8",
             useMarkdownSourceEditor
               ? "h-full min-h-0 flex-1 items-stretch px-0 py-0"
               : cn("min-h-full items-start py-2", MEMO_EDITOR_READING_GUTTER_CLASS_NAME),
@@ -305,7 +308,7 @@ export const EditorPaneCanvas = ({
                 : "w-full",
           )}
           style={
-            showAnnotationRail
+            showPersistentLeftRail
               // Symmetric Tufte row: 16px outer margins, gaps and equal side rails,
               // so opening annotations never narrows the article column.
               ? {
@@ -317,25 +320,34 @@ export const EditorPaneCanvas = ({
                 : undefined
           }
         >
-          {showAnnotationRail && (
-            <EditorAnnotationRail
-              editor={editor}
-              openIds={annotations.openAnnotationIds}
-              hoveredId={annotations.hoveredAnnotationId}
-              scrollContainer={editorScrollContainer}
-              onHover={annotations.setHoveredAnnotationId}
-              onClose={annotations.closeAnnotation}
-              onUpdateComment={annotations.updateAnnotationComment}
-              onDelete={annotations.removeAnnotation}
-              onOutOfViewChange={setAnnotationOutOfView}
-            />
+          {showPersistentLeftRail && (
+            showAnnotationRail ? (
+              <EditorAnnotationRail
+                editor={editor}
+                openIds={annotations.openAnnotationIds}
+                hoveredId={annotations.hoveredAnnotationId}
+                scrollContainer={editorScrollContainer}
+                onHover={annotations.setHoveredAnnotationId}
+                onClose={annotations.closeAnnotation}
+                onUpdateComment={annotations.updateAnnotationComment}
+                onDelete={annotations.removeAnnotation}
+                onOutOfViewChange={setAnnotationOutOfView}
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                data-editor-left-rail-spacer=""
+                className="hidden shrink-0 lg:block"
+                style={{ width: "var(--editor-side-rail-width)" }}
+              />
+            )
           )}
           <div
             data-editor-column=""
             className={cn(
               "min-w-0 flex-1 transition-[max-width] duration-200",
               useMarkdownSourceEditor && "flex h-full min-h-0 flex-col",
-              isDesktopColumn && !showAnnotationRail && "mx-auto",
+              isDesktopColumn && !showPersistentLeftRail && "mx-auto",
             )}
             style={{
               ...(isDesktopColumn ? { maxWidth: desktopFocusMode ? focusContentMaxWidth : `var(--editor-content-max-width, ${EDITOR_CONTENT_MAX_WIDTH})` } : {}),

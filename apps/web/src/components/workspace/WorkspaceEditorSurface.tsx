@@ -20,6 +20,7 @@ import {
   type ResolvedNoteProse,
 } from "@edgeever/shared";
 import { EditorPaneErrorBoundary } from "@/components/EditorPaneErrorBoundary";
+import { EditorOpenTabsRail } from "@/components/editor/EditorOpenTabsRail";
 import type { PluginNavigationRequest } from "@/hooks/useWorkspacePluginHost";
 import type {
   DesktopFocusWidth,
@@ -782,6 +783,14 @@ export const WorkspaceEditorSurface = ({
           {/* No tab owns the editor yet (loading, or nothing selected): keep the
               live slots mounted and show the same state as before. */}
           {activeTabMemoId ? null : <EditorPane key="__standalone__" {...standaloneEditorPaneProps} />}
+          {/* Mounted once for the whole surface, so tab switching never touches a slot. */}
+          {memoView === "notebook" && !desktopFocusModeActive && (
+            <EditorOpenTabsRail
+              activeMemoId={activeTabMemoId}
+              onSelectTab={handleSelectTabMemo}
+              onCloseTab={handleCloseTabMemo}
+            />
+          )}
         </div>
       ) : (
         <EditorPane key="__standalone__" {...standaloneEditorPaneProps} />

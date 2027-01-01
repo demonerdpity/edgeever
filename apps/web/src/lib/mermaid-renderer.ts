@@ -12,6 +12,8 @@ import { renderMermaidInWorker } from "./mermaid-worker-pool";
 
 let officialModule: Promise<typeof import("mermaid")["default"]> | undefined;
 let officialQueue: Promise<unknown> = Promise.resolve();
+// A single pathological diagram must not hold the queue forever.
+const OFFICIAL_RENDER_TIMEOUT_MS = 15_000;
 let renderSequence = 0;
 let elkLayoutsRegistered = false;
 let elkLayoutsPromise: Promise<void> | undefined;
@@ -85,6 +87,32 @@ export const resolveMermaidLayout = (source: string): "elk" | "dagre" | null => 
   if (SUBGRAPH_PATTERN.test(source)) return "elk";
   return countSourceLines(source) >= MERMAID_ELK_MIN_SOURCE_LINES ? "elk" : "dagre";
 };
+
+// A flaky network must not pin the module for the rest of the session: dropping
+// the cached promise lets the next diagram try the import again.
+const loadOfficialMermaid = () => {
+  officialModule ??= import("mermaid")
+    .then(({ default: module }) => module)
+    .catch((error) => {
+      officialModule = undefined;
+      throw error;
+    });
+  return officialModule;
+};
+
+const withOfficialRenderTimeout = <T>(work: Promise<T>): Promise<T> => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error("Mermaid render timed out.")), OFFICIAL_RENDER_TIMEOUT_MS);
+  work.then(
+    (value) => {
+      clearTimeout(timer);
+      resolve(value);
+    },
+    (error: unknown) => {
+      clearTimeout(timer);
+      reject(error);
+    },
+  );
+});
 
 const yieldAfterQueuedRender = () => new Promise<void>((resolve) => {
   if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
@@ -178,7 +206,7 @@ export const renderThemedMermaidSvg = async (
     const queuedHit = cacheKey ? getCachedDiagramSvgSync(cacheKey) : null;
     if (queuedHit !== null) return queuedHit;
 
-    const mermaid = await (officialModule ??= import("mermaid").then(({ default: module }) => module));
+    const mermaid = await loadOfficialMermaid();
     if (shouldStart && !shouldStart()) {
       throw new MermaidRenderSkippedError();
     }
@@ -243,7 +271,9 @@ export const renderThemedMermaidSvg = async (
     host.style.zoom = documentZoom === 1 ? "reset" : String(1 / documentZoom);
     document.body.appendChild(host);
     try {
-      const { svg } = await mermaid.render(`edgeever-mermaid-${++renderSequence}`, themedSource, host);
+      const { svg } = await withOfficialRenderTimeout(
+        mermaid.render(`edgeever-mermaid-${++renderSequence}`, themedSource, host),
+      );
       return svg;
     } finally {
       host.remove();
