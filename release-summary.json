@@ -1,28 +1,28 @@
 {
-  "version": "2.85.3",
+  "version": "2.85.4",
   "changes": {
     "en-US": [
-      "Replaced the native white Windows title bar with a borderless 32px integrated title bar (titleBarStyle: hidden + titleBarOverlay) that dynamically follows light/dark themes and all 5 palettes across both the main window and detached note windows.",
-      "Widened the right-side document outline (240–300px) and bottom-left open-notes rail (210–260px) for better readability."
+      "Replaced the desktop formatting toolbar row with a clean horizontal open-notes tab bar and removed the bottom-left tabs panel so the left margin stays exclusively for annotations.",
+      "Moved all formatting and insertion actions inside the document via an empty-line trigger, Office-style right-click context menu (icon + label), enhanced selection bubble menu (block conversion, links, math, clear formatting), and Mermaid/D2 slash commands."
     ],
     "zh-CN": [
-      "Windows 桌面端移除突兀的原生白色标题栏，升级为 32px 无边框一体化顶栏（titleBarStyle: hidden + titleBarOverlay），主窗口与独立笔记窗口实时跟随明暗模式及 5 套主题配色，保留 Windows 11 原生圆角与贴靠布局。",
-      "加宽右侧文档大纲（240–300px）与左下角已打开文件常驻栏（210–260px），提升长文阅读体验。"
+      "桌面端移除顶部第二行格式工具栏并改为横向「已打开的文档」标签栏，同时移除左下角悬浮标签列表，让正文左侧彻底留白给批注。",
+      "将格式与插入能力融入文档内部：支持空行左侧轻触发钮与正文右键呼出左图标右文字菜单（含剪切/复制/粘贴/撤销重做及全量图表、表格、公式、附件插入），增强划词悬浮菜单（块格式切换、外链/笔记链接、数学公式、清除格式），斜杠菜单同步补齐 Mermaid/D2 图表模板。"
     ],
     "ja": [
-      "Windows デスクトップ版の白い標準タイトルバーを廃止し、テーマとカラーパレットにリアルタイム追従する 32px 一体型タイトルバーを導入しました。",
-      "右側のドキュメントアウトライン（240〜300px）と左下の開いているノート欄（210〜260px）を拡張しました。"
+      "デスクトップ上部の2行目を横並びの開いているノートタブバーに置き換え、左下のタブ欄を削除して左余白を注釈専用にしました。",
+      "空行トリガーと右クリックメニュー（アイコン＋ラベル）、選択バブルメニュー拡張、Mermaid/D2 スラッシュコマンドにより、編集機能をドキュメント内へ統合しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added seamless theme-matched borderless title bar on Windows desktop and widened desktop side rails."
+      "Moved desktop formatting into in-document menus and promoted open notes to a clean top tab bar."
     ],
     "zh-CN": [
-      "Windows 桌面端升级无边框主题一体化顶栏，并加宽大纲与已打开文件栏。"
+      "桌面端第二行升级为已打开文档标签栏，格式与插入功能下沉至文档内空行/右键/划词菜单，左侧彻底留给批注。"
     ],
     "ja": [
-      "Windows デスクトップの一体型タイトルバー対応とサイドパネル幅の最適化を行いました。"
+      "編集メニューをドキュメント内へ統合し、上部2行目をタブバーに刷新しました。"
     ]
   }
 }

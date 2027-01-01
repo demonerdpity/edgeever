@@ -50,6 +50,10 @@ const labels = {
     "external-link": "插入超链接",
     "bookmark-card": "外部链接卡片",
     "embedded-whiteboard": "内嵌手写白板",
+    "mermaid-flowchart": "Mermaid 流程图",
+    "mermaid-sequence": "Mermaid 时序图",
+    "mermaid-mindmap": "Mermaid 思维导图",
+    "d2-architecture": "D2 架构图",
   },
 };
 
@@ -61,7 +65,7 @@ describe("slash command menu", () => {
     const unfilteredItems = filterSlashCommandItems(items, "");
     const heading6Index = unfilteredItems.findIndex((item) => item.id === "heading-6");
 
-    expect(unfilteredItems).toHaveLength(27);
+    expect(unfilteredItems).toHaveLength(31);
     expect(unfilteredItems.slice(heading6Index + 1, heading6Index + 4).map((item) => item.id)).toEqual([
       "current-date",
       "current-time",
@@ -70,7 +74,13 @@ describe("slash command menu", () => {
   });
 
   test("searches localized labels and aliases", () => {
-    expect(filterSlashCommandItems(items, "AI").map((item) => item.id)).toEqual(["ai"]);
+    // "mermaid" also contains "ai", so the diagram starters follow the AI command.
+    expect(filterSlashCommandItems(items, "AI").map((item) => item.id)).toEqual([
+      "ai",
+      "mermaid-flowchart",
+      "mermaid-sequence",
+      "mermaid-mindmap",
+    ]);
     expect(filterSlashCommandItems(items, "待办").map((item) => item.id)).toEqual(["task-list"]);
     expect(filterSlashCommandItems(items, "h2").map((item) => item.id)).toEqual(["heading-2"]);
     expect(filterSlashCommandItems(items, "h5").map((item) => item.id)).toEqual(["heading-5"]);
@@ -82,7 +92,8 @@ describe("slash command menu", () => {
     expect(await search("biaoge")).toEqual(["table"]);
     expect(await search("daimakuai")).toEqual(["code-block"]);
     expect(await search("bg")).toEqual(["table"]);
-    expect(await search("DM")).toEqual(["code-block"]);
+    // "dm" is a literal match inside "mindmap", so it no longer falls back to 代码块.
+    expect(await search("DM")).toEqual(["mermaid-mindmap"]);
     expect(await search("db")).toEqual(["task-list"]);
     expect(await search("bt2")).toEqual(["heading-2"]);
     expect(await search("zzz")).toEqual([]);
@@ -125,6 +136,10 @@ describe("slash command menu", () => {
       "link",
       "bookmark",
       "draw",
+      "mermaid",
+      "sequence",
+      "mindmap",
+      "d2",
     ]);
     expect(items.every((item) => /^[a-z][a-z0-9]*$/.test(item.command))).toBe(true);
     expect(new Set(items.map((item) => item.command)).size).toBe(items.length);
@@ -229,7 +244,7 @@ describe("slash command menu", () => {
         expect(menuRef.current.onKeyDown({ event: { key: "ArrowUp" } })).toBe(true);
       });
       await flushFrame();
-      expect(scrolled.at(-1)).toEqual({ value: "embedded-whiteboard", heading: null, options: { block: "nearest" } });
+      expect(scrolled.at(-1)).toEqual({ value: "d2-architecture", heading: null, options: { block: "nearest" } });
 
       // Pointer hover (pointermove) selects an item without triggering scrollIntoView
       scrolled.length = 0;
@@ -355,9 +370,9 @@ describe("slash command menu", () => {
         expect(menuRef.current.onKeyDown({ event: { key: "ArrowUp" } })).toBe(true);
       });
 
-      const bookmarkCard = container.querySelector('[cmdk-item][data-value="bookmark-card"]');
+      const mindmap = container.querySelector('[cmdk-item][data-value="mermaid-mindmap"]');
       const heading2 = container.querySelector('[cmdk-item][data-value="heading-2"]');
-      expect(bookmarkCard.getAttribute("aria-selected")).toBe("true");
+      expect(mindmap.getAttribute("aria-selected")).toBe("true");
 
       // First stationary synthetic pointermove after scroll must not hijack selection.
       await act(async () => {
@@ -366,12 +381,12 @@ describe("slash command menu", () => {
       await act(async () => {
         dispatchPointerMove(heading2, 80, 180);
       });
-      expect(bookmarkCard.getAttribute("aria-selected")).toBe("true");
+      expect(mindmap.getAttribute("aria-selected")).toBe("true");
 
       await act(async () => {
         expect(menuRef.current.onKeyDown({ event: { key: "Enter" } })).toBe(true);
       });
-      expect(executed).toEqual(["bookmark-card"]);
+      expect(executed).toEqual(["mermaid-mindmap"]);
     });
 
     test("mounts the / slash command popup wrapper with z-50 above backdrop-filter panels", async () => {
@@ -467,24 +482,24 @@ describe("slash command menu", () => {
       let updateSpy;
 
       try {
-        await search("dm"); // Load pinyin up front so the waits below stay short.
+        await search("daima"); // Load pinyin up front so the waits below stay short.
         await act(async () => root.render(createElement(EditorContent, { editor })));
         editor.view.coordsAtPos = () => ({ top: 10, bottom: 28, left: 20, right: 20 });
         await typeText("/");
-        expect(menuItems()).toHaveLength(27);
+        expect(menuItems()).toHaveLength(31);
 
         // Hold back search results, as on a slow connection.
         updateSpy = spyOn(ReactRenderer.prototype, "updateProps").mockImplementation(function (props) {
           if (props.loading) updateProps.call(this, props);
         });
-        await typeText("d");
-        await typeText("m");
+        await typeText("dai");
+        await typeText("ma");
         await pressEnter();
         // The key falls through to the editor and only starts a new line.
-        expect(editor.getText()).toBe("/dm\n\n");
+        expect(editor.getText()).toBe("/daima\n\n");
 
         updateSpy.mockRestore();
-        await typeText("/dm");
+        await typeText("/daima");
         expect(menuItems()).toEqual(["code-block"]);
         await pressEnter();
         expect(editor.getJSON().content[1].type).toBe("codeBlock");

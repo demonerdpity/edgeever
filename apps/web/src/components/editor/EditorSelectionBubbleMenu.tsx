@@ -5,10 +5,24 @@ import {
   Baseline,
   Bold,
   Code2,
+  Copy,
   Eraser,
+  Heading,
+  Heading1,
+  Heading2,
+  Heading3,
   Highlighter,
   Italic,
+  Link,
+  Link2,
+  List,
+  ListOrdered,
   MessageSquarePlus,
+  Pilcrow,
+  Quote,
+  RemoveFormatting,
+  Sigma,
+  SquareCode,
   Strikethrough,
   Trash2,
 } from "lucide-react";
@@ -20,9 +34,10 @@ import {
 import { cn } from "@/lib/utils";
 import { useIsEditorTabActive } from "@/lib/editor-tabs-store";
 import { dispatchAnnotationOpen } from "./editor-annotation-events";
+import { useEditorFallbackLabels } from "./EditorInDocActionMenu";
 import { SelectionAiActions } from "./SelectionAiActions";
 
-type SelectionSubPanel = "highlight" | "textColor" | "annotation" | null;
+type SelectionSubPanel = "block" | "highlight" | "textColor" | "annotation" | null;
 
 type SelectionAnnotation = { id: string; comment: string };
 
@@ -88,6 +103,10 @@ type EditorSelectionBubbleMenuProps = {
   onTranslate: () => void;
   onAsk: () => void;
   onCopyMarkdown: () => void;
+  onPickExternalLink?: () => void;
+  externalLinkActive?: boolean;
+  onPickNoteLink?: () => void;
+  onPickMathFormula?: () => void;
 };
 
 /** Only the visible kept-alive tab renders the selection bubble, avoiding duplicate DOM nodes. */
@@ -105,8 +124,13 @@ const EditorSelectionBubbleMenuContent = ({
   onTranslate,
   onAsk,
   onCopyMarkdown,
+  onPickExternalLink,
+  externalLinkActive = false,
+  onPickNoteLink,
+  onPickMathFormula,
 }: EditorSelectionBubbleMenuProps) => {
   const { t } = useTranslation();
+  const fallbackLabels = useEditorFallbackLabels();
   const cardRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<SelectionSubPanel>(null);
   const [annotationDraft, setAnnotationDraft] = useState("");
@@ -125,6 +149,14 @@ const EditorSelectionBubbleMenuContent = ({
         highlightColor: typeof highlight?.color === "string" ? highlight.color : null,
         textColor: typeof textColor?.color === "string" ? textColor.color : null,
         annotation: readSelectionAnnotation(current) !== null,
+        paragraph: !current.isActive("heading"),
+        heading1: current.isActive("heading", { level: 1 }),
+        heading2: current.isActive("heading", { level: 2 }),
+        heading3: current.isActive("heading", { level: 3 }),
+        bulletList: current.isActive("bulletList"),
+        orderedList: current.isActive("orderedList"),
+        blockquote: current.isActive("blockquote"),
+        codeBlock: current.isActive("codeBlock"),
       };
     },
   });
@@ -199,6 +231,17 @@ const EditorSelectionBubbleMenuContent = ({
     }
   };
 
+  const blockFormats = [
+    { key: "paragraph", label: t("editorToolbar.paragraph"), icon: Pilcrow, active: active.paragraph, run: () => { editor.chain().focus().setParagraph().run(); } },
+    { key: "heading1", label: t("editorToolbar.heading1"), icon: Heading1, active: active.heading1, run: () => { editor.chain().focus().setHeading({ level: 1 }).run(); } },
+    { key: "heading2", label: t("editorToolbar.heading2"), icon: Heading2, active: active.heading2, run: () => { editor.chain().focus().setHeading({ level: 2 }).run(); } },
+    { key: "heading3", label: t("editorToolbar.heading3"), icon: Heading3, active: active.heading3, run: () => { editor.chain().focus().setHeading({ level: 3 }).run(); } },
+    { key: "bulletList", label: t("editorToolbar.bulletList"), icon: List, active: active.bulletList, run: () => { editor.chain().focus().toggleBulletList().run(); } },
+    { key: "orderedList", label: t("editorToolbar.orderedList"), icon: ListOrdered, active: active.orderedList, run: () => { editor.chain().focus().toggleOrderedList().run(); } },
+    { key: "blockquote", label: t("editorToolbar.quote"), icon: Quote, active: active.blockquote, run: () => { editor.chain().focus().toggleBlockquote().run(); } },
+    { key: "codeBlock", label: t("editorToolbar.codeBlock"), icon: SquareCode, active: active.codeBlock, run: () => { editor.chain().focus().toggleCodeBlock().run(); } },
+  ];
+
   return (
     <div
       ref={cardRef}
@@ -210,6 +253,16 @@ const EditorSelectionBubbleMenuContent = ({
         aria-label={t("editorToolbar.toolbar")}
         className="flex items-center gap-0.5"
       >
+        <FormatButton
+          action="block"
+          label={t("editorToolbar.blockStyle")}
+          active={panel === "block"}
+          expanded={panel === "block"}
+          onClick={() => togglePanel("block")}
+        >
+          <Heading className="h-3.5 w-3.5" />
+        </FormatButton>
+        <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-[var(--workspace-divider)]" />
         <FormatButton
           action="bold"
           label={t("editorToolbar.bold")}
@@ -269,6 +322,38 @@ const EditorSelectionBubbleMenuContent = ({
         >
           <MessageSquarePlus className="h-3.5 w-3.5" />
         </FormatButton>
+        {onPickExternalLink ? (
+          <FormatButton
+            action="externalLink"
+            label={externalLinkActive ? t("editorToolbar.externalLinkEdit") : t("editorToolbar.externalLink")}
+            active={externalLinkActive}
+            onClick={onPickExternalLink}
+          >
+            <Link className="h-3.5 w-3.5" />
+          </FormatButton>
+        ) : null}
+        {onPickNoteLink ? (
+          <FormatButton action="noteLink" label={t("editorToolbar.noteLink")} onClick={onPickNoteLink}>
+            <Link2 className="h-3.5 w-3.5" />
+          </FormatButton>
+        ) : null}
+        {onPickMathFormula ? (
+          <FormatButton action="math" label={t("editorToolbar.math")} onClick={onPickMathFormula}>
+            <Sigma className="h-3.5 w-3.5" />
+          </FormatButton>
+        ) : null}
+        <FormatButton
+          action="clearFormatting"
+          label={fallbackLabels.clearFormatting}
+          onClick={() => { editor.chain().focus().unsetAllMarks().run(); }}
+        >
+          <RemoveFormatting className="h-3.5 w-3.5" />
+        </FormatButton>
+        {!aiActionsEnabled ? (
+          <FormatButton action="copyMarkdown" label={t("editor.copySelectedMarkdown")} onClick={onCopyMarkdown}>
+            <Copy className="h-3.5 w-3.5" />
+          </FormatButton>
+        ) : null}
         {aiActionsEnabled ? (
           <>
             <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-[var(--workspace-divider)]" />
@@ -282,6 +367,31 @@ const EditorSelectionBubbleMenuContent = ({
           </>
         ) : null}
       </div>
+      {panel === "block" ? (
+        <div className={panelRowClassName} data-editor-selection-panel="block">
+          {blockFormats.map((format) => {
+            const Icon = format.icon;
+            return (
+              <button
+                key={format.key}
+                type="button"
+                title={format.label}
+                aria-label={format.label}
+                aria-pressed={format.active || undefined}
+                data-editor-selection-block={format.key}
+                className={formatButtonClassName(format.active)}
+                onMouseDown={preventSelectionLoss}
+                onClick={() => {
+                  format.run();
+                  setPanel(null);
+                }}
+              >
+                <Icon className="h-3.5 w-3.5" />
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {panel === "highlight" ? (
         <div className={panelRowClassName} data-editor-selection-panel="highlight">
           {HIGHLIGHT_COLORS.map((color) => (

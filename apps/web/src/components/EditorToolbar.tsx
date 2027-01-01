@@ -73,6 +73,7 @@ import {
   rememberCodeBlockLanguage,
 } from "@/lib/code-block";
 import { EditorTableMenu } from "@/components/EditorTableMenu";
+import { DIAGRAM_TEMPLATES, insertEditorDiagramTemplate } from "@/lib/editor-diagram-templates";
 import { wrapIndentedParagraphInList } from "@/lib/editor-shortcuts";
 import {
   MARKDOWN_THEME_PREFERENCES,
@@ -154,90 +155,6 @@ const toggleCodeBlock = (editor: Editor) => {
     .run();
 };
 
-const DIAGRAM_TEMPLATES = [
-  {
-    id: "mermaid-flowchart",
-    language: "mermaid",
-    labelKey: "editorToolbar.diagramFlowchart",
-    source: [
-      "flowchart LR",
-      "  idea[Idea]:::focus --> draft[Draft]",
-      "  draft --> review[Review]",
-      "  review --> ship[Ship]:::dim",
-    ].join("\n"),
-  },
-  {
-    id: "mermaid-sequence",
-    language: "mermaid",
-    labelKey: "editorToolbar.diagramSequence",
-    source: [
-      "sequenceDiagram",
-      "  participant U as User",
-      "  participant S as Service",
-      "  U->>S: Request",
-      "  S-->>U: Response",
-    ].join("\n"),
-  },
-  {
-    id: "mermaid-mindmap",
-    language: "mermaid",
-    labelKey: "editorToolbar.diagramMindmap",
-    source: [
-      "mindmap",
-      "  root((Topic))",
-      "    Branch A",
-      "    Branch B",
-    ].join("\n"),
-  },
-  {
-    id: "d2-architecture",
-    language: "d2",
-    labelKey: "editorToolbar.diagramD2",
-    source: [
-      "direction: right",
-      "",
-      "client: Web client {class: external}",
-      "cache: Cache {class: dim}",
-      "",
-      "api: API gateway {",
-      "  auth: Auth",
-      "  orders: Orders {class: focus}",
-      "}",
-      "",
-      "db: Database {shape: cylinder}",
-      "",
-      "client -> api.auth: sign in",
-      "api.auth -> api.orders: token",
-      "api.orders -> db: read / write",
-      "api.orders -> cache: hot keys",
-    ].join("\n"),
-  },
-] as const;
-
-const insertDiagram = (editor: Editor, template: (typeof DIAGRAM_TEMPLATES)[number]) => {
-  // Inside a diagram block, picking a template just switches the language.
-  if (editor.isActive("codeBlock")) {
-    editor.chain().focus().updateAttributes("codeBlock", { language: template.language }).run();
-    return;
-  }
-
-  const { from, to } = editor.state.selection;
-  const selectedText = editor.state.doc.textBetween(from, to, "\n", "\n").trim();
-
-  editor
-    .chain()
-    .focus()
-    .insertContentAt(
-      { from, to },
-      {
-        type: "codeBlock",
-        attrs: { language: template.language },
-        content: [{ type: "text", text: selectedText || template.source }],
-      }
-    )
-    .run();
-};
-
 const toggleListAtSelection = (editor: Editor, listType: "bulletList" | "orderedList" | "taskList") => {
   editor.commands.focus();
   if (wrapIndentedParagraphInList(editor.state, editor.view.dispatch, listType)) {
@@ -259,6 +176,14 @@ const EDITOR_VIEW_MODES = [
   { value: "rich", labelKey: "editorToolbar.richText", icon: FileText },
   { value: "markdown", labelKey: "editorToolbar.markdown", icon: FileCode2 },
 ] as const satisfies ReadonlyArray<{ value: EditorViewMode; labelKey: string; icon: typeof FileText }>;
+
+/** Plugin-contributed per-task actions; shared by the toolbar and the in-document menu. */
+export type EditorToolbarPluginTaskAction = {
+  key: string;
+  title: string;
+  icon: "calendar-clock" | "list-todo" | "bell" | "sparkles" | "puzzle";
+  onRun: () => void;
+};
 
 export const EditorToolbar = ({
   editor,
@@ -298,12 +223,7 @@ export const EditorToolbar = ({
   onPickNoteLink?: () => void;
   onPickMathFormula?: () => void;
   onInsertEmbeddedWhiteboard?: () => void;
-  pluginTaskActions?: Array<{
-    key: string;
-    title: string;
-    icon: "calendar-clock" | "list-todo" | "bell" | "sparkles" | "puzzle";
-    onRun: () => void;
-  }>;
+  pluginTaskActions?: EditorToolbarPluginTaskAction[];
   externalLinkActive?: boolean;
   onCollapseToolbar?: () => void;
   /** Hidden kept-alive tabs skip overflow measuring, so only the visible toolbar reflows. */
@@ -783,7 +703,7 @@ export const EditorToolbar = ({
                 <DropdownMenuItem
                   key={template.id}
                   className="text-xs leading-5"
-                  onSelect={() => run((current) => insertDiagram(current, template))}
+                  onSelect={() => run((current) => insertEditorDiagramTemplate(current, template))}
                 >
                   {t(template.labelKey)}
                 </DropdownMenuItem>

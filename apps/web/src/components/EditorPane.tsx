@@ -924,6 +924,15 @@ const RichEditorPane = ({
           markdownTheme={markdownTheme}
           onOpenAiAssistant={selectionAi.openAiAssistant}
           onOpenExternalLinkDialog={linkDialogs.openExternalLinkDialog}
+          externalLinkActive={linkDialogs.externalLinkActive}
+          onPickAttachment={() => fileInputRef.current?.click()}
+          onRecordAudio={resourceHandlers.canRecordVoice ? resourceHandlers.handleToggleVoiceRecording : undefined}
+          recordingAudio={resourceHandlers.isVoiceRecordingActive}
+          onPickNoteLink={linkInteractions.openNoteLinkPicker}
+          onPickMathFormula={() => linkDialogs.openMathFormula()}
+          onInsertEmbeddedWhiteboard={() => extensions.insertEmbeddedWhiteboardRef.current()}
+          onToggleMarkdownMode={prefs.readOnly ? undefined : () => shortcuts.selectEditorView(useMarkdownSourceEditor ? "rich" : "markdown")}
+          pluginTaskActions={extensions.pluginTaskActions}
           onSyncMarkdownAiMenu={selectionAi.syncMarkdownAiMenu}
           onMarkdownSourceReady={mdMode.handleMarkdownSourceReady}
           markdownAiMenu={selectionAi.markdownAiMenu}

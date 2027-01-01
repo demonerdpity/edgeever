@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useEffect,
   useState,
   type CSSProperties,
   type FocusEvent as ReactFocusEvent,
@@ -43,7 +44,13 @@ import { DetailsRailTooltip } from "./DetailsRailTooltip";
 import { EditorMagazineHeader } from "./EditorMagazineHeader";
 import type { MarkdownSourceEditorRef } from "./MarkdownSourceEditor";
 import { SelectionAiActions } from "./SelectionAiActions";
+import type { EditorToolbarPluginTaskAction } from "@/components/EditorToolbar";
 import { EditorSelectionBubbleMenu } from "./EditorSelectionBubbleMenu";
+import {
+  EditorEmptyLineMenuTrigger,
+  EditorInDocActionMenu,
+  shouldOpenInDocContextMenu,
+} from "./EditorInDocActionMenu";
 import type { useAiBubbleMenu } from "./useAiBubbleMenu";
 import {
   handleResourceFileDrop,
@@ -109,6 +116,15 @@ type EditorPaneCanvasProps = {
   markdownTheme: ReturnType<typeof useMarkdownTheme>["markdownTheme"];
   onOpenAiAssistant: () => void;
   onOpenExternalLinkDialog: () => void;
+  externalLinkActive?: boolean;
+  onPickAttachment?: () => void;
+  onRecordAudio?: () => void;
+  recordingAudio?: boolean;
+  onPickNoteLink?: () => void;
+  onPickMathFormula?: () => void;
+  onInsertEmbeddedWhiteboard?: () => void;
+  onToggleMarkdownMode?: () => void;
+  pluginTaskActions?: EditorToolbarPluginTaskAction[];
   onSyncMarkdownAiMenu: () => void;
   onMarkdownSourceReady: () => void;
   markdownAiMenu: MarkdownAiMenuPosition;
@@ -178,6 +194,15 @@ export const EditorPaneCanvas = ({
   markdownTheme,
   onOpenAiAssistant,
   onOpenExternalLinkDialog,
+  externalLinkActive = false,
+  onPickAttachment,
+  onRecordAudio,
+  recordingAudio = false,
+  onPickNoteLink,
+  onPickMathFormula,
+  onInsertEmbeddedWhiteboard,
+  onToggleMarkdownMode,
+  pluginTaskActions = [],
   onSyncMarkdownAiMenu,
   onMarkdownSourceReady,
   markdownAiMenu,
@@ -213,10 +238,17 @@ export const EditorPaneCanvas = ({
     isActiveTab,
   });
   const showAnnotationRail = richMode && !narrowAnnotationLayout && annotations.openAnnotationIds.length > 0;
-  // The left rail slot stays reserved whether or not a note is annotated, so the
-  // article never shifts when annotations or tabs open and close.
-  const showPersistentLeftRail = richMode && !narrowAnnotationLayout && !desktopFocusMode;
+  // With no pinned note the left column stays empty, so the article keeps its full
+  // symmetric reading width instead of reserving a rail that is never used.
+  const showLeftAnnotationRail = showAnnotationRail && !desktopFocusMode;
   const [annotationOutOfView, setAnnotationOutOfView] = useState<AnnotationOutOfView>({ above: [], below: [] });
+  const [inDocMenu, setInDocMenu] = useState<{ mode: "context" | "insert"; anchor: { x: number; y: number } } | null>(null);
+
+  useEffect(() => {
+    if (!isActiveTab || effectiveReadOnly || useMarkdownSourceEditor || useMobilePlainTextEditor) {
+      setInDocMenu(null);
+    }
+  }, [isActiveTab, effectiveReadOnly, useMarkdownSourceEditor, useMobilePlainTextEditor]);
 
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
@@ -295,7 +327,7 @@ export const EditorPaneCanvas = ({
           }
           className={cn(
             "flex transition-[padding] duration-200",
-            showPersistentLeftRail ? "gap-4" : "gap-8",
+            showLeftAnnotationRail ? "gap-4" : "gap-8",
             useMarkdownSourceEditor
               ? "h-full min-h-0 flex-1 items-stretch px-0 py-0"
               : cn("min-h-full items-start py-2", MEMO_EDITOR_READING_GUTTER_CLASS_NAME),
@@ -308,7 +340,7 @@ export const EditorPaneCanvas = ({
                 : "w-full",
           )}
           style={
-            showPersistentLeftRail
+            showLeftAnnotationRail
               // Symmetric Tufte row: 16px outer margins, gaps and equal side rails,
               // so opening annotations never narrows the article column.
               ? {
@@ -321,34 +353,25 @@ export const EditorPaneCanvas = ({
                 : undefined
           }
         >
-          {showPersistentLeftRail && (
-            showAnnotationRail ? (
-              <EditorAnnotationRail
-                editor={editor}
-                openIds={annotations.openAnnotationIds}
-                hoveredId={annotations.hoveredAnnotationId}
-                scrollContainer={editorScrollContainer}
-                onHover={annotations.setHoveredAnnotationId}
-                onClose={annotations.closeAnnotation}
-                onUpdateComment={annotations.updateAnnotationComment}
-                onDelete={annotations.removeAnnotation}
-                onOutOfViewChange={setAnnotationOutOfView}
-              />
-            ) : (
-              <div
-                aria-hidden="true"
-                data-editor-left-rail-spacer=""
-                className="hidden shrink-0 lg:block"
-                style={{ width: "var(--editor-side-rail-width)" }}
-              />
-            )
+          {showLeftAnnotationRail && (
+            <EditorAnnotationRail
+              editor={editor}
+              openIds={annotations.openAnnotationIds}
+              hoveredId={annotations.hoveredAnnotationId}
+              scrollContainer={editorScrollContainer}
+              onHover={annotations.setHoveredAnnotationId}
+              onClose={annotations.closeAnnotation}
+              onUpdateComment={annotations.updateAnnotationComment}
+              onDelete={annotations.removeAnnotation}
+              onOutOfViewChange={setAnnotationOutOfView}
+            />
           )}
           <div
             data-editor-column=""
             className={cn(
               "min-w-0 flex-1 transition-[max-width] duration-200",
               useMarkdownSourceEditor && "flex h-full min-h-0 flex-col",
-              isDesktopColumn && !showPersistentLeftRail && "mx-auto",
+              isDesktopColumn && !showLeftAnnotationRail && "mx-auto",
             )}
             style={{
               ...(isDesktopColumn ? { maxWidth: desktopFocusMode ? focusContentMaxWidth : `var(--editor-content-max-width, ${EDITOR_CONTENT_MAX_WIDTH})` } : {}),
@@ -458,6 +481,14 @@ export const EditorPaneCanvas = ({
                   annotations.handleHover(null);
                   onEditorMouseOut(event);
                 }}
+                onContextMenu={(event) => {
+                  if (!shouldOpenInDocContextMenu({
+                    defaultPrevented: event.isDefaultPrevented() || event.nativeEvent.defaultPrevented,
+                    shiftKey: event.shiftKey,
+                  }, effectiveReadOnly)) return;
+                  event.preventDefault();
+                  setInDocMenu({ mode: "context", anchor: { x: event.clientX, y: event.clientY } });
+                }}
                 onFocusCapture={onEditorFocusCapture}
                 onBlurCapture={onEditorBlurCapture}
               >
@@ -474,8 +505,37 @@ export const EditorPaneCanvas = ({
                     onTranslate={() => onRequestSelectionAi("translate")}
                     onAsk={() => onRequestSelectionAi("ask")}
                     onCopyMarkdown={onCopySelectedMarkdown}
+                    onPickExternalLink={onOpenExternalLinkDialog}
+                    externalLinkActive={externalLinkActive}
+                    onPickNoteLink={onPickNoteLink}
+                    onPickMathFormula={onPickMathFormula}
                   />
                 </BubbleMenu>
+                <EditorEmptyLineMenuTrigger
+                  editor={editor}
+                  scrollContainer={editorScrollContainer}
+                  readOnly={effectiveReadOnly}
+                  isActiveTab={isActiveTab}
+                  onOpenMenu={(anchor) => setInDocMenu({ mode: "insert", anchor })}
+                />
+                <EditorInDocActionMenu
+                  editor={editor}
+                  open={Boolean(inDocMenu)}
+                  mode={inDocMenu?.mode ?? "context"}
+                  anchor={inDocMenu?.anchor ?? null}
+                  readOnly={effectiveReadOnly}
+                  markdownMode={useMarkdownSourceEditor}
+                  onClose={() => setInDocMenu(null)}
+                  onPickAttachment={onPickAttachment}
+                  onRecordAudio={onRecordAudio}
+                  recordingAudio={recordingAudio}
+                  onPickExternalLink={onOpenExternalLinkDialog}
+                  onPickNoteLink={onPickNoteLink}
+                  onPickMathFormula={onPickMathFormula}
+                  onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
+                  onToggleMarkdownMode={onToggleMarkdownMode}
+                  pluginTaskActions={pluginTaskActions}
+                />
                 {showMagazineCover || showChapterNavigation ? (
                   <EditorMagazineHeader
                     editor={editor}

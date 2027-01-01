@@ -9,6 +9,7 @@ import {
   Braces,
   CalendarClock,
   CalendarDays,
+  ChartNoAxesCombined,
   ChevronsDownUp,
   Clock3,
   FileUp,
@@ -44,6 +45,7 @@ import {
   type CommandSuggestionMenuHandle,
 } from "./command-menu-scroll";
 import { getPreferredCodeBlockLanguage } from "@/lib/code-block";
+import { DIAGRAM_TEMPLATES, insertEditorDiagramTemplate } from "@/lib/editor-diagram-templates";
 
 export type SlashCommandId =
   | "ai"
@@ -72,7 +74,8 @@ export type SlashCommandId =
   | "note-link"
   | "external-link"
   | "bookmark-card"
-  | "embedded-whiteboard";
+  | "embedded-whiteboard"
+  | (typeof DIAGRAM_TEMPLATES)[number]["id"];
 
 type SlashCommandGroup = "suggested" | "basic" | "insert";
 type SlashCommandIcon = ComponentType<{ className?: string }>;
@@ -117,6 +120,14 @@ export const formatCurrentTime = (date: Date) =>
 export const formatCurrentDateTime = (date: Date) =>
   `${formatCurrentDate(date)} ${formatCurrentTime(date)}`;
 
+/** Slash spelling and search keywords for each shared diagram template. */
+const DIAGRAM_SLASH_META: Record<(typeof DIAGRAM_TEMPLATES)[number]["id"], { command: string; keywords: string[] }> = {
+  "mermaid-flowchart": { command: "mermaid", keywords: ["mermaid", "flowchart", "diagram", "流程图", "图表"] },
+  "mermaid-sequence": { command: "sequence", keywords: ["mermaid", "sequence", "diagram", "时序图", "顺序图", "图表"] },
+  "mermaid-mindmap": { command: "mindmap", keywords: ["mermaid", "mindmap", "diagram", "思维导图", "脑图", "图表"] },
+  "d2-architecture": { command: "d2", keywords: ["d2", "architecture", "diagram", "架构图", "部署图", "图表"] },
+};
+
 export const createSlashCommandItems = (labels: SlashCommandLabels): SlashCommandItem[] => [
   { id: "ai", command: "ai", group: "suggested", icon: Bot, label: labels.items.ai, keywords: ["assistant", "人工智能", "智能", "写作"] },
   { id: "paragraph", command: "text", group: "basic", icon: Pilcrow, label: labels.items.paragraph, keywords: ["paragraph", "正文", "文本"] },
@@ -145,6 +156,14 @@ export const createSlashCommandItems = (labels: SlashCommandLabels): SlashComman
   { id: "external-link", command: "link", group: "insert", icon: Link, label: labels.items["external-link"], keywords: ["url", "web", "链接", "网址"] },
   { id: "bookmark-card", command: "bookmark", group: "insert", icon: Bookmark, label: labels.items["bookmark-card"], keywords: ["url", "web", "card", "bookmark", "书签", "卡片", "链接卡片"] },
   { id: "embedded-whiteboard", command: "draw", group: "insert", icon: PenTool, label: labels.items["embedded-whiteboard"], keywords: ["whiteboard", "draw", "sketch", "canvas", "excalidraw", "手写", "绘图", "画板", "涂鸦", "草图"] },
+  ...DIAGRAM_TEMPLATES.map((template) => ({
+    id: template.id,
+    command: DIAGRAM_SLASH_META[template.id].command,
+    group: "insert" as const,
+    icon: ChartNoAxesCombined,
+    label: labels.items[template.id],
+    keywords: DIAGRAM_SLASH_META[template.id].keywords,
+  })),
 ];
 
 const getSearchableValues = (item: SlashCommandItem) => [item.command, item.label, item.id, ...item.keywords];
@@ -304,6 +323,15 @@ const runSlashCommand = ({
       chain.run();
       window.requestAnimationFrame(actions.insertEmbeddedWhiteboard);
       break;
+    case "mermaid-flowchart":
+    case "mermaid-sequence":
+    case "mermaid-mindmap":
+    case "d2-architecture": {
+      const template = DIAGRAM_TEMPLATES.find((entry) => entry.id === item.id);
+      chain.run();
+      if (template) insertEditorDiagramTemplate(editor, template);
+      break;
+    }
   }
 };
 

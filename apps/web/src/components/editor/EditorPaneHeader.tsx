@@ -11,7 +11,6 @@ import {
   Lock,
   LockOpen,
   Mic,
-  PanelTopOpen,
   Paperclip,
   Pencil,
   Share2,
@@ -50,6 +49,7 @@ import { statusSettleMotion } from "@/lib/motion";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "./EditorPaneChrome";
+import { EditorOpenTabsBar } from "./EditorOpenTabsBar";
 import { EditorPaneMoreMenu } from "./EditorPaneMoreMenu";
 import { EditorSaveRecoveryBanner } from "./EditorSaveRecoveryBanner";
 import { EditorVoiceRecorderBar } from "./EditorVoiceRecorderBar";
@@ -131,6 +131,7 @@ export type EditorPaneHeaderProps = {
   mobileEditingActive: boolean;
   mobileToolbarOpen: boolean;
   setMobileToolbarOpen: Dispatch<SetStateAction<boolean>>;
+  /** Desktop toolbar state; the desktop row now shows the open-notes bar instead. */
   desktopToolbarVisible: boolean;
   onToggleDesktopToolbarVisible: () => void;
   mobileNotebookSheetOpen: boolean;
@@ -227,7 +228,7 @@ export type EditorPaneHeaderProps = {
   onAdoptCloudAndReload: () => void;
   onCopyLocalDraft: () => void;
   onRetrySave: () => void;
-  /** Still forwarded by EditorPane's slots; the open-notes list lives in the workspace surface. */
+  /** Open-notes bar handlers; absent in note windows and read-only views. */
   onSelectTabMemo?: (memoId: string) => void;
   onCloseTabMemo?: (memoId: string) => void;
 };
@@ -283,8 +284,6 @@ export const EditorPaneHeader = ({
   mobileEditingActive,
   mobileToolbarOpen,
   setMobileToolbarOpen,
-  desktopToolbarVisible,
-  onToggleDesktopToolbarVisible,
   mobileNotebookSheetOpen,
   setMobileNotebookSheetOpen,
   notebookOptions,
@@ -378,6 +377,8 @@ export const EditorPaneHeader = ({
   onAdoptCloudAndReload,
   onCopyLocalDraft,
   onRetrySave,
+  onSelectTabMemo,
+  onCloseTabMemo,
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
 
@@ -853,14 +854,13 @@ export const EditorPaneHeader = ({
           </Suspense>
         </div>
       ) : null}
-      {((!isMobileViewport && desktopToolbarVisible) || (isMobileViewport && mobileToolbarOpen && !useMobilePlainTextEditor)) && (
+      {isMobileViewport && mobileToolbarOpen && !useMobilePlainTextEditor && (
         <EditorToolbar
           editor={editor}
           readOnly={effectiveReadOnly}
           viewSwitchDisabled={readOnly}
           markdownMode={useMarkdownSourceEditor}
           editorView={editorView}
-          onEditorViewChange={isMobileViewport ? undefined : onSelectEditorView}
           onMarkdownModeChange={onMarkdownModeChange}
           markdownModeShortcut={shortcutSettings.toggleEditorMode}
           onPickAttachment={() => fileInputRef.current?.click()}
@@ -872,8 +872,21 @@ export const EditorPaneHeader = ({
           onPickMathFormula={onPickMathFormula}
           onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
           pluginTaskActions={pluginTaskActions}
-          onCollapseToolbar={!isMobileViewport && !readOnly ? onToggleDesktopToolbarVisible : undefined}
           isActiveTab={isActiveTab}
+        />
+      )}
+      {!isMobileViewport && (
+        <EditorOpenTabsBar
+          activeMemoId={memo.id}
+          isActiveTab={isActiveTab}
+          onSelectTab={onSelectTabMemo}
+          onCloseTab={onCloseTabMemo}
+          markdownMode={useMarkdownSourceEditor}
+          viewSwitchDisabled={readOnly}
+          editorView={editorView}
+          onEditorViewChange={onSelectEditorView}
+          onMarkdownModeChange={onMarkdownModeChange}
+          markdownModeShortcut={shortcutSettings.toggleEditorMode}
         />
       )}
       {readingStyleSaveError === memo.id && (
@@ -934,23 +947,6 @@ export const EditorPaneHeader = ({
         onCopyDraft={onCopyLocalDraft}
         onRetry={onRetrySave}
       />
-      {!isMobileViewport && !readOnly && !desktopToolbarVisible && (
-        <div className="pointer-events-none absolute right-2 top-full z-20 mt-0.5 hidden sm:flex">
-          <IconTooltip side="left" label={t("editor.expandToolbar")}>
-            <button
-              type="button"
-              data-editor-toolbar-toggle="expand"
-              aria-expanded={false}
-              aria-label={t("editor.expandToolbar")}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={onToggleDesktopToolbarVisible}
-              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-md text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:bg-slate-100 focus-visible:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-            >
-              <PanelTopOpen className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </IconTooltip>
-        </div>
-      )}
     </header>
   );
 };

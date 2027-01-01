@@ -90,6 +90,10 @@ export function useEditorExtensionSetup({
       "external-link": "",
       "bookmark-card": "",
       "embedded-whiteboard": "",
+      "mermaid-flowchart": "",
+      "mermaid-sequence": "",
+      "mermaid-mindmap": "",
+      "d2-architecture": "",
     },
   });
   slashCommandLabelsRef.current = {
@@ -129,6 +133,10 @@ export function useEditorExtensionSetup({
       "external-link": t("editorToolbar.externalLink"),
       "bookmark-card": t("slashMenu.items.bookmarkCard"),
       "embedded-whiteboard": t("editorToolbar.embeddedWhiteboard"),
+      "mermaid-flowchart": t("editorToolbar.diagramFlowchart"),
+      "mermaid-sequence": t("editorToolbar.diagramSequence"),
+      "mermaid-mindmap": t("editorToolbar.diagramMindmap"),
+      "d2-architecture": t("editorToolbar.diagramD2"),
     },
   };
 
