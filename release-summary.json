@@ -1,43 +1,31 @@
 {
-  "version": "2.84.2",
+  "version": "2.85.0",
   "changes": {
     "en-US": [
-      "Fix whiteboard scenes being cleared or falsely reporting save conflicts when switching notes.",
-      "Fix multi-attachment alignment when scrolling cells in low-height structured tables. Thanks to @QifUI (#1398).",
-      "Prevent the notebook sidebar from jumping back to the selected notebook when the list refreshes in the background. Thanks to @sivdead (#1396).",
-      "Keep narrow desktop windows from switching into the standalone mobile editor layout.",
-      "Accept legacy first-page table property history cursors during backup exports for older desktop clients. Thanks to @Bivectorfoil (#1357).",
-      "Soften dark charcoal buttons, controls, and surface colors across the Android and iOS apps.",
-      "Restore the green update indicator dots in Android settings."
+      "Unified two-column sidebar tree with #tag fuzzy search (AND/OR), warm cream-paper theme, and follow-theme Mermaid & D2 diagrams.",
+      "Multi-core Web Worker Mermaid rendering, two-layer SVG caching, and keep-alive multi-tab instant document switching.",
+      "Added Typora-style CJK inline shortcuts, 5-color highlights, semantic text colors, GitHub Alerts callouts, Tufte left-margin annotations, and a floating selection formatting & annotation bubble menu."
     ],
     "zh-CN": [
-      "修复切换白板笔记时因组件卸载导致画布内容被清空或误报保存冲突的问题。",
-      "修复多维表格默认低行高下多附件单元格滚动浏览显示错位的问题。感谢 @QifUI（#1398）。",
-      "修复后台刷新笔记本列表时左侧目录栏自动滚回当前选中项的问题。感谢 @sivdead（#1396）。",
-      "修复桌面端窄窗口宽度下误进入独立移动端编辑器模式的问题。",
-      "修复备份接口遇到旧版桌面端传入的 tablePropertyHistory 首页游标时报错的问题。感谢 @Bivectorfoil（#1357）。",
-      "柔和化移动端（Android 与 iOS）深炭灰按钮、控件及表面配色。",
-      "修复 Android 端设置页更新提示绿点颜色异常的问题。"
+      "统一两栏目录树、# 标签模糊搜索（AND/OR）、奶油暖纸配色与跟随主题的 Mermaid / D2 图表渲染。",
+      "新增多核 Web Worker 图表并行渲染、双层 SVG 缓存与多标签保活秒切体验。",
+      "新增 Typora 风格中文无空格行内语法、5 色高亮、6 色语义文字色、GitHub Alerts 提示块、左侧对称批注与划词悬浮格式/批注气泡菜单。"
     ],
     "ja": [
-      "ノート切り替え時にホワイトボードの内容が消去されたり、誤って保存競合が報告されたりする問題を修正しました。",
-      "低行高のデータベーステーブルで複数添付ファイルをスクロールした際に表示がずれる問題を修正しました。",
-      "ノートブック一覧のバックグラウンド更新時に、サイドバーが選択中の項目へ自動的にスクロールバックしないように修正しました。",
-      "デスクトップの狭いウィンドウ幅で誤ってモバイル単独エディタレイアウトに切り替わる問題を修正しました。",
-      "旧デスクトップクライアントからのバックアップ時に、テーブルプロパティ履歴の先頭ページカーソルを受け入れるよう修正しました。",
-      "モバイルアプリ（Android・iOS）のダークチャコール調ボタン、コントロール、背景色を柔らかく調整しました。",
-      "Android の設定画面におけるアップデート通知の緑色ドット表示を修正しました。"
+      "2カラム統合ツリー、#タグあいまい検索（AND/OR）、ウォームクリーム紙テーマ、テーマ連動 Mermaid / D2 描画に対応しました。",
+      "マルチコア Web Worker 並列 Mermaid 描画、2層 SVG キャッシュ、キープアライブ多タブ即時切替を実装しました。",
+      "Typora 風インライン記法、ハイライト・文字色、GitHub Alerts、左余白注釈、選択テキストのフローティングメニューを追加しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Soften dark charcoal colors across buttons, controls, and surfaces for a cleaner, more comfortable look."
+      "Warm cream-paper theme, follow-theme Mermaid/D2 diagrams, GitHub Alerts, and inline mobile annotations."
     ],
     "zh-CN": [
-      "柔和化按钮、控件与表面区域的深炭灰配色，提升整体视觉层次与舒适度。"
+      "新增奶油暖纸配色、跟随主题图表、GitHub Alerts 提示块与移动端纵向批注展开。"
     ],
     "ja": [
-      "ボタン、コントロール、背景面のダークチャコール配色を柔らかく調整し、見やすさを向上しました。"
+      "ウォームクリームテーマ、テーマ連動図表、GitHub Alerts、モバイル縦展開注釈を追加しました。"
     ]
   }
 }
