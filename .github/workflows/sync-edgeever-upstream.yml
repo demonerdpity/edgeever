@@ -6,8 +6,6 @@ name: Update deployed EdgeEver
 # The rare customized Fork must explicitly opt in to merge preservation.
 
 on:
-  schedule:
-    - cron: "17 2 * * *"
   workflow_dispatch:
     inputs:
       channel:
@@ -28,7 +26,8 @@ concurrency:
 
 jobs:
   update:
-    if: github.repository != 'tianma-if/edgeever'
+    # Fork 已独立定制，默认禁止自动镜像覆盖 main；确需同步时把下面的 false 改为 true 再手动运行。
+    if: false && github.repository != 'tianma-if/edgeever'
     name: Sync Fork and trigger deployment
     runs-on: ubuntu-latest
     timeout-minutes: 20

@@ -1,0 +1,514 @@
+name: Fork Multi-Platform Build & Release
+
+# Fork-only one-shot build: Windows / Linux desktop, Android APK, web Docker
+# image (GHCR) and the browser extension, collected into one GitHub Release.
+# Upstream keeps its own signing and store pipelines; this workflow stays
+# unsigned and self-contained so a customized Fork can ship without secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: Publish the build outputs to GitHub Release v<version>
+        type: boolean
+        default: true
+      build_docker:
+        description: Build and push the multi-arch GHCR Docker image
+        type: boolean
+        default: true
+      build_linux:
+        description: Build the Linux x64 AppImage
+        type: boolean
+        default: true
+      build_android:
+        description: Build the Android arm64 APK
+        type: boolean
+        default: true
+      build_extension:
+        description: Build the browser extension zips
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  desktop-windows:
+    if: github.repository != 'tianma-if/edgeever'
+    name: Windows x64 desktop
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/desktop-sidecar/target
+          key: ${{ runner.os }}-cargo-desktop-${{ hashFiles('crates/desktop-sidecar/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-desktop-
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "bun install failed (attempt ${attempt}/3); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build web
+        env:
+          EDGE_EVER_DESKTOP_BUILD: "1"
+        run: bun run build:web
+
+      - name: Build desktop sidecar
+        run: cargo build --manifest-path crates/desktop-sidecar/Cargo.toml --release
+
+      - name: Package unsigned installer
+        env:
+          EDGE_EVER_DESKTOP_ARCH: x64
+          EDGE_EVER_DESKTOP_TARGET: win
+        run: bun scripts/run-desktop-builder.mjs --publish never
+
+      - name: Create update metadata
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./apps/desktop/package.json").version')"
+          node scripts/create-windows-update-metadata.mjs release/desktop "$version"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows-x64
+          if-no-files-found: error
+          path: |
+            release/desktop/EdgeEver-*-windows-x64.exe
+            release/desktop/latest.yml
+            release/desktop/latest-windows.json
+            release/desktop/SHA256SUMS-windows.txt
+
+  desktop-linux:
+    if: github.repository != 'tianma-if/edgeever' && inputs.build_linux != false
+    name: Linux x64 desktop
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Install AppImage runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libfuse2
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            crates/desktop-sidecar/target
+          key: ${{ runner.os }}-cargo-desktop-${{ hashFiles('crates/desktop-sidecar/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-cargo-desktop-
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "bun install failed (attempt ${attempt}/3); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build web
+        env:
+          EDGE_EVER_DESKTOP_BUILD: "1"
+        run: bun run build:web
+
+      - name: Build desktop sidecar
+        run: cargo build --manifest-path crates/desktop-sidecar/Cargo.toml --release
+
+      - name: Package AppImage
+        env:
+          EDGE_EVER_DESKTOP_ARCH: x64
+          EDGE_EVER_DESKTOP_TARGET: linux
+        run: bun scripts/run-desktop-builder.mjs --publish never
+
+      - name: Create checksums
+        run: |
+          set -euo pipefail
+          cd release/desktop
+          sha256sum EdgeEver-*-linux-x64.AppImage > SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt
+
+      - name: Upload Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-linux-x64
+          path: |
+            release/desktop/EdgeEver-*-linux-x64.AppImage
+            release/desktop/latest-linux.yml
+            release/desktop/SHA256SUMS-linux.txt
+
+  android-apk:
+    if: github.repository != 'tianma-if/edgeever' && inputs.build_android != false
+    name: Android arm64 APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK components
+        run: |
+          # The runner runs bash with -o pipefail; keep the pipeline status to
+          # sdkmanager's own exit code instead of the SIGPIPE exit of `yes`.
+          set +o pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          if [ ! -d "$sdk_root" ]; then
+            echo "Android SDK directory not found at '${sdk_root}'." >&2
+            exit 1
+          fi
+          echo "ANDROID_HOME=${sdk_root}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${sdk_root}" >> "$GITHUB_ENV"
+          yes | sdkmanager --licenses >/dev/null || true
+          yes | sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "bun install failed (attempt ${attempt}/3); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Prepare signing keystore
+        env:
+          FORK_ANDROID_KEYSTORE_BASE64: ${{ secrets.FORK_ANDROID_KEYSTORE_BASE64 }}
+          FORK_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.FORK_ANDROID_KEYSTORE_PASSWORD }}
+          FORK_ANDROID_KEY_ALIAS: ${{ secrets.FORK_ANDROID_KEY_ALIAS }}
+          FORK_ANDROID_KEY_PASSWORD: ${{ secrets.FORK_ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/fork-upload.p12"
+          if [ -n "${FORK_ANDROID_KEYSTORE_BASE64}" ]; then
+            echo "Using the persisted Fork keystore secret."
+            printf '%s' "${FORK_ANDROID_KEYSTORE_BASE64}" | base64 --decode > "${keystore}"
+            store_password="${FORK_ANDROID_KEYSTORE_PASSWORD}"
+            key_alias="${FORK_ANDROID_KEY_ALIAS}"
+            key_password="${FORK_ANDROID_KEY_PASSWORD}"
+          else
+            echo "No keystore secret found; generating an ephemeral CI keystore."
+            store_password="edgeever-fork-ci"
+            key_alias="edgeever-fork"
+            key_password="edgeever-fork-ci"
+            keytool -genkeypair \
+              -keystore "${keystore}" \
+              -storetype PKCS12 \
+              -alias "${key_alias}" \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=EdgeEver Fork, O=demonerdpity" \
+              -storepass "${store_password}" \
+              -keypass "${key_password}"
+          fi
+          signer_sha256="$(
+            keytool -list -v \
+              -keystore "${keystore}" \
+              -storetype PKCS12 \
+              -storepass "${store_password}" \
+              -alias "${key_alias}" \
+              | sed -n 's/.*SHA256: //p' \
+              | tr -d '[:space:]:' \
+              | tr 'A-F' 'a-f' \
+              | tail -n 1
+          )"
+          if ! printf '%s' "${signer_sha256}" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "Could not read a 64 character SHA-256 fingerprint from the keystore (got '${signer_sha256}')." >&2
+            exit 1
+          fi
+          {
+            echo "EDGE_EVER_ANDROID_ALLOWED_SIGNER_SHA256=${signer_sha256}"
+            echo "ANDROID_KEYSTORE_FILE=${keystore}"
+            echo "ANDROID_KEYSTORE_PASSWORD=${store_password}"
+            echo "ANDROID_KEY_ALIAS=${key_alias}"
+            echo "ANDROID_KEY_PASSWORD=${key_password}"
+          } >> "$GITHUB_ENV"
+          echo "Android signer SHA-256: ${signer_sha256}"
+
+      - name: Build APK
+        run: bash scripts/build-android-local.sh apk
+
+      - name: Collect APK
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          apk="release/mobile/edgeever-android-v${version}-arm64-v8a.apk"
+          mkdir -p release/mobile
+          cp apps/mobile/android/app/build/outputs/apk/release/app-release.apk "${apk}"
+          cd release/mobile
+          sha256sum "$(basename "${apk}")" > SHA256SUMS-android.txt
+          cat SHA256SUMS-android.txt
+
+      - name: Upload Android artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk-arm64
+          path: release/mobile/*
+
+  web-docker:
+    if: github.repository != 'tianma-if/edgeever' && inputs.build_docker != false
+    name: Web bundle and Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "bun install failed (attempt ${attempt}/3); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build web bundle
+        run: |
+          set -euo pipefail
+          bun run build:web
+          version="$(node -p 'require("./package.json").version')"
+          mkdir -p release/web
+          cd apps/web/dist
+          zip -qr "$GITHUB_WORKSPACE/release/web/edgeever-web-dist-v${version}.zip" .
+          cd "$GITHUB_WORKSPACE"
+          ls -l release/web
+
+      - name: Upload web bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: release/web/*
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Prepare image metadata
+        id: image
+        run: |
+          set -euo pipefail
+          image_name="$(echo "ghcr.io/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          {
+            echo "name=${image_name}"
+            echo "version=$(node -p 'require("./package.json").version')"
+            echo "short_sha=${GITHUB_SHA::7}"
+            echo "created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Build and push multi-arch image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          tags: |
+            ${{ steps.image.outputs.name }}:main
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:v${{ steps.image.outputs.version }}
+            ${{ steps.image.outputs.name }}:sha-${{ steps.image.outputs.short_sha }}
+          build-args: |
+            EDGE_EVER_BUILD_ID=${{ github.sha }}
+            EDGE_EVER_BUILD_CREATED_AT=${{ steps.image.outputs.created_at }}
+            EDGE_EVER_BUILD_TRIGGER=manual
+            EDGE_EVER_BUILD_METHOD=github_actions
+
+  browser-extension:
+    if: github.repository != 'tianma-if/edgeever' && inputs.build_extension != false
+    name: Browser extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: |
+          for attempt in 1 2 3; do
+            if bun install --frozen-lockfile; then
+              exit 0
+            fi
+            echo "bun install failed (attempt ${attempt}/3); retrying in 10s..."
+            sleep 10
+          done
+          exit 1
+
+      - name: Build extension bundles
+        run: |
+          set -euo pipefail
+          bun run build:extension
+          bun run build:extension:firefox
+
+      - name: Package extension zips
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          mkdir -p release/extension
+          cd apps/extension/dist
+          zip -qr "$GITHUB_WORKSPACE/release/extension/edgeever-extension-chromium-v${version}.zip" .
+          cd ../dist-firefox
+          zip -qr "$GITHUB_WORKSPACE/release/extension/edgeever-extension-firefox-v${version}.zip" .
+          cd "$GITHUB_WORKSPACE"
+          ls -l release/extension
+
+      - name: Upload extension artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-extension
+          path: release/extension/*.zip
+
+  publish-release:
+    needs:
+      - desktop-windows
+      - desktop-linux
+      - android-apk
+      - web-docker
+      - browser-extension
+    if: always() && github.repository != 'tianma-if/edgeever' && inputs.publish_release != false
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Download build artifacts
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ ! -d release-assets ]; then
+            echo "No build job produced any artifact; nothing to publish." >&2
+            exit 1
+          fi
+          mapfile -t assets < <(find release-assets -type f | sort)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "No build job produced any artifact; nothing to publish." >&2
+            exit 1
+          fi
+          version="$(node -p 'require("./package.json").version')"
+          tag="v${version}"
+          image_repo="$(echo "ghcr.io/${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          notes="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "Fork build of EdgeEver ${tag}."
+            echo
+            echo "Assets:"
+            echo "- Windows x64 installer (unsigned) with \`latest.yml\` update metadata"
+            echo "- Linux x64 AppImage"
+            echo "- Android arm64 APK"
+            echo "- Browser extension zips for Chromium and Firefox"
+            echo "- Web bundle dist zip"
+            echo
+            echo "Docker image: \`docker pull ${image_repo}:${tag}\`"
+          } > "${notes}"
+          printf 'Collected %d asset(s):\n' "${#assets[@]}"
+          printf '  %s\n' "${assets[@]}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+          else
+            gh release create "$tag" "${assets[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "EdgeEver Fork $tag" \
+              --notes-file "${notes}"
+          fi

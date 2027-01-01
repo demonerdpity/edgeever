@@ -109,7 +109,7 @@
     },
     "apps/desktop": {
       "name": "@edgeever/desktop",
-      "version": "2.84.2",
+      "version": "2.85.0",
       "dependencies": {
         "@agentclientprotocol/sdk": "^1.5.1",
         "@edgeever/connectors": "workspace:*",
