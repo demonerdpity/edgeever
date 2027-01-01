@@ -12,6 +12,7 @@ import {
   isFocusZoomWheelGesture,
   stepFocusZoom,
 } from "@/lib/focus-mode-zoom";
+import { isEditorTabActive } from "@/lib/editor-tabs-store";
 import { isEditorReady } from "./editor-pane-helpers";
 
 type UseEditorLayoutAndFocusZoomParams = {
@@ -31,6 +32,8 @@ type UseEditorLayoutAndFocusZoomParams = {
   characterCount: number;
   hasUnsavedChanges: boolean;
   saveState: string;
+  /** Hidden kept-alive tabs must not answer global zoom shortcuts. */
+  isActiveTab?: boolean;
 };
 
 export function useEditorLayoutAndFocusZoom({
@@ -50,6 +53,7 @@ export function useEditorLayoutAndFocusZoom({
   characterCount,
   hasUnsavedChanges,
   saveState,
+  isActiveTab = true,
 }: UseEditorLayoutAndFocusZoomParams) {
   const [focusZoom, setFocusZoom] = useState(DEFAULT_FOCUS_ZOOM);
   const [focusZoomVisible, setFocusZoomVisible] = useState(false);
@@ -255,9 +259,10 @@ export function useEditorLayoutAndFocusZoom({
       setFocusZoomVisible(false);
       return;
     }
+    if (!isActiveTab) return;
 
     const handleFocusZoomKeyDown = (event: KeyboardEvent) => {
-      if (!isFocusZoomResetShortcut(event)) return;
+      if (!isEditorTabActive(memo?.id) || !isFocusZoomResetShortcut(event)) return;
       const activeEditor = editorRef.current;
       const surface = headingShortcutSurfaceRef.current;
       const richTextFocused = Boolean(
@@ -279,7 +284,7 @@ export function useEditorLayoutAndFocusZoom({
     return () => {
       window.removeEventListener("keydown", handleFocusZoomKeyDown);
     };
-  }, [desktopFocusMode, editorRef, headingShortcutSurfaceRef, showFocusZoomIndicator]);
+  }, [desktopFocusMode, editorRef, headingShortcutSurfaceRef, isActiveTab, showFocusZoomIndicator]);
 
   useEffect(() => {
     if (!desktopFocusMode || !editorScrollContainer) return;

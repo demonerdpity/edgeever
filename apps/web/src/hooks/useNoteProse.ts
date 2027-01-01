@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   noteProseMigrationPatch,
   resolveNoteProse,
@@ -83,8 +83,10 @@ export const useNoteProse = (options?: { demoMode?: boolean }) => {
     }
   }, [demoMode]);
 
+  const noteProse = useMemo(() => resolveNoteProse(account), [account]);
+
   return {
-    noteProse: resolveNoteProse(account),
+    noteProse,
     noteProseReady: ready,
     updateNoteProse,
   };

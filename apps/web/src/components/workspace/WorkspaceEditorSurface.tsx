@@ -1,4 +1,13 @@
-import { useEffect, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  type ComponentProps,
+  type CSSProperties,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { getWorkspaceSession } from "@/lib/api";
 import { useTranslation } from "react-i18next";
@@ -26,7 +35,9 @@ import {
   closeEditorTab,
   openOrActivateEditorTab,
   removeEditorTabsByIds,
+  setActiveEditorTabMemoId,
   updateEditorTabMeta,
+  useEditorTabs,
 } from "@/lib/editor-tabs-store";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 import { putLocalMemo } from "@/lib/local-mirror";
@@ -42,6 +53,89 @@ import type { WorkspaceRefreshMode } from "@/lib/workspace-refresh";
 const DiagramEditorPane = lazyWithRetry(() => import("@/components/DiagramEditorPane"));
 const TableEditorPane = lazyWithRetry(() => import("@/components/TableEditorPane"));
 const PosterEditorPane = lazyWithRetry(() => import("@/components/PosterEditorPane"));
+
+type SlotScopedTokens = {
+  searchFocusToken: number;
+  replaceFocusToken: number;
+  aiAssistantOpenToken: number;
+  saveAndSyncToken: number;
+  readingProtectionToggleToken: number;
+  editorModeToggleToken: number;
+  outlineToggleToken: number;
+  titleFocusToken: number;
+  bodyFocusToken: number;
+};
+
+const ZERO_SLOT_TOKENS: SlotScopedTokens = {
+  searchFocusToken: 0,
+  replaceFocusToken: 0,
+  aiAssistantOpenToken: 0,
+  saveAndSyncToken: 0,
+  readingProtectionToggleToken: 0,
+  editorModeToggleToken: 0,
+  outlineToggleToken: 0,
+  titleFocusToken: 0,
+  bodyFocusToken: 0,
+};
+
+/**
+ * Memoizes the inner EditorPane so flipping the active kept-alive tab never
+ * reconciles EditorPane, EditorToolbar, Radix tooltips, or i18n strings.
+ */
+const StableKeptAliveEditorPane = memo(
+  ({ paneProps }: { paneProps: ComponentProps<typeof EditorPane> }) => (
+    <EditorPane {...paneProps} isActiveTab />
+  ),
+  (prev, next) => {
+    const a = prev.paneProps;
+    const b = next.paneProps;
+    return (
+      a.memo === b.memo
+      && a.isLoading === b.isLoading
+      && a.notebooks === b.notebooks
+      && a.desktopFocusMode === b.desktopFocusMode
+      && a.desktopFocusWidth === b.desktopFocusWidth
+      && a.noteProse === b.noteProse
+      && a.readOnly === b.readOnly
+      && a.isTrashView === b.isTrashView
+      && a.contentSearchQuery === b.contentSearchQuery
+      && a.shortcutSettings === b.shortcutSettings
+      && a.selectionActionBar === b.selectionActionBar
+      && a.rowTableLink === b.rowTableLink
+      && a.pluginNavigationRequest === b.pluginNavigationRequest
+      && a.documentActionRequest === b.documentActionRequest
+      && a.searchFocusToken === b.searchFocusToken
+      && a.replaceFocusToken === b.replaceFocusToken
+      && a.aiAssistantOpenToken === b.aiAssistantOpenToken
+      && a.saveAndSyncToken === b.saveAndSyncToken
+      && a.readingProtectionToggleToken === b.readingProtectionToggleToken
+      && a.editorModeToggleToken === b.editorModeToggleToken
+      && a.outlineToggleToken === b.outlineToggleToken
+      && a.titleFocusToken === b.titleFocusToken
+      && a.bodyFocusToken === b.bodyFocusToken
+    );
+  },
+);
+
+const ACTIVE_TAB_SLOT_STYLE: CSSProperties = { opacity: 1, zIndex: 10 };
+const INACTIVE_TAB_SLOT_STYLE: CSSProperties = { opacity: 0, zIndex: -10 };
+
+const KeptAliveEditorSlot = ({
+  isActive,
+  paneProps,
+}: {
+  isActive: boolean;
+  paneProps: ComponentProps<typeof EditorPane>;
+}) => (
+  <div
+    data-editor-tab-slot={paneProps.memo?.id}
+    data-editor-tab-active={isActive ? "true" : "false"}
+    className="absolute inset-0 h-full w-full min-h-0 min-w-0 bg-[var(--workspace-editor)]"
+    style={isActive ? ACTIVE_TAB_SLOT_STYLE : INACTIVE_TAB_SLOT_STYLE}
+  >
+    <StableKeptAliveEditorPane paneProps={paneProps} />
+  </div>
+);
 const WhiteboardEditorPane = lazyWithRetry(() => import("@/components/WhiteboardEditorPane"));
 const InfographicEditorPane = lazyWithRetry(() => import("@/components/InfographicEditorPane"));
 
@@ -224,6 +318,105 @@ export const WorkspaceEditorSurface = ({
   const openRichEditorMemoTitle = openRichEditorMemo?.title ?? "";
   const openRichEditorMemoNotebookId = openRichEditorMemo?.notebookId ?? null;
 
+  // Kept-alive tab slots each need their own note snapshot, because every slot
+  // owns a live editor instance that must not be re-hydrated on tab switch.
+  const editorTabs = useEditorTabs();
+  const cachedTabMemosRef = useRef(new Map<string, MemoDetail>());
+  if (openRichEditorMemo) {
+    const previous = cachedTabMemosRef.current.get(openRichEditorMemo.id);
+    // Keep object identity when a background refetch returns an unchanged note
+    // so kept-alive slots skip React reconciliation completely on tab switch.
+    if (
+      !previous
+      || previous.updatedAt !== openRichEditorMemo.updatedAt
+      || previous.title !== openRichEditorMemo.title
+      || previous.notebookId !== openRichEditorMemo.notebookId
+      || previous.contentMarkdown !== openRichEditorMemo.contentMarkdown
+      || previous.tags.length !== openRichEditorMemo.tags.length
+      || previous.tags.some((tag, index) => tag !== openRichEditorMemo.tags[index])
+    ) {
+      cachedTabMemosRef.current.set(openRichEditorMemo.id, openRichEditorMemo);
+    }
+  }
+
+  // Closing a tab, or the LRU cap evicting it, drops the slot and frees its memory.
+  useEffect(() => {
+    const liveMemoIds = new Set(editorTabs.map((tab) => tab.memoId));
+    if (openRichEditorMemoId) liveMemoIds.add(openRichEditorMemoId);
+    for (const memoId of cachedTabMemosRef.current.keys()) {
+      if (!liveMemoIds.has(memoId)) cachedTabMemosRef.current.delete(memoId);
+    }
+  }, [editorTabs, openRichEditorMemoId]);
+
+  // Strip order is stable and keyed by memo id, so switching tabs never reorders
+  // (or remounts) a slot's DOM. The list must not depend on the note detail that
+  // is loading, otherwise every switch would tear the other slots down.
+  const tabSlots = memoView === "notebook"
+    ? [
+        ...editorTabs
+          .map((tab) => cachedTabMemosRef.current.get(tab.memoId))
+          .filter((memo): memo is MemoDetail => Boolean(memo)),
+        ...(openRichEditorMemo && !editorTabs.some((tab) => tab.memoId === openRichEditorMemo.id)
+          ? [openRichEditorMemo]
+          : []),
+      ]
+    : [];
+  // Switching to an already cached tab flips visibility in the same frame, even
+  // while TanStack Query is still refetching the note in the background.
+  const activeTabMemoId = memoView === "notebook"
+    && selectedMemoId
+    && cachedTabMemosRef.current.has(selectedMemoId)
+    ? selectedMemoId
+    : openRichEditorMemoId;
+
+  // Route global shortcut tokens only to the currently active tab slot so
+  // hidden tabs never re-render or spuriously open search/actions later.
+  const prevGlobalTokensRef = useRef<SlotScopedTokens>({
+    searchFocusToken: noteSearchFocusToken,
+    replaceFocusToken: noteReplaceFocusToken,
+    aiAssistantOpenToken: noteAiAssistantOpenToken,
+    saveAndSyncToken: noteSaveAndSyncToken,
+    readingProtectionToggleToken: noteReadingProtectionToggleToken,
+    editorModeToggleToken: noteEditorModeToggleToken,
+    outlineToggleToken: noteOutlineToggleToken,
+    titleFocusToken: noteTitleFocusToken,
+    bodyFocusToken: noteBodyFocusToken,
+  });
+  const slotTokensMapRef = useRef(new Map<string, SlotScopedTokens>());
+  const currentGlobalTokens: SlotScopedTokens = {
+    searchFocusToken: noteSearchFocusToken,
+    replaceFocusToken: noteReplaceFocusToken,
+    aiAssistantOpenToken: noteAiAssistantOpenToken,
+    saveAndSyncToken: noteSaveAndSyncToken,
+    readingProtectionToggleToken: noteReadingProtectionToggleToken,
+    editorModeToggleToken: noteEditorModeToggleToken,
+    outlineToggleToken: noteOutlineToggleToken,
+    titleFocusToken: noteTitleFocusToken,
+    bodyFocusToken: noteBodyFocusToken,
+  };
+  if (activeTabMemoId) {
+    const prevGlobal = prevGlobalTokensRef.current;
+    const prevSlot = slotTokensMapRef.current.get(activeTabMemoId) ?? ZERO_SLOT_TOKENS;
+    let nextSlot = prevSlot;
+    for (const key of Object.keys(ZERO_SLOT_TOKENS) as Array<keyof SlotScopedTokens>) {
+      if (currentGlobalTokens[key] !== prevGlobal[key]) {
+        if (nextSlot === prevSlot) nextSlot = { ...prevSlot };
+        nextSlot[key] = prevSlot[key] + 1;
+      }
+    }
+    if (nextSlot !== prevSlot) {
+      slotTokensMapRef.current.set(activeTabMemoId, nextSlot);
+    }
+  }
+  prevGlobalTokensRef.current = currentGlobalTokens;
+
+  useEffect(() => {
+    setActiveEditorTabMemoId(memoView === "notebook" ? activeTabMemoId : null);
+    return () => {
+      // No-op per switch; leaving notebook view clears above.
+    };
+  }, [memoView, activeTabMemoId]);
+
   // Every opened note joins the tab strip; switching tabs reuses this same editor.
   useEffect(() => {
     if (!openRichEditorMemoId) return;
@@ -243,14 +436,28 @@ export const WorkspaceEditorSurface = ({
     });
   }, [openRichEditorMemoId, openRichEditorMemoTitle, openRichEditorMemoNotebookId]);
 
-  const handleSelectTabMemo = (memoId: string) => {
-    if (memoId === openRichEditorMemoId) return;
+  const activateTabMemoSynchronously = (memoId: string) => {
+    const cached = cachedTabMemosRef.current.get(memoId);
+    if (cached) {
+      openOrActivateEditorTab({
+        memoId: cached.id,
+        title: cached.title ?? "",
+        notebookId: cached.notebookId,
+      });
+      onOpenPluginNote(cached.id, cached.notebookId ?? "");
+      return;
+    }
     void onOpenLinkedMemo(memoId);
   };
 
+  const handleSelectTabMemo = (memoId: string) => {
+    if (memoId === activeTabMemoId) return;
+    activateTabMemoSynchronously(memoId);
+  };
+
   const handleCloseTabMemo = (memoId: string) => {
-    const nextMemoId = closeEditorTab(memoId, openRichEditorMemoId);
-    if (nextMemoId) void onOpenLinkedMemo(nextMemoId);
+    const nextMemoId = closeEditorTab(memoId, activeTabMemoId);
+    if (nextMemoId) activateTabMemoSynchronously(nextMemoId);
   };
 
   const beforeCompanionApply = async () => {
@@ -271,13 +478,15 @@ export const WorkspaceEditorSurface = ({
       optimisticNotebookCounts?: boolean;
       beforeInvalidate?: () => Promise<void>;
       extraInvalidations?: Array<Promise<unknown>>;
+      /** The note as it was before the save; a kept-alive tab saves its own snapshot. */
+      previousMemo?: MemoDetail | null;
     },
   ) => {
     await putLocalMemo(localDataScope, memo);
     const movedNotebook = applySavedMemoToWorkspaceCache({
       queryClient,
       memo,
-      previousMemo: selectedMemo,
+      previousMemo: options?.previousMemo ?? selectedMemo,
       optimisticNotebookCounts: options?.optimisticNotebookCounts,
       memoView,
       onNotebookMoved: onEditorMemoNotebookChanged,
@@ -291,9 +500,146 @@ export const WorkspaceEditorSurface = ({
 
   const handleStructuredMemoSaved = (memo: MemoDetail) => syncSavedMemo(memo);
 
+  const handleRichEditorMemoSaved = async (savedMemo: MemoDetail) => {
+    const previousMemo = cachedTabMemosRef.current.get(savedMemo.id) ?? null;
+    // Refresh the kept-alive snapshot so the slot never re-hydrates from stale content.
+    if (previousMemo) cachedTabMemosRef.current.set(savedMemo.id, savedMemo);
+    await syncSavedMemo(savedMemo, {
+      // Desktop sync may have already counted this move while its PATCH was in flight.
+      optimisticNotebookCounts: !window.edgeeverDesktop?.isAvailable,
+      previousMemo,
+      beforeInvalidate: async () => {
+        if (savedMemo.rowPage && savedMemo.title !== (previousMemo?.title ?? selectedMemo?.title)) {
+          await onRunQueuedSync();
+        }
+      },
+      extraInvalidations: search.trim()
+        ? [
+            queryClient.invalidateQueries({
+              queryKey: [
+                "memos",
+                memoView,
+                selectedNotebookId,
+                search,
+                memoFilterMode,
+                memoSortMode,
+                selectedNotebookScopeIds,
+                selectedTag,
+              ],
+              exact: true,
+              refetchType: "active",
+            }),
+          ]
+        : [],
+    });
+  };
+
+  const handleDocumentActionConsumed = (requestId: number) => {
+    setMemoDocumentActionRequest((current) => current?.id === requestId ? null : current);
+  };
+
+  // Props every kept-alive slot and the standalone pane share; only the note,
+  // the per-tab tokens and the save registration differ per slot.
+  const sharedEditorPaneProps = {
+    rowTableLink: linkedRowTable,
+    onCreatePoster: async (source: MemoDetail, text: string) => {
+      const { buildPosterDesign } = await import("@/lib/poster-design/templates");
+      const poster = {
+        ...await buildPosterDesign({
+          id: "folio",
+          title: (source.title ?? t("poster.defaultHeading")).slice(0, 160),
+          subtitle: text.slice(0, 240),
+          width: 1080,
+          height: 1440,
+          zh: prefersChineseContent(i18n.language),
+        }),
+        sourceMemoId: source.id,
+      };
+      await onCreatePosterMemo({
+        notebookId: source.notebookId,
+        title: `${source.title || t("poster.name")} · ${t("poster.name")}`,
+        contentJson: markdownToDoc(posterFallbackMarkdown(poster)),
+        contentMarkdown: serializePosterDocument(poster),
+        tags: source.tags,
+      });
+    },
+    demoMode,
+    onOpenExecutionCenter,
+    repository,
+    localDataScope,
+    pluginHost,
+    pluginNavigationRequest,
+    onOpenAiPrompts,
+    companionAvailable,
+    beforeCompanionApply,
+    onCompanionNotesChanged,
+    onOpenCompanionNote: onOpenPluginNote,
+    desktopFocusMode: desktopFocusModeActive,
+    onToggleDesktopFocusMode: toggleDesktopFocusMode,
+    desktopFocusWidth,
+    onChangeDesktopFocusWidth: setDesktopFocusWidth,
+    noteProse,
+    mobileDefaultEditMemoId: createdMemoEditId,
+    isTrashView: memoView === "trash",
+    readOnly: memoView === "shared" || instanceReadOnly,
+    notebooks,
+    contentSearchQuery: search,
+    shortcutSettings,
+    onSyncRequested: onSyncMemosManually,
+    onOpenMemo: onOpenLinkedMemo,
+    imageCompressionEnabled,
+    selectionActionBar: memoSelectionActionBar,
+    onBackToList: onBackToListFromRichEditor,
+    onSaved: handleRichEditorMemoSaved,
+    onDeleted: async (memoId: string) => {
+      removeEditorTabsByIds([memoId]);
+      onDeleteMemo(memoId);
+    },
+    onPermanentDeleted: async (memoId: string) => {
+      removeEditorTabsByIds([memoId]);
+      setMemoDeleteConfirmation({ kind: "single", memoIds: [memoId], permanent: true });
+    },
+    onRestored: onRestoreMemo,
+    onMobileDefaultEditConsumed,
+    onSaveAsTemplate,
+    onDuplicateMemo,
+    onOpenInNewWindow: noteWindowsAvailable && memoView === "notebook" ? onOpenMemoInNewWindow : undefined,
+    onSelectTabMemo: handleSelectTabMemo,
+    onCloseTabMemo: handleCloseTabMemo,
+  };
+
+  // The pane used outside the tab strip: trash/shared views, structured notes'
+  // neighbours and the empty/loading state.
+  const standaloneEditorPaneProps = {
+    ...sharedEditorPaneProps,
+    memo: selectedMemo,
+    isLoading: isMemoLoading,
+    sharedOwnerLabel:
+      memoView === "shared" && selectedMemo && "owner" in selectedMemo
+        ? ((selectedMemo as { owner: { username: string; displayName: string | null } }).owner.displayName ||
+          (selectedMemo as { owner: { username: string; displayName: string | null } }).owner.username)
+        : null,
+    sharedNotebookName:
+      memoView === "shared" && selectedMemo && "notebookName" in selectedMemo
+        ? (selectedMemo as { notebookName?: string | null }).notebookName ?? null
+        : null,
+    searchFocusToken: noteSearchFocusToken,
+    replaceFocusToken: noteReplaceFocusToken,
+    aiAssistantOpenToken: noteAiAssistantOpenToken,
+    saveAndSyncToken: noteSaveAndSyncToken,
+    readingProtectionToggleToken: noteReadingProtectionToggleToken,
+    editorModeToggleToken: noteEditorModeToggleToken,
+    outlineToggleToken: noteOutlineToggleToken,
+    titleFocusToken: noteTitleFocusToken,
+    bodyFocusToken: noteBodyFocusToken,
+    documentActionRequest: memoDocumentActionRequest,
+    onDocumentActionConsumed: handleDocumentActionConsumed,
+    onRegisterPendingSave: onRegisterPendingEditorSave,
+  };
+
   return (
     <EditorPaneErrorBoundary
-      resetKey={selectedMemo?.id ?? selectedMemoId}
+      resetKey={memoView === "notebook" ? "notebook-tabs" : (selectedMemo?.id ?? selectedMemoId)}
       onBackToList={onErrorBoundaryBackToList}
     >
       {selectedMemo && selectedDiagram ? (
@@ -397,127 +743,48 @@ export const WorkspaceEditorSurface = ({
           onSaved={onSaveTableSnapshot}
           onOpenPage={onOpenRowPage}
         />
+      ) : tabSlots.length > 0 ? (
+        <div className="relative h-full w-full min-h-0 min-w-0">
+          {tabSlots.map((slotMemo) => {
+            const isActive = slotMemo.id === activeTabMemoId;
+            const slotTokens = slotTokensMapRef.current.get(slotMemo.id) ?? ZERO_SLOT_TOKENS;
+            const slotDocAction = memoDocumentActionRequest?.memoId === slotMemo.id
+              ? memoDocumentActionRequest
+              : null;
+            const slotPluginNav = pluginNavigationRequest?.noteId === slotMemo.id
+              ? pluginNavigationRequest
+              : null;
+            return (
+              <KeptAliveEditorSlot
+                key={slotMemo.id}
+                isActive={isActive}
+                paneProps={{
+                  ...sharedEditorPaneProps,
+                  pluginNavigationRequest: slotPluginNav,
+                  memo: slotMemo,
+                  isLoading: isActive && isMemoLoading && !cachedTabMemosRef.current.has(slotMemo.id),
+                  searchFocusToken: slotTokens.searchFocusToken,
+                  replaceFocusToken: slotTokens.replaceFocusToken,
+                  aiAssistantOpenToken: slotTokens.aiAssistantOpenToken,
+                  saveAndSyncToken: slotTokens.saveAndSyncToken,
+                  readingProtectionToggleToken: slotTokens.readingProtectionToggleToken,
+                  editorModeToggleToken: slotTokens.editorModeToggleToken,
+                  outlineToggleToken: slotTokens.outlineToggleToken,
+                  titleFocusToken: slotTokens.titleFocusToken,
+                  bodyFocusToken: slotTokens.bodyFocusToken,
+                  documentActionRequest: slotDocAction,
+                  onDocumentActionConsumed: handleDocumentActionConsumed,
+                  onRegisterPendingSave: isActive ? onRegisterPendingEditorSave : undefined,
+                }}
+              />
+            );
+          })}
+          {/* No tab owns the editor yet (loading, or nothing selected): keep the
+              live slots mounted and show the same state as before. */}
+          {activeTabMemoId ? null : <EditorPane key="__standalone__" {...standaloneEditorPaneProps} />}
+        </div>
       ) : (
-        <EditorPane
-          rowTableLink={linkedRowTable}
-          onCreatePoster={async (source, text) => {
-            const { buildPosterDesign } = await import("@/lib/poster-design/templates");
-            const poster = {
-              ...await buildPosterDesign({
-                id: "folio",
-                title: (source.title ?? t("poster.defaultHeading")).slice(0, 160),
-                subtitle: text.slice(0, 240),
-                width: 1080,
-                height: 1440,
-                zh: prefersChineseContent(i18n.language),
-              }),
-              sourceMemoId: source.id,
-            };
-            await onCreatePosterMemo({
-              notebookId: source.notebookId,
-              title: `${source.title || t("poster.name")} · ${t("poster.name")}`,
-              contentJson: markdownToDoc(posterFallbackMarkdown(poster)),
-              contentMarkdown: serializePosterDocument(poster),
-              tags: source.tags,
-            });
-          }}
-          demoMode={demoMode}
-          onOpenExecutionCenter={onOpenExecutionCenter}
-          memo={selectedMemo}
-          repository={repository}
-          localDataScope={localDataScope}
-          pluginHost={pluginHost}
-          pluginNavigationRequest={pluginNavigationRequest}
-          onOpenAiPrompts={onOpenAiPrompts}
-          companionAvailable={companionAvailable}
-          beforeCompanionApply={beforeCompanionApply}
-          onCompanionNotesChanged={onCompanionNotesChanged}
-          onOpenCompanionNote={onOpenPluginNote}
-          desktopFocusMode={desktopFocusModeActive}
-          onToggleDesktopFocusMode={toggleDesktopFocusMode}
-          desktopFocusWidth={desktopFocusWidth}
-          onChangeDesktopFocusWidth={setDesktopFocusWidth}
-          noteProse={noteProse}
-          mobileDefaultEditMemoId={createdMemoEditId}
-          isTrashView={memoView === "trash"}
-          readOnly={memoView === "shared" || instanceReadOnly}
-          sharedOwnerLabel={
-            memoView === "shared" && selectedMemo && "owner" in selectedMemo
-              ? ((selectedMemo as { owner: { username: string; displayName: string | null } }).owner.displayName ||
-                (selectedMemo as { owner: { username: string; displayName: string | null } }).owner.username)
-              : null
-          }
-          sharedNotebookName={
-            memoView === "shared" && selectedMemo && "notebookName" in selectedMemo
-              ? (selectedMemo as { notebookName?: string | null }).notebookName ?? null
-              : null
-          }
-          notebooks={notebooks}
-          isLoading={isMemoLoading}
-          contentSearchQuery={search}
-          searchFocusToken={noteSearchFocusToken}
-          replaceFocusToken={noteReplaceFocusToken}
-          aiAssistantOpenToken={noteAiAssistantOpenToken}
-          saveAndSyncToken={noteSaveAndSyncToken}
-          readingProtectionToggleToken={noteReadingProtectionToggleToken}
-          editorModeToggleToken={noteEditorModeToggleToken}
-          outlineToggleToken={noteOutlineToggleToken}
-          titleFocusToken={noteTitleFocusToken}
-          bodyFocusToken={noteBodyFocusToken}
-          shortcutSettings={shortcutSettings}
-          onSyncRequested={onSyncMemosManually}
-          documentActionRequest={memoDocumentActionRequest}
-          onDocumentActionConsumed={(requestId) => {
-            setMemoDocumentActionRequest((current) => current?.id === requestId ? null : current);
-          }}
-          onOpenMemo={onOpenLinkedMemo}
-          imageCompressionEnabled={imageCompressionEnabled}
-          selectionActionBar={memoSelectionActionBar}
-          onBackToList={onBackToListFromRichEditor}
-          onSaved={(memo) =>
-            syncSavedMemo(memo, {
-              // Desktop sync may have already counted this move while its PATCH was in flight.
-              optimisticNotebookCounts: !window.edgeeverDesktop?.isAvailable,
-              beforeInvalidate: async () => {
-                if (memo.rowPage && memo.title !== selectedMemo?.title) await onRunQueuedSync();
-              },
-              extraInvalidations: search.trim()
-                ? [
-                    queryClient.invalidateQueries({
-                      queryKey: [
-                        "memos",
-                        memoView,
-                        selectedNotebookId,
-                        search,
-                        memoFilterMode,
-                        memoSortMode,
-                        selectedNotebookScopeIds,
-                        selectedTag,
-                      ],
-                      exact: true,
-                      refetchType: "active",
-                    }),
-                  ]
-                : [],
-            })
-          }
-          onDeleted={async (memoId) => {
-            removeEditorTabsByIds([memoId]);
-            onDeleteMemo(memoId);
-          }}
-          onPermanentDeleted={async (memoId) => {
-            removeEditorTabsByIds([memoId]);
-            setMemoDeleteConfirmation({ kind: "single", memoIds: [memoId], permanent: true });
-          }}
-          onRestored={onRestoreMemo}
-          onMobileDefaultEditConsumed={onMobileDefaultEditConsumed}
-          onSaveAsTemplate={onSaveAsTemplate}
-          onDuplicateMemo={onDuplicateMemo}
-          onOpenInNewWindow={noteWindowsAvailable && memoView === "notebook" ? onOpenMemoInNewWindow : undefined}
-          onRegisterPendingSave={onRegisterPendingEditorSave}
-          onSelectTabMemo={handleSelectTabMemo}
-          onCloseTabMemo={handleCloseTabMemo}
-        />
+        <EditorPane key="__standalone__" {...standaloneEditorPaneProps} />
       )}
     </EditorPaneErrorBoundary>
   );

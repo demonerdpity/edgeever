@@ -5,6 +5,7 @@ import {
   MERMAID_NODE_TEXT_PX,
   mermaidDisplayScale,
   normalizeMermaidSvgForViewer,
+  parseMermaidSvgViewBox,
   resolveMermaidViewerBackground,
   scaleMermaidSvg,
 } from "./mermaid-svg";
@@ -40,6 +41,18 @@ describe("Mermaid SVG presentation", () => {
       backgroundColor: "#FFFFFF",
       foregroundColor: "#27272A",
     });
+  });
+
+  test("parses diagram dimensions from SVG markup without a DOM", () => {
+    expect(parseMermaidSvgViewBox(
+      '<?xml version="1.0"?><svg width="400" height="300" viewBox="0 0 1935.6325833333335 1888.952" style="--bg:#FFFFFF"></svg>'
+    )).toEqual({ width: 1935.6325833333335, height: 1888.952 });
+    expect(parseMermaidSvgViewBox('<svg viewBox="0,0,640,360"></svg>')).toEqual({ width: 640, height: 360 });
+    expect(parseMermaidSvgViewBox('<svg width="720px" height="480"></svg>')).toEqual({ width: 720, height: 480 });
+    expect(parseMermaidSvgViewBox('<svg width="100%" height="400" viewBox="0 0 800 400"></svg>')).toEqual({ width: 800, height: 400 });
+    expect(parseMermaidSvgViewBox('<svg width="100%" height="100%"></svg>')).toBeNull();
+    expect(parseMermaidSvgViewBox('<svg viewBox="0 0 0 400"></svg>')).toBeNull();
+    expect(parseMermaidSvgViewBox("")).toBeNull();
   });
 
   test("falls back to explicit dimensions when the viewBox is unavailable", () => {

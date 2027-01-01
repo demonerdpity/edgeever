@@ -7,6 +7,7 @@ import {
   type RefObject,
 } from "react";
 import type { Editor } from "@tiptap/react";
+import { isEditorTabActive } from "@/lib/editor-tabs-store";
 import {
   CLOSED_NOTE_SEARCH_STATE,
   compileNoteSearchRegex,
@@ -38,6 +39,8 @@ type EditorNoteSearchControllerOptions = {
   replaceFocusToken: number;
   searchFocusToken: number;
   memoId: string | null;
+  /** Hidden kept-alive tabs must not answer `Escape` for the visible tab. */
+  isActiveTab?: boolean;
 };
 
 const isEditorReady = (editor: Editor | null | undefined): editor is Editor =>
@@ -76,6 +79,7 @@ export const useEditorNoteSearchController = ({
   readOnly,
   replaceFocusToken,
   searchFocusToken,
+  isActiveTab = true,
 }: EditorNoteSearchControllerOptions) => {
   const [noteSearchOpen, setNoteSearchOpen] = useState(false);
   const [noteSearchQuery, setNoteSearchQuery] = useState("");
@@ -276,12 +280,12 @@ export const useEditorNoteSearchController = ({
   }, [editor, markdownMode, markdownSourceEditorRef, setNoteSearchOpen]);
 
   useEffect(() => {
-    if (!noteSearchOpen) {
+    if (!noteSearchOpen || !isActiveTab) {
       return;
     }
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) {
+      if (!isEditorTabActive(memoId) || event.key !== "Escape" || event.defaultPrevented) {
         return;
       }
 
@@ -292,7 +296,7 @@ export const useEditorNoteSearchController = ({
 
     window.addEventListener("keydown", handleEscape, true);
     return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [closeSearch, noteSearchOpen]);
+  }, [closeSearch, isActiveTab, memoId, noteSearchOpen]);
 
   const moveMatch = useCallback((direction: 1 | -1) => {
     if (noteSearchMatches.length === 0) {
@@ -311,16 +315,18 @@ export const useEditorNoteSearchController = ({
       return;
     }
     handledSearchFocusTokenRef.current = searchFocusToken;
+    if (!isActiveTab) return;
     openSearch();
-  }, [openSearch, searchFocusToken]);
+  }, [isActiveTab, openSearch, searchFocusToken]);
 
   useEffect(() => {
     if (handledReplaceFocusTokenRef.current === replaceFocusToken) {
       return;
     }
     handledReplaceFocusTokenRef.current = replaceFocusToken;
+    if (!isActiveTab) return;
     openReplace();
-  }, [openReplace, replaceFocusToken]);
+  }, [isActiveTab, openReplace, replaceFocusToken]);
 
   useEffect(() => {
     if (!isEditorReady(editor)) {

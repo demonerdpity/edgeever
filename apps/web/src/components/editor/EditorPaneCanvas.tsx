@@ -43,6 +43,7 @@ import { DetailsRailTooltip } from "./DetailsRailTooltip";
 import { EditorMagazineHeader } from "./EditorMagazineHeader";
 import type { MarkdownSourceEditorRef } from "./MarkdownSourceEditor";
 import { SelectionAiActions } from "./SelectionAiActions";
+import { EditorSelectionBubbleMenu } from "./EditorSelectionBubbleMenu";
 import type { useAiBubbleMenu } from "./useAiBubbleMenu";
 import {
   handleResourceFileDrop,
@@ -83,6 +84,7 @@ type EditorPaneCanvasProps = {
   useMobilePlainTextEditor: boolean;
   useMarkdownSourceEditor: boolean;
   editorPaneTight: boolean;
+  isActiveTab: boolean;
   compactEditorReadingGutter: boolean;
   editorScrollbarGutter: number;
   setEditorScrollContainerRef: (element: HTMLDivElement | null) => void;
@@ -151,6 +153,7 @@ export const EditorPaneCanvas = ({
   useMobilePlainTextEditor,
   useMarkdownSourceEditor,
   editorPaneTight,
+  isActiveTab,
   compactEditorReadingGutter,
   editorScrollbarGutter,
   setEditorScrollContainerRef,
@@ -207,6 +210,7 @@ export const EditorPaneCanvas = ({
     memoId: memo?.id ?? "",
     enabled: richMode,
     inlineMode: richMode && narrowAnnotationLayout,
+    isActiveTab,
   });
   const showAnnotationRail = richMode && !narrowAnnotationLayout && annotations.openAnnotationIds.length > 0;
   const [annotationOutOfView, setAnnotationOutOfView] = useState<AnnotationOutOfView>({ above: [], below: [] });
@@ -449,7 +453,10 @@ export const EditorPaneCanvas = ({
                   shouldShow={aiBubbleMenu.shouldShow}
                   options={aiBubbleMenu.options}
                 >
-                  <SelectionAiActions
+                  <EditorSelectionBubbleMenu
+                    editor={editor}
+                    memoId={memo?.id ?? null}
+                    aiActionsEnabled={aiBubbleMenu.aiActionsEnabled}
                     onExplain={() => onRequestSelectionAi("explain")}
                     onTranslate={() => onRequestSelectionAi("translate")}
                     onAsk={() => onRequestSelectionAi("ask")}

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown } from "lucide-react";
 import { MAX_CODE_BLOCK_TITLE_LENGTH, normalizeCodeBlockTitle } from "@edgeever/shared";
@@ -43,11 +43,11 @@ const CodeBlockLanguageCombobox = ({
   const [activeValue, setActiveValue] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
   // The catalog is small and the search index is built at module load, so
-  // filtering synchronously keeps keyboard selection in step with the query;
-  // the list unmounts when the popover closes.
+  // filtering synchronously keeps keyboard selection in step with the query.
+  // Every block mounts one closed combobox, so only search while it is open.
   const results = useMemo(
-    () => searchCodeBlockLanguages(query, plainTextLabel),
-    [query, plainTextLabel],
+    () => (open ? searchCodeBlockLanguages(query, plainTextLabel) : []),
+    [open, query, plainTextLabel],
   );
   const highlightedValue = results.some((option) => option.value === activeValue)
     ? activeValue
@@ -158,42 +158,23 @@ export const CodeBlockHeading = ({
   const normalizedTitle = normalizeCodeBlockTitle(description);
   const [titleDraft, setTitleDraft] = useState(normalizedTitle);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
-  const descriptionInputRef = useRef<HTMLInputElement>(null);
-  const descriptionTextRef = useRef<HTMLSpanElement>(null);
   const descriptionLimitId = useId();
 
   useEffect(() => {
     setTitleDraft(normalizedTitle);
+    if (!normalizedTitle) setDescriptionTruncated(false);
   }, [normalizedTitle]);
 
-  useLayoutEffect(() => {
-    const element = editable ? descriptionInputRef.current : descriptionTextRef.current;
-    if (!element) {
+  // Measured on demand rather than while mounting: most blocks carry no title,
+  // and reading layout for every block in a long note forces a full reflow.
+  const measureDescription = (element: HTMLElement, text: string) => {
+    if (!text) {
       setDescriptionTruncated(false);
       return;
     }
-    let disposed = false;
-    const measure = () => {
-      if (disposed) return;
-      const next = element.scrollWidth > element.clientWidth;
-      setDescriptionTruncated((current) => (current === next ? current : next));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    document.fonts.ready.then(measure);
-    return () => {
-      disposed = true;
-      observer.disconnect();
-    };
-  }, [editable, normalizedTitle]);
-
-  useLayoutEffect(() => {
-    const element = editable ? descriptionInputRef.current : descriptionTextRef.current;
-    if (!element) return;
     const next = element.scrollWidth > element.clientWidth;
     setDescriptionTruncated((current) => (current === next ? current : next));
-  }, [editable, titleDraft, normalizedTitle]);
+  };
 
   const commitTitle = () => {
     const nextTitle = normalizeCodeBlockTitle(titleDraft);
@@ -213,9 +194,10 @@ export const CodeBlockHeading = ({
             <Tooltip>
               <TooltipTrigger asChild>
                 <span
-                  ref={descriptionTextRef}
                   className="edgeever-code-description"
                   tabIndex={descriptionTruncated ? 0 : undefined}
+                  onMouseEnter={(event) => measureDescription(event.currentTarget, normalizedTitle)}
+                  onFocus={(event) => measureDescription(event.currentTarget, normalizedTitle)}
                 >
                   {normalizedTitle}
                 </span>
@@ -247,7 +229,6 @@ export const CodeBlockHeading = ({
         <Tooltip>
           <TooltipTrigger asChild>
             <input
-              ref={descriptionInputRef}
               className="edgeever-code-description-input"
               type="text"
               value={titleDraft}
@@ -257,7 +238,12 @@ export const CodeBlockHeading = ({
               aria-describedby={descriptionLimitReached ? descriptionLimitId : undefined}
               spellCheck={false}
               autoComplete="off"
-              onChange={(event) => setTitleDraft(event.target.value)}
+              onMouseEnter={(event) => measureDescription(event.currentTarget, titleDraft)}
+              onFocus={(event) => measureDescription(event.currentTarget, titleDraft)}
+              onChange={(event) => {
+                setTitleDraft(event.target.value);
+                setDescriptionTruncated(false);
+              }}
               onBlur={commitTitle}
               onKeyDown={(event) => {
                 event.stopPropagation();

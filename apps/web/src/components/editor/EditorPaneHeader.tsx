@@ -45,7 +45,7 @@ import {
 } from "@/lib/app-helpers";
 import type { DesktopFocusWidthLayout } from "@/lib/editor-reading-gutter";
 import { isLocalMemoId } from "@/lib/local-mirror";
-import { useEditorTabs } from "@/lib/editor-tabs-store";
+import { useHasMultipleEditorTabs } from "@/lib/editor-tabs-store";
 import { updateMemoReadingStyle } from "@/lib/memo-reading-style";
 import { statusSettleMotion } from "@/lib/motion";
 import type { EdgeEverRepository } from "@/lib/repository";
@@ -147,6 +147,8 @@ export type EditorPaneHeaderProps = {
   useMarkdownSourceEditor: boolean;
   useMobilePlainTextEditor: boolean;
   isMobileViewport: boolean;
+  /** Hidden kept-alive tabs keep their chrome but never render the tab strip. */
+  isActiveTab?: boolean;
   editorView: EditorViewMode;
   showMagazineCover: boolean;
   showChapterNavigation: boolean;
@@ -296,6 +298,7 @@ export const EditorPaneHeader = ({
   useMarkdownSourceEditor,
   useMobilePlainTextEditor,
   isMobileViewport,
+  isActiveTab = true,
   editorView,
   showMagazineCover,
   showChapterNavigation,
@@ -380,8 +383,7 @@ export const EditorPaneHeader = ({
   onCloseTabMemo,
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
-  const editorTabs = useEditorTabs();
-  const hasOpenEditorTabs = editorTabs.length > 0;
+  const hasMultipleEditorTabs = useHasMultipleEditorTabs();
 
   return (
     <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
@@ -408,7 +410,6 @@ export const EditorPaneHeader = ({
           >
             <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 sm:flex-nowrap">
               <MemoEditorTopRowLeading
-                compact={hasOpenEditorTabs}
                 mobileBackButton={(
                   <Button
                     className="lg:hidden"
@@ -483,11 +484,6 @@ export const EditorPaneHeader = ({
                     )}
                   </>
                 )}
-              />
-              <EditorTabBar
-                activeMemoId={memo.id}
-                onSelectTab={onSelectTabMemo}
-                onCloseTab={onCloseTabMemo}
               />
             </div>
           </div>
@@ -881,7 +877,20 @@ export const EditorPaneHeader = ({
           onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
           pluginTaskActions={pluginTaskActions}
           onCollapseToolbar={!isMobileViewport && !readOnly ? onToggleDesktopToolbarVisible : undefined}
+          activeMemoId={memo.id}
+          onSelectTabMemo={onSelectTabMemo}
+          onCloseTabMemo={onCloseTabMemo}
+          isActiveTab={isActiveTab}
         />
+      )}
+      {isActiveTab && !isMobileViewport && !desktopToolbarVisible && hasMultipleEditorTabs && (
+        <div className="hidden min-w-0 items-center border-t border-[var(--workspace-divider)] py-0.5 pl-3 pr-10 sm:pl-4 lg:flex">
+          <EditorTabBar
+            activeMemoId={memo.id}
+            onSelectTab={onSelectTabMemo}
+            onCloseTab={onCloseTabMemo}
+          />
+        </div>
       )}
       {readingStyleSaveError === memo.id && (
         <p role="alert" className="px-4 py-2 text-xs text-rose-700 dark:text-rose-300">

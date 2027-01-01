@@ -1,22 +1,35 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useEditorTabs } from "@/lib/editor-tabs-store";
+import { useEditorTabs, useIsEditorTabActive } from "@/lib/editor-tabs-store";
 import { cn } from "@/lib/utils";
 
-/**
- * Desktop-only note tabs shown in the editor top row. Warm paper style:
- * the active tab lifts off the header, inactive tabs stay quiet until hover.
- */
-export const EditorTabBar = ({
-  activeMemoId,
-  onSelectTab,
-  onCloseTab,
-}: {
+type EditorTabBarProps = {
   activeMemoId: string | null;
   onSelectTab?: (memoId: string) => void;
   onCloseTab?: (memoId: string) => void;
-}) => {
+};
+
+/**
+ * Only the currently visible kept-alive slot mounts the tablist, so the DOM
+ * keeps a single `[role="tablist"]` and hidden slots do zero React work on switch.
+ */
+export const EditorTabBar = (props: EditorTabBarProps) => {
+  const isSlotActive = useIsEditorTabActive(props.activeMemoId);
+  if (!isSlotActive) return null;
+  return <EditorTabBarContent {...props} />;
+};
+
+/**
+ * Desktop-only note tabs shown on the right side of the editor toolbar row
+ * (or on their own slim row when the toolbar is collapsed). Warm paper style:
+ * the active tab lifts off the row, inactive tabs stay quiet until hover.
+ */
+const EditorTabBarContent = ({
+  activeMemoId,
+  onSelectTab,
+  onCloseTab,
+}: EditorTabBarProps) => {
   const { t } = useTranslation();
   const tabs = useEditorTabs();
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
@@ -34,15 +47,18 @@ export const EditorTabBar = ({
     return () => scroller.removeEventListener("wheel", handleWheel);
   }, [scroller]);
 
-  // Keep the active tab visible without scrolling the page.
+  // Keep the active tab visible without forcing a synchronous layout during commit.
   useEffect(() => {
     if (!scroller) return;
-    const activeTab = scroller.querySelector<HTMLElement>('[data-editor-tab-active="true"]');
-    if (!activeTab) return;
-    const tabRect = activeTab.getBoundingClientRect();
-    const stripRect = scroller.getBoundingClientRect();
-    if (tabRect.left < stripRect.left) scroller.scrollLeft -= stripRect.left - tabRect.left + 4;
-    else if (tabRect.right > stripRect.right) scroller.scrollLeft += tabRect.right - stripRect.right + 4;
+    const frame = requestAnimationFrame(() => {
+      const activeTab = scroller.querySelector<HTMLElement>('[data-editor-tab-active="true"]');
+      if (!activeTab) return;
+      const tabRect = activeTab.getBoundingClientRect();
+      const stripRect = scroller.getBoundingClientRect();
+      if (tabRect.left < stripRect.left) scroller.scrollLeft -= stripRect.left - tabRect.left + 4;
+      else if (tabRect.right > stripRect.right) scroller.scrollLeft += tabRect.right - stripRect.right + 4;
+    });
+    return () => cancelAnimationFrame(frame);
   }, [scroller, activeMemoId, tabs]);
 
   if (tabs.length === 0) return null;
@@ -52,7 +68,7 @@ export const EditorTabBar = ({
       ref={setScroller}
       role="tablist"
       aria-label={t("editor.tabsAria")}
-      className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] lg:flex [&::-webkit-scrollbar]:hidden"
+      className="hidden h-[26px] min-w-0 flex-1 items-center gap-1 self-center overflow-x-auto [scrollbar-width:none] lg:flex [&::-webkit-scrollbar]:hidden"
     >
       {tabs.map((tab) => {
         const active = tab.memoId === activeMemoId;

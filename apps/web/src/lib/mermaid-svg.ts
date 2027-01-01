@@ -47,6 +47,23 @@ const toPositiveNumber = (value: string | null | undefined) => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
+const SVG_VIEWBOX_ATTRIBUTE = /\bviewBox\s*=\s*(["'])(.*?)\1/i;
+const SVG_WIDTH_ATTRIBUTE = /\bwidth\s*=\s*(["'])(\d+(?:\.\d+)?)(?:px)?\1/i;
+const SVG_HEIGHT_ATTRIBUTE = /\bheight\s*=\s*(["'])(\d+(?:\.\d+)?)(?:px)?\1/i;
+
+// Reads the diagram's intrinsic size straight from the SVG markup so a block
+// can size itself on the first paint without querying the DOM.
+export const parseMermaidSvgViewBox = (svg: string): { width: number; height: number } | null => {
+  const rootAttributes = svg.match(SVG_ROOT_TAG)?.[1] ?? "";
+  const viewBoxParts = rootAttributes.match(SVG_VIEWBOX_ATTRIBUTE)?.[2]?.trim().split(/[\s,]+/).map(Number) ?? [];
+  if (viewBoxParts.length === 4 && viewBoxParts.every(Number.isFinite) && viewBoxParts[2] > 0 && viewBoxParts[3] > 0) {
+    return { width: viewBoxParts[2], height: viewBoxParts[3] };
+  }
+  const width = toPositiveNumber(rootAttributes.match(SVG_WIDTH_ATTRIBUTE)?.[2]);
+  const height = toPositiveNumber(rootAttributes.match(SVG_HEIGHT_ATTRIBUTE)?.[2]);
+  return width !== null && height !== null ? { width, height } : null;
+};
+
 const normalizeCssColor = (value: string | null | undefined) => {
   const color = value?.trim();
   if (!color) return null;

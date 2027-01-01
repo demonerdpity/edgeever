@@ -70,6 +70,8 @@ export type EditorPaneProps = {
   /** Closes a note tab; the caller decides whether to switch to the next tab. */
   onCloseTabMemo?: (memoId: string) => void;
   demoMode?: boolean;
+  /** `false` for a kept-alive tab slot that is hidden behind another tab. */
+  isActiveTab?: boolean;
   readOnly?: boolean;
   sharedOwnerLabel?: string | null;
   sharedNotebookName?: string | null;

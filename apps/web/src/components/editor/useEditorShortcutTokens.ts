@@ -52,6 +52,8 @@ type UseEditorShortcutTokensParams = {
   titleFocusToken: number;
   bodyFocusToken: number;
   saveAndSyncToken: number;
+  /** Hidden kept-alive tabs consume the tokens but must not run their actions. */
+  isActiveTab?: boolean;
   t: TFunction;
 };
 
@@ -94,6 +96,7 @@ export function useEditorShortcutTokens({
   titleFocusToken,
   bodyFocusToken,
   saveAndSyncToken,
+  isActiveTab = true,
   t,
 }: UseEditorShortcutTokensParams) {
   const [connectorPushOpen, setConnectorPushOpen] = useState(false);
@@ -154,16 +157,16 @@ export function useEditorShortcutTokens({
   useEffect(() => {
     if (handledAiAssistantOpenTokenRef.current === aiAssistantOpenToken) return;
     handledAiAssistantOpenTokenRef.current = aiAssistantOpenToken;
-    if (editorShortcutBlocked || effectiveReadOnly || !memoRef.current) return;
+    if (!isActiveTab || editorShortcutBlocked || effectiveReadOnly || !memoRef.current) return;
     openAiAssistant();
-  }, [aiAssistantOpenToken, editorShortcutBlocked, effectiveReadOnly, memoRef, openAiAssistant]);
+  }, [aiAssistantOpenToken, editorShortcutBlocked, effectiveReadOnly, isActiveTab, memoRef, openAiAssistant]);
 
   useEffect(() => {
     if (handledReadingProtectionToggleTokenRef.current === readingProtectionToggleToken) return;
     handledReadingProtectionToggleTokenRef.current = readingProtectionToggleToken;
-    if (editorShortcutBlocked || isMobileViewport || readOnly || !memoRef.current) return;
+    if (!isActiveTab || editorShortcutBlocked || isMobileViewport || readOnly || !memoRef.current) return;
     toggleDesktopReadingProtection();
-  }, [editorShortcutBlocked, isMobileViewport, memoRef, readOnly, readingProtectionToggleToken, toggleDesktopReadingProtection]);
+  }, [editorShortcutBlocked, isActiveTab, isMobileViewport, memoRef, readOnly, readingProtectionToggleToken, toggleDesktopReadingProtection]);
 
   useEffect(() => {
     if (handledEditorModeToggleTokenRef.current === editorModeToggleToken) {
@@ -171,7 +174,7 @@ export function useEditorShortcutTokens({
     }
 
     handledEditorModeToggleTokenRef.current = editorModeToggleToken;
-    if (editorShortcutBlocked || useMobilePlainTextEditor) {
+    if (!isActiveTab || editorShortcutBlocked || useMobilePlainTextEditor) {
       return;
     }
 
@@ -185,6 +188,7 @@ export function useEditorShortcutTokens({
     editorModeToggleToken,
     editorShortcutBlocked,
     handleMarkdownModeChange,
+    isActiveTab,
     setDesktopReadingProtection,
     useMobilePlainTextEditor,
   ]);
@@ -205,26 +209,26 @@ export function useEditorShortcutTokens({
     }
 
     handledOutlineToggleTokenRef.current = outlineToggleToken;
-    if (editorShortcutBlocked || isMobileViewport || useMobilePlainTextEditor || useMarkdownSourceEditor) {
+    if (!isActiveTab || editorShortcutBlocked || isMobileViewport || useMobilePlainTextEditor || useMarkdownSourceEditor) {
       return;
     }
 
     toggleEditorOutline();
-  }, [editorShortcutBlocked, isMobileViewport, outlineToggleToken, toggleEditorOutline, useMarkdownSourceEditor, useMobilePlainTextEditor]);
+  }, [editorShortcutBlocked, isActiveTab, isMobileViewport, outlineToggleToken, toggleEditorOutline, useMarkdownSourceEditor, useMobilePlainTextEditor]);
 
   useEffect(() => {
     if (handledTitleFocusTokenRef.current === titleFocusToken) return;
     handledTitleFocusTokenRef.current = titleFocusToken;
     const input = titleInputRef.current;
-    if (editorShortcutBlocked || effectiveReadOnly || !input) return;
+    if (!isActiveTab || editorShortcutBlocked || effectiveReadOnly || !input) return;
     input.focus();
     input.setSelectionRange(input.value.length, input.value.length);
-  }, [editorShortcutBlocked, effectiveReadOnly, titleFocusToken, titleInputRef]);
+  }, [editorShortcutBlocked, effectiveReadOnly, isActiveTab, titleFocusToken, titleInputRef]);
 
   useEffect(() => {
     if (handledBodyFocusTokenRef.current === bodyFocusToken) return;
     handledBodyFocusTokenRef.current = bodyFocusToken;
-    if (editorShortcutBlocked || effectiveReadOnly) return;
+    if (!isActiveTab || editorShortcutBlocked || effectiveReadOnly) return;
     if (useMobilePlainTextEditor) {
       focusMobileInputTarget();
     } else if (useMarkdownSourceEditor) {
@@ -239,6 +243,7 @@ export function useEditorShortcutTokens({
     editorShortcutBlocked,
     effectiveReadOnly,
     focusMobileInputTarget,
+    isActiveTab,
     markdownSourceEditorRef,
     useMarkdownSourceEditor,
     useMobilePlainTextEditor,
@@ -251,6 +256,7 @@ export function useEditorShortcutTokens({
 
     handledSaveAndSyncTokenRef.current = saveAndSyncToken;
     if (
+      !isActiveTab ||
       editorShortcutBlocked ||
       effectiveReadOnly ||
       !memoRef.current ||
@@ -277,6 +283,7 @@ export function useEditorShortcutTokens({
     editorShortcutBlocked,
     effectiveReadOnly,
     hasUnsavedChangesRef,
+    isActiveTab,
     memoRef,
     mutateSaveAsync,
     onSyncRequested,

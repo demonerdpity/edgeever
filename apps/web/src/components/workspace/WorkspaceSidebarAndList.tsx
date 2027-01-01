@@ -332,6 +332,7 @@ export const WorkspaceSidebarAndList = ({
               : (visibleActivePane === "memos" ? "block lg:hidden" : "hidden lg:hidden"),
         )}
       >
+        {!(desktopFocusModeActive || (hideMemoListPane && runtime.viewportWidth >= 1024)) ? (
         <MemoListPane
           notebook={selectedTag ? null : queries.selectedNotebook}
           selectedTag={selectedTag}
@@ -479,6 +480,7 @@ export const WorkspaceSidebarAndList = ({
           desktopActionsOpen={desktopActionsOpen}
           setDesktopActionsOpen={setDesktopActionsOpen}
         />
+        ) : null}
         <div
           className="absolute inset-y-0 right-[-3px] z-20 hidden w-1.5 cursor-col-resize transition hover:bg-slate-300/70 focus-visible:bg-slate-400/80 focus-visible:outline-none lg:block"
           role="separator"

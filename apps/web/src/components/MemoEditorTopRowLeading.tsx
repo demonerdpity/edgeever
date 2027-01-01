@@ -91,24 +91,14 @@ export const MemoEditorFocusModeButton = ({
 
 export const MemoEditorTopRowLeading = ({
   className,
-  compact = false,
   mobileBackButton,
   titleInput,
 }: {
   className?: string;
-  /** Leaves room for the tab strip on desktop by capping the title width. */
-  compact?: boolean;
   mobileBackButton?: ReactNode;
   titleInput?: ReactNode;
 }) => (
-  <div
-    data-editor-top-row-leading
-    className={cn(
-      "flex min-w-0 basis-full items-center gap-2 text-sm sm:flex-1",
-      compact && "lg:max-w-[200px] lg:flex-[0_1_200px]",
-      className,
-    )}
-  >
+  <div data-editor-top-row-leading className={cn("flex min-w-0 basis-full items-center gap-2 text-sm sm:flex-1", className)}>
     {mobileBackButton}
     {titleInput && <div data-editor-title-slot className="min-w-0 flex-1">{titleInput}</div>}
   </div>

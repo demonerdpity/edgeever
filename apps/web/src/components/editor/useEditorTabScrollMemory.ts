@@ -12,12 +12,15 @@ export const useEditorTabScrollMemory = ({
   scrollContainer,
   scrollContainerRef,
   currentMemoIdRef,
+  isActiveTab = true,
 }: {
   memoId: string | null;
   hydrated: boolean;
   scrollContainer: HTMLDivElement | null;
   scrollContainerRef: MutableRefObject<HTMLDivElement | null>;
   currentMemoIdRef: MutableRefObject<{ id: string } | null>;
+  /** A hidden kept-alive slot keeps its native `scrollTop`; only the visible tab records it. */
+  isActiveTab?: boolean;
 }) => {
   const isRestoringRef = useRef(false);
 
@@ -28,7 +31,7 @@ export const useEditorTabScrollMemory = ({
   // overwrite the outgoing tab's saved offset with 0.
   useLayoutEffect(() => {
     const container = scrollContainer ?? scrollContainerRef.current;
-    if (!memoId || !hydrated || !container) return;
+    if (!memoId || !hydrated || !container || !isActiveTab) return;
     let frame = 0;
     const persistScrollTop = () => {
       frame = 0;
@@ -44,7 +47,7 @@ export const useEditorTabScrollMemory = ({
       if (frame) cancelAnimationFrame(frame);
       container.removeEventListener("scroll", handleScroll);
     };
-  }, [memoId, hydrated, scrollContainer, scrollContainerRef, currentMemoIdRef]);
+  }, [memoId, hydrated, scrollContainer, scrollContainerRef, currentMemoIdRef, isActiveTab]);
 
   const restoredMemoIdRef = useRef<string | null>(null);
   useEffect(() => {

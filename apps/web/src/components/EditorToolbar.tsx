@@ -38,6 +38,8 @@ import {
 import { cn } from "@/lib/utils";
 import { EditorToolbarColorMenu } from "@/components/EditorToolbarColorMenu";
 import { EditorToolbarAnnotationMenu } from "@/components/EditorToolbarAnnotationMenu";
+import { EditorTabBar } from "@/components/editor/EditorTabBar";
+import { useHasOpenEditorTabs } from "@/lib/editor-tabs-store";
 import {
   HIGHLIGHT_COLORS,
   TEXT_COLOR_PRESETS,
@@ -279,6 +281,10 @@ export const EditorToolbar = ({
   pluginTaskActions = [],
   externalLinkActive = false,
   onCollapseToolbar,
+  activeMemoId = null,
+  onSelectTabMemo,
+  onCloseTabMemo,
+  isActiveTab = true,
 }: {
   editor: Editor | null;
   readOnly: boolean;
@@ -305,9 +311,15 @@ export const EditorToolbar = ({
   }>;
   externalLinkActive?: boolean;
   onCollapseToolbar?: () => void;
+  activeMemoId?: string | null;
+  onSelectTabMemo?: (memoId: string) => void;
+  onCloseTabMemo?: (memoId: string) => void;
+  /** Only the visible tab renders the strip, so the DOM keeps a single tablist. */
+  isActiveTab?: boolean;
 }) => {
   const { t } = useTranslation();
   const { markdownThemePreference, setMarkdownTheme } = useMarkdownTheme();
+  const hasOpenEditorTabs = useHasOpenEditorTabs() && isActiveTab;
   const controlsRef = useRef<HTMLDivElement>(null);
   const [expanded, setExpanded] = useState(readEditorToolbarExpandedPreference);
   const [hasOverflow, setHasOverflow] = useState(false);
@@ -340,19 +352,19 @@ export const EditorToolbar = ({
 
   useEffect(() => {
     const controls = controlsRef.current;
-    if (!controls) return;
+    if (!controls || !isActiveTab) return;
 
     const updateOverflow = () => {
       const style = window.getComputedStyle(controls);
       const gap = Number.parseFloat(style.columnGap) || 0;
-      const horizontalPadding = (Number.parseFloat(style.paddingLeft) || 0) * 2;
+      const horizontalPadding = (Number.parseFloat(style.paddingLeft) || 0)
+        + (Number.parseFloat(style.paddingRight) || 0);
       const visibleItems = Array.from(controls.children).filter(
         (child): child is HTMLElement => child instanceof HTMLElement && child.offsetWidth > 0
       );
       const requiredWidth = visibleItems.reduce((width, item) => width + item.offsetWidth, 0)
         + Math.max(0, visibleItems.length - 1) * gap;
-      const reservedTrailing = onCollapseToolbar ? 36 : 0;
-      const availableWidth = Math.max(0, controls.clientWidth - horizontalPadding - reservedTrailing);
+      const availableWidth = Math.max(0, controls.clientWidth - horizontalPadding);
       const next = requiredWidth > availableWidth + 1;
       const firstRowTop = Math.min(...visibleItems.map((item) => item.offsetTop));
       const controlHeight = visibleItems.reduce((max, item) => Math.max(max, item.offsetHeight), 0);
@@ -369,11 +381,11 @@ export const EditorToolbar = ({
       });
     };
 
-    updateOverflow();
+    const frame = requestAnimationFrame(updateOverflow);
     const observer = new ResizeObserver(updateOverflow);
     observer.observe(controls);
-    Array.from(controls.children).forEach((child) => observer.observe(child));
     return () => {
+      cancelAnimationFrame(frame);
       observer.disconnect();
       Array.from(controls.children).forEach((child) => {
         if (child instanceof HTMLElement) {
@@ -382,7 +394,14 @@ export const EditorToolbar = ({
         }
       });
     };
-  });
+  }, [
+    isActiveTab,
+    expanded,
+    hasOpenEditorTabs,
+    showFormattingTools,
+    showCodeLanguageSelector,
+    pluginTaskActions.length,
+  ]);
 
   const toggleExpanded = () => {
     const next = !expanded;
@@ -438,14 +457,11 @@ export const EditorToolbar = ({
         aria-label={t("editorToolbar.toolbar")}
       >
         <div className="pointer-events-none absolute inset-y-0 left-0 z-10 w-4 bg-gradient-to-r from-card to-transparent sm:hidden" />
+        <div className="flex min-w-0 max-w-full items-start">
         <MemoEditorToolbarRow
           ref={controlsRef}
           className={cn(
-            hasOverflow && onCollapseToolbar
-              ? "pr-20 sm:pr-24"
-              : hasOverflow
-                ? "pr-14 sm:pr-16"
-                : onCollapseToolbar && "pr-12",
+            hasOpenEditorTabs && "lg:max-w-[66%] xl:max-w-[72%]",
             !expanded && MEMO_EDITOR_TOOLBAR_COLLAPSED_CLASS_NAME
           )}
         >
@@ -808,13 +824,20 @@ export const EditorToolbar = ({
             </>
           ) : null}
         </MemoEditorToolbarRow>
+        {hasOpenEditorTabs && (
+          <>
+            <MemoEditorToolbarDivider className="mt-2 hidden sm:mt-1.5 lg:block" />
+            <div className="hidden h-9 min-w-0 flex-1 items-center px-2 lg:flex">
+              <EditorTabBar
+                activeMemoId={activeMemoId}
+                onSelectTab={onSelectTabMemo}
+                onCloseTab={onCloseTabMemo}
+              />
+            </div>
+          </>
+        )}
         {(hasOverflow || onCollapseToolbar) && (
-          <div
-            className={cn(
-              "absolute right-2 top-2 z-20 flex h-8 items-center gap-0.5 sm:top-0.5",
-              hasOverflow && "bg-gradient-to-l from-workspace-editor via-workspace-editor to-transparent pl-5",
-            )}
-          >
+          <div className="ml-auto flex h-9 shrink-0 items-center gap-0.5 pr-2">
             {hasOverflow && (
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -856,6 +879,7 @@ export const EditorToolbar = ({
             )}
           </div>
         )}
+        </div>
       </div>
     </TooltipProvider>
   );

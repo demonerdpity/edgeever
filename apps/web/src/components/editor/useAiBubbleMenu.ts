@@ -32,6 +32,17 @@ export const shouldShowAiBubbleMenu = ({
   selectionHasText: boolean;
 }): boolean => enabled && editable && !selectionEmpty && selectionHasText;
 
+// Formatting and annotation stay available even when the AI actions are off.
+export const shouldShowEditorSelectionBubbleMenu = ({
+  editable,
+  selectionEmpty,
+  selectionHasText,
+}: {
+  editable: boolean;
+  selectionEmpty: boolean;
+  selectionHasText: boolean;
+}): boolean => editable && !selectionEmpty && selectionHasText;
+
 export const useAiBubbleMenu = () => {
   const [enabled, setEnabled] = useState(readAiSelectionMenuPreference);
 
@@ -57,17 +68,17 @@ export const useAiBubbleMenu = () => {
   // references change. Keep them stable so the editor's transaction-driven
   // toolbar refresh cannot feed back into another BubbleMenu update.
   const shouldShow = useCallback<BubbleMenuShouldShow>(
-    ({ editor }) => shouldShowAiBubbleMenu({
+    ({ editor }) => shouldShowEditorSelectionBubbleMenu({
       editable: editor.isEditable,
-      enabled,
       selectionEmpty: editor.state.selection.empty,
       selectionHasText: hasAiTextSelection(editor.state),
     }),
-    [enabled],
+    [],
   );
 
   return {
     options: AI_BUBBLE_MENU_OPTIONS,
     shouldShow,
+    aiActionsEnabled: enabled,
   };
 };

@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from "react";
+import { useRef, useState, useEffect, useCallback, useMemo } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
@@ -143,6 +143,7 @@ const RichEditorPane = ({
   onRequestMobileNativeEdit,
   onSelectTabMemo,
   onCloseTabMemo,
+  isActiveTab = true,
 }: RichEditorPaneProps) => {
   const { t, i18n } = useTranslation();
   const { markdownTheme } = useMarkdownTheme();
@@ -344,6 +345,7 @@ const RichEditorPane = ({
     hideResourceMenu: resourceActions.hideMenu,
     resetResourceActions: resourceActions.reset,
     setImagePreview,
+    isActiveTab,
     t,
   });
 
@@ -377,6 +379,7 @@ const RichEditorPane = ({
     readOnly: prefs.effectiveReadOnly,
     replaceFocusToken,
     searchFocusToken,
+    isActiveTab,
   });
   openNoteSearchFromSelectionRef.current = noteSearch.openFromSelection;
   closeNoteReplaceRef.current = noteSearch.closeReplace;
@@ -461,6 +464,7 @@ const RichEditorPane = ({
     characterCount: persistence.characterCount,
     hasUnsavedChanges: saveStatus.hasUnsavedChanges,
     saveState: saveStatus.saveState,
+    isActiveTab,
   });
 
   useEditorHydration({
@@ -533,6 +537,7 @@ const RichEditorPane = ({
     scrollContainer: layout.editorScrollContainer,
     scrollContainerRef: editorScrollContainerRef,
     currentMemoIdRef: memoRef,
+    isActiveTab,
   });
 
   const docActions = useEditorDocumentActions({
@@ -597,6 +602,7 @@ const RichEditorPane = ({
     titleFocusToken,
     bodyFocusToken,
     saveAndSyncToken,
+    isActiveTab,
     t,
   });
 
@@ -684,7 +690,22 @@ const RichEditorPane = ({
     desktopFocusWidth,
     t,
   });
-  const currentMarkdownForAi = persistence.getCurrentMarkdownForAi();
+  const currentMarkdownForAi = useMemo(
+    () => (
+      !prefs.aiAssistantOpen && !saveStatus.hasUnsavedChanges
+        ? memo.contentMarkdown
+        : persistence.getCurrentMarkdownForAi()
+    ),
+    // editorContentVersion only increments on actual document edits, avoiding
+    // full 70KB Tiptap->Markdown serialization on every render or tab switch.
+    [
+      prefs.aiAssistantOpen,
+      saveStatus.hasUnsavedChanges,
+      editorContentVersion,
+      memo.contentMarkdown,
+      persistence.getCurrentMarkdownForAi,
+    ],
+  );
 
   return (
     <div className="relative flex h-full min-w-0 bg-transparent">
@@ -763,6 +784,7 @@ const RichEditorPane = ({
           useMarkdownSourceEditor={useMarkdownSourceEditor}
           useMobilePlainTextEditor={prefs.useMobilePlainTextEditor}
           isMobileViewport={prefs.isMobileViewport}
+          isActiveTab={isActiveTab}
           editorView={shortcuts.editorView}
           showMagazineCover={readingStyle.showMagazineCover}
           showChapterNavigation={readingStyle.showChapterNavigation}
@@ -877,6 +899,7 @@ const RichEditorPane = ({
           useMobilePlainTextEditor={prefs.useMobilePlainTextEditor}
           useMarkdownSourceEditor={useMarkdownSourceEditor}
           editorPaneTight={chrome.editorPaneTight}
+          isActiveTab={isActiveTab}
           compactEditorReadingGutter={chrome.compactEditorReadingGutter}
           editorScrollbarGutter={layout.editorScrollbarGutter}
           setEditorScrollContainerRef={layout.setEditorScrollContainerRef}

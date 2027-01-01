@@ -6,6 +6,7 @@ import {
   collectDocumentAnnotations,
 } from "@edgeever/shared";
 import { getEditorTabViewState, saveEditorTabViewState } from "@/lib/editor-tabs-store";
+import { isEditorTabActive } from "@/lib/editor-tabs-store";
 import { isEditorReady } from "./editor-pane-helpers";
 import { EDITOR_ANNOTATION_OPEN_EVENT } from "./editor-annotation-events";
 
@@ -30,6 +31,7 @@ export const useEditorAnnotations = ({
   memoId,
   enabled,
   inlineMode,
+  isActiveTab = true,
 }: {
   editor: Editor | null;
   memoId: string;
@@ -37,6 +39,8 @@ export const useEditorAnnotations = ({
   enabled: boolean;
   /** Narrow layouts expand annotations as cards below the paragraph. */
   inlineMode: boolean;
+  /** Hidden kept-alive tabs must not open annotations requested by the visible tab. */
+  isActiveTab?: boolean;
 }) => {
   const [openAnnotationIds, setOpenAnnotationIds] = useState<string[]>(() => restoredOpenAnnotationIds(memoId));
   const [hoveredAnnotationId, setHoveredAnnotationId] = useState<string | null>(null);
@@ -83,14 +87,16 @@ export const useEditorAnnotations = ({
 
   // The toolbar creates the annotation; the rail opens it right away.
   useEffect(() => {
+    if (!isActiveTab) return;
     const handleOpen = (event: Event) => {
+      if (!isEditorTabActive(memoId)) return;
       const id = (event as CustomEvent<{ id?: string }>).detail?.id;
       if (typeof id !== "string" || !id || inlineMode) return;
       setOpenAnnotationIds((current) => (current.includes(id) ? current : [...current, id]));
     };
     window.addEventListener(EDITOR_ANNOTATION_OPEN_EVENT, handleOpen);
     return () => window.removeEventListener(EDITOR_ANNOTATION_OPEN_EVENT, handleOpen);
-  }, [inlineMode]);
+  }, [inlineMode, isActiveTab, memoId]);
 
   const closeAnnotation = useCallback((id: string) => {
     setOpenAnnotationIds((current) => current.filter((value) => value !== id));

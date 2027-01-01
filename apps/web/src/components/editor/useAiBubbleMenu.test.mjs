@@ -4,7 +4,11 @@ import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
 import { AllSelection, NodeSelection, TextSelection } from "@tiptap/pm/state";
 import { ImageGallery, IMAGE_GALLERY_NODE_TYPE } from "@edgeever/shared";
-import { hasAiTextSelection, shouldShowAiBubbleMenu } from "./useAiBubbleMenu.ts";
+import {
+  hasAiTextSelection,
+  shouldShowAiBubbleMenu,
+  shouldShowEditorSelectionBubbleMenu,
+} from "./useAiBubbleMenu.ts";
 
 const visibleState = {
   editable: true,
@@ -50,5 +54,13 @@ describe("AI bubble menu visibility", () => {
     expect(isVisible(doc, TextSelection.create(doc, 1))).toBe(false);
     const blank = schema.nodes.doc.create(null, [paragraph("   "), image()]);
     expect(isVisible(blank, new AllSelection(blank))).toBe(false);
+  });
+
+  test("shows the formatting bubble for editable text selections even when AI actions are off", () => {
+    const base = { editable: true, selectionEmpty: false, selectionHasText: true };
+    expect(shouldShowEditorSelectionBubbleMenu(base)).toBe(true);
+    expect(shouldShowEditorSelectionBubbleMenu({ ...base, editable: false })).toBe(false);
+    expect(shouldShowEditorSelectionBubbleMenu({ ...base, selectionEmpty: true })).toBe(false);
+    expect(shouldShowEditorSelectionBubbleMenu({ ...base, selectionHasText: false })).toBe(false);
   });
 });

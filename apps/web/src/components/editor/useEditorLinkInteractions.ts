@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
+import { isEditorTabActive } from "@/lib/editor-tabs-store";
 import type { TFunction } from "i18next";
 import {
   BOOKMARK_CARD_NODE_TYPE,
@@ -102,6 +103,8 @@ type UseEditorLinkInteractionsParams = {
   hideResourceMenu: () => void;
   resetResourceActions: () => void;
   setImagePreview: (detail: ImagePreviewRequestDetail | null) => void;
+  /** Hidden kept-alive tabs must not answer global image menu/preview events. */
+  isActiveTab?: boolean;
   t: TFunction;
 };
 
@@ -133,6 +136,7 @@ export function useEditorLinkInteractions({
   hideResourceMenu,
   resetResourceActions,
   setImagePreview,
+  isActiveTab = true,
   t,
 }: UseEditorLinkInteractionsParams) {
   const [noteLinkPickerOpen, setNoteLinkPickerOpen] = useState(false);
@@ -391,7 +395,9 @@ export function useEditorLinkInteractions({
   }, [cancelResourceMenuHide, hideResourceMenu]);
 
   useEffect(() => {
+    if (!isActiveTab) return;
     const showImageMenu = (event: Event) => {
+      if (!isEditorTabActive(memoId)) return;
       const detail = (event as CustomEvent<ImageMenuRequestDetail>).detail;
       if (!detail?.element) return;
       if (isMobileViewport && !detail.actionsElement) return;
@@ -414,17 +420,19 @@ export function useEditorLinkInteractions({
       window.removeEventListener(IMAGE_MENU_SHOW_EVENT, showImageMenu);
       window.removeEventListener(IMAGE_MENU_HIDE_EVENT, hideImageMenu);
     };
-  }, [cancelResourceMenuHide, isMobileViewport, scheduleResourceMenuHide, showResourceMenu]);
+  }, [cancelResourceMenuHide, isActiveTab, isMobileViewport, scheduleResourceMenuHide, showResourceMenu]);
 
   useEffect(() => {
+    if (!isActiveTab) return;
     const showImagePreview = (event: Event) => {
+      if (!isEditorTabActive(memoId)) return;
       const detail = (event as CustomEvent<ImagePreviewRequestDetail>).detail;
       if (!detail?.url) return;
       setImagePreview(detail);
     };
     window.addEventListener(IMAGE_PREVIEW_SHOW_EVENT, showImagePreview);
     return () => window.removeEventListener(IMAGE_PREVIEW_SHOW_EVENT, showImagePreview);
-  }, [setImagePreview]);
+  }, [isActiveTab, setImagePreview]);
 
   useEffect(() => {
     setImagePreview(null);

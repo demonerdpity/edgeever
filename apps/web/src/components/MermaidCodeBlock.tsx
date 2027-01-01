@@ -1,4 +1,4 @@
-import { Suspense, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { NodeViewContent, NodeViewWrapper, useEditorState, type NodeViewProps } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronsDownUp, ChevronsUpDown, CircleAlert, Code2, Copy, Maximize2, MoreHorizontal, Plus, Trash2 } from "lucide-react";
@@ -29,7 +29,7 @@ import {
 } from "@/lib/diagram-render-scheduler";
 import { buildDiagramCacheKey, getCachedDiagramSvg, getCachedDiagramSvgSync, setCachedDiagramSvg } from "@/lib/diagram-svg-cache";
 import { compensateScrollForHeightDelta } from "@/lib/editor-scroll-anchor";
-import { mermaidDisplayScale } from "@/lib/mermaid-svg";
+import { mermaidDisplayScale, parseMermaidSvgViewBox } from "@/lib/mermaid-svg";
 import { resolveMermaidThemePalette, resolveSemanticDiagramColors } from "@/lib/mermaid-theme";
 import { getVerticalScrollContainer } from "@/lib/workspace-shell";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
@@ -46,6 +46,11 @@ const MERMAID_DIAGRAM_PADDING = 24;
 // A diagram whose source is being edited waits for the typist to pause; a
 // diagram the reader merely arrived at starts on the spot.
 const DIAGRAM_SOURCE_EDIT_DEBOUNCE_MS = 250;
+
+// Every diagram in a note shares the reading column width, so the width the
+// last observed block saw lets a newly mounted diagram size its SVG on the
+// first paint without reading layout.
+let lastKnownDiagramAvailableWidth = 0;
 
 const CodeBlockGapButton = ({ label, onInsert }: { label: string; onInsert: () => void }) => {
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -162,6 +167,20 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
   // A cache hit is read while the first render is still being built, so a
   // diagram that has been drawn once never flashes "rendering" again.
   const [svg, setSvg] = useState(() => (cacheKey ? getCachedDiagramSvgSync(cacheKey) ?? "" : ""));
+  const viewBox = useMemo(() => parseMermaidSvgViewBox(svg), [svg]);
+  // Size the SVG from the last column width observed, so a diagram that has
+  // finished rendering paints at its final size without a layout read.
+  const previewStyle = useMemo<CSSProperties>(() => {
+    if (!viewBox || lastKnownDiagramAvailableWidth <= 0) {
+      return { backgroundColor: semanticColors.canvas };
+    }
+    const scale = mermaidDisplayScale(viewBox.width, lastKnownDiagramAvailableWidth);
+    return {
+      backgroundColor: semanticColors.canvas,
+      "--mermaid-display-width": `${Math.round(viewBox.width * scale)}px`,
+      "--mermaid-display-height": `${Math.round(viewBox.height * scale)}px`,
+    } as CSSProperties;
+  }, [semanticColors.canvas, viewBox]);
   const [sourceVisible, setSourceVisible] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [renderState, setRenderState] = useState<"idle" | "loading" | "ready" | "error">(
@@ -281,46 +300,48 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
 
   // One observer owns both jobs: sizing the SVG to the reading column, and
   // handing the height change to the scroll anchor so a diagram that finishes
-  // above the reader never moves the text underneath them.
-  useLayoutEffect(() => {
+  // above the reader never moves the text underneath them. It reads only the
+  // entry's geometry, so diagrams mounting never force a synchronous layout.
+  useEffect(() => {
     const preview = previewRef.current;
     const block = wrapperRef.current;
     if (!isDiagram || !preview || !block || typeof ResizeObserver === "undefined") return;
 
-    const applySize = () => {
-      const root = preview.querySelector("svg");
-      const viewBox = root?.viewBox?.baseVal;
-      if (!viewBox?.width || !viewBox.height) return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries.at(-1);
+      if (!entry) return;
 
-      const host = preview.parentElement ?? preview;
-      const previewStyle = getComputedStyle(preview);
-      const available = host.clientWidth
-        - Number.parseFloat(previewStyle.paddingLeft)
-        - Number.parseFloat(previewStyle.paddingRight)
-        - Number.parseFloat(previewStyle.borderLeftWidth)
-        - Number.parseFloat(previewStyle.borderRightWidth);
-      const scale = mermaidDisplayScale(viewBox.width, available);
-      preview.style.setProperty("--mermaid-display-width", `${Math.round(viewBox.width * scale)}px`);
-      preview.style.setProperty("--mermaid-display-height", `${Math.round(viewBox.height * scale)}px`);
-    };
+      const availableWidth = entry.contentRect.width;
+      if (availableWidth > 0) {
+        lastKnownDiagramAvailableWidth = availableWidth;
+        if (viewBox) {
+          const scale = mermaidDisplayScale(viewBox.width, availableWidth);
+          const displayWidth = `${Math.round(viewBox.width * scale)}px`;
+          const displayHeight = `${Math.round(viewBox.height * scale)}px`;
+          if (preview.style.getPropertyValue("--mermaid-display-width") !== displayWidth) {
+            preview.style.setProperty("--mermaid-display-width", displayWidth);
+          }
+          if (preview.style.getPropertyValue("--mermaid-display-height") !== displayHeight) {
+            preview.style.setProperty("--mermaid-display-height", displayHeight);
+          }
+        }
+      }
 
-    // The effect restarts whenever the SVG does, so the last height has to
-    // survive it or the growth that just happened would be forgotten.
-    lastHeightRef.current ??= preview.offsetHeight;
-    const observer = new ResizeObserver(() => {
-      applySize();
-      const previousHeight = lastHeightRef.current ?? preview.offsetHeight;
-      const nextHeight = preview.offsetHeight;
+      // The effect restarts whenever the SVG does, so the last height has to
+      // survive it or the growth that just happened would be forgotten. The
+      // first observation only records the baseline height.
+      const nextHeight = Math.round(entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height);
+      const previousHeight = lastHeightRef.current;
       lastHeightRef.current = nextHeight;
+      if (previousHeight === null) return;
       const deltaHeight = nextHeight - previousHeight;
       if (!deltaHeight) return;
       const scrollContainer = getVerticalScrollContainer(block);
       if (scrollContainer) compensateScrollForHeightDelta(scrollContainer, block, deltaHeight);
     });
-    observer.observe(preview.parentElement ?? preview);
-    applySize();
+    observer.observe(preview);
     return () => observer.disconnect();
-  }, [isDiagram, svg]);
+  }, [isDiagram, viewBox]);
 
   useEffect(() => {
     if (copyState === "idle") return;
@@ -704,7 +725,7 @@ export const MermaidCodeBlock = ({ editor, getPos, node, updateAttributes }: Nod
           className="edgeever-mermaid-preview"
           contentEditable={false}
           aria-label={t("editorToolbar.mermaidPreview")}
-          style={{ backgroundColor: semanticColors.canvas }}
+          style={previewStyle}
         >
           {!source && <p className="edgeever-mermaid-message">{t("editorToolbar.mermaidEmpty")}</p>}
           {source && renderState !== "error" && !svg && (

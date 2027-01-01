@@ -170,6 +170,22 @@ export const getEditorTabViewState = (memoId: string): EditorTabViewState | unde
 
 export const getEditorTabs = (): EditorTab[] => tabs;
 
+export const getActiveEditorTabMemoId = (): string | null => activeMemoId;
+
+/** Syncs active tab ownership for kept-alive slots without forcing full pane re-renders. */
+export const setActiveEditorTabMemoId = (memoId: string | null) => {
+  if (activeMemoId === memoId) return;
+  activeMemoId = memoId;
+  notify();
+};
+
+/**
+ * True when this memo owns the visible tab (or when no tabbed strip is active,
+ * such as trash/shared/standalone views).
+ */
+export const isEditorTabActive = (memoId: string | null | undefined): boolean =>
+  activeMemoId === null || !memoId || activeMemoId === memoId;
+
 export const getEditorTabsSnapshot = (): EditorTabsSnapshot => ({
   tabs: tabs.map((tab) => ({ ...tab })),
   viewStates: Object.fromEntries(
@@ -200,4 +216,17 @@ const subscribe = (listener: () => void) => {
   };
 };
 
+const getHasOpenEditorTabs = () => tabs.length > 0;
+const getHasMultipleEditorTabs = () => tabs.length > 1;
+
 export const useEditorTabs = () => useSyncExternalStore(subscribe, getEditorTabs, getEditorTabs);
+export const useHasOpenEditorTabs = () =>
+  useSyncExternalStore(subscribe, getHasOpenEditorTabs, getHasOpenEditorTabs);
+export const useHasMultipleEditorTabs = () =>
+  useSyncExternalStore(subscribe, getHasMultipleEditorTabs, getHasMultipleEditorTabs);
+export const useIsEditorTabActive = (memoId: string | null | undefined) =>
+  useSyncExternalStore(
+    subscribe,
+    () => isEditorTabActive(memoId),
+    () => isEditorTabActive(memoId),
+  );
