@@ -8,7 +8,7 @@ export const WINDOWS_UPDATE_MANIFEST_NAME = "latest-windows.json";
 export const WINDOWS_UPDATE_SIGNATURE_NAME = `${WINDOWS_UPDATE_MANIFEST_NAME}.sig`;
 
 export const WINDOWS_UPDATE_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAKS1VhxfSG32vSJBkadadDlrwAynr3le/IpYGNZ+x+xM=
+MCowBQYDK2VwAyEAM/+lWesMGj0EGau0Y5102cuGl7Elb5i2r4fBpzrPw+o=
 -----END PUBLIC KEY-----`;
 
 const WINDOWS_UPDATE_PUBLIC_KEYS = Object.freeze({

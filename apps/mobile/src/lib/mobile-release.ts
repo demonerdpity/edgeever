@@ -1,6 +1,7 @@
 import { clean, gt, valid } from "semver";
 
 const LATEST_RELEASE_API_URL = "https://api.github.com/repos/demonerdpity/edgeever/releases/latest";
+const RECENT_RELEASES_API_URL = "https://api.github.com/repos/demonerdpity/edgeever/releases?per_page=10";
 
 export const GITHUB_LATEST_RELEASE_URL = "https://github.com/demonerdpity/edgeever/releases/latest";
 
@@ -28,6 +29,8 @@ export const ANDROID_INSTALL_UPDATE_SOURCES: readonly MobileInstallUpdateSource[
 
 type GitHubRelease = {
   assets?: unknown;
+  draft?: unknown;
+  prerelease?: unknown;
   tag_name?: unknown;
 };
 
@@ -99,6 +102,32 @@ const fetchGitHubRelease = async (fetchRelease: typeof fetch) => {
   return await response.json() as GitHubRelease;
 };
 
+// Desktop-only releases can become "latest". Scan recent formal releases for the
+// newest one that actually ships an Android APK; lack of a usable list is not an update.
+const findRecentAndroidRelease = async (fetchRelease: typeof fetch): Promise<MobileRelease | null> => {
+  let releases: unknown;
+  try {
+    const response = await fetchRelease(RECENT_RELEASES_API_URL, {
+      headers: {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+    });
+    if (!response.ok) return null;
+    releases = await response.json();
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(releases)) return null;
+  for (const release of releases) {
+    if (!release || typeof release !== "object" || !("assets" in release)) continue;
+    if (("draft" in release && release.draft) || ("prerelease" in release && release.prerelease)) continue;
+    const asset = findAndroidReleaseAsset(release.assets);
+    if (asset) return asset;
+  }
+  return null;
+};
+
 export const findNewerMobileRelease = async (
   currentVersion: string,
   fetchRelease: typeof fetch = fetch
@@ -116,7 +145,8 @@ export const findNewerMobileRelease = async (
   if (!releaseVersion) {
     throw new Error(`Invalid GitHub release version: ${release.tag_name}`);
   }
-  const latestRelease = findAndroidReleaseAsset(release.assets);
+  const latestRelease = findAndroidReleaseAsset(release.assets)
+    ?? await findRecentAndroidRelease(fetchRelease);
   if (!latestRelease) {
     throw new Error("GitHub release response does not contain exactly one Android APK");
   }

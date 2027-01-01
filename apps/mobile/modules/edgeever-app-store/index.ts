@@ -2,12 +2,46 @@ import { requireNativeModule } from "expo";
 
 export type GooglePlayOpenResult = "disabled" | "not-installed" | "opened" | "unavailable";
 
+export type ApkUpdateInstallResult =
+  | "launched"
+  | "permission-required"
+  | "signature-mismatch"
+  | "checksum-mismatch"
+  | "download-failed"
+  | "invalid-request"
+  | "unsupported";
+
+export type ApkUpdateProgress = {
+  progress: number;
+  receivedBytes: number;
+  totalBytes: number;
+};
+
+export type ApkUpdateInstallResponse = {
+  status: ApkUpdateInstallResult;
+  message?: string;
+};
+
+type ApkUpdateInstallRequest = {
+  downloadUrl: string;
+  fileName: string;
+  expectedDigest: string;
+};
+
 type EdgeEverAppStoreNativeModule = {
   openGooglePlayDetails: (applicationId: string) => Promise<GooglePlayOpenResult | boolean>;
   getGooglePlayUpdate?: () => Promise<GooglePlayUpdateState>;
   startGooglePlayUpdate?: () => Promise<GooglePlayUpdateResult>;
   completeGooglePlayUpdate?: () => Promise<boolean>;
-  addListener: (event: "onGooglePlayUpdate", listener: (state: GooglePlayUpdateState) => void) => { remove: () => void };
+  downloadAndInstallApk?: (
+    downloadUrl: string,
+    fileName: string,
+    expectedDigest: string
+  ) => Promise<ApkUpdateInstallResponse>;
+  addListener: {
+    (event: "onGooglePlayUpdate", listener: (state: GooglePlayUpdateState) => void): { remove: () => void };
+    (event: "onApkUpdateProgress", listener: (progress: ApkUpdateProgress) => void): { remove: () => void };
+  };
 };
 
 export type GooglePlayUpdateState = {
@@ -48,6 +82,36 @@ export const googlePlayUpdates = {
       const module = requireNativeModule<EdgeEverAppStoreNativeModule>("EdgeEverAppStore");
       return module.getGooglePlayUpdate
         ? module.addListener("onGooglePlayUpdate", listener)
+        : { remove() {} };
+    } catch {
+      return { remove() {} };
+    }
+  },
+};
+
+// Same compatibility rule as Play: an older binary without the native APK updater
+// reports "unsupported" so the JS layer can fall back to the GitHub release page.
+export const apkUpdates = {
+  async downloadAndInstall(request: ApkUpdateInstallRequest): Promise<ApkUpdateInstallResponse> {
+    try {
+      const nativeModule = requireNativeModule<EdgeEverAppStoreNativeModule>("EdgeEverAppStore");
+      if (!nativeModule.downloadAndInstallApk) {
+        return { status: "unsupported" };
+      }
+      return await nativeModule.downloadAndInstallApk(
+        request.downloadUrl,
+        request.fileName,
+        request.expectedDigest
+      );
+    } catch {
+      return { status: "unsupported" };
+    }
+  },
+  subscribeProgress(listener: (progress: ApkUpdateProgress) => void): { remove: () => void } {
+    try {
+      const module = requireNativeModule<EdgeEverAppStoreNativeModule>("EdgeEverAppStore");
+      return module.downloadAndInstallApk
+        ? module.addListener("onApkUpdateProgress", listener)
         : { remove() {} };
     } catch {
       return { remove() {} };

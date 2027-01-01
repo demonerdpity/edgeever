@@ -68,6 +68,57 @@ test("rejects invalid release responses instead of claiming the app is current",
   })))).rejects.toThrow("exactly one Android APK");
 });
 
+test("falls back to recent formal releases when the latest release has no Android APK", async () => {
+  const requestedUrls: string[] = [];
+  const apkRelease = (tagName: string, extra: Record<string, unknown> = {}) => ({
+    ...extra,
+    assets: [{
+      browser_download_url: `https://github.com/demonerdpity/edgeever/releases/download/${tagName}/edgeever-android-v${tagName.replace(/^v/, "")}-arm64-v8a.apk`,
+      digest: `sha256:${"b".repeat(64)}`,
+      name: `edgeever-android-v${tagName.replace(/^v/, "")}-arm64-v8a.apk`,
+      size: 48_000_000,
+    }],
+    tag_name: tagName,
+  });
+
+  const release = await findNewerMobileRelease("2.85.4", async (input) => {
+    const url = String(input);
+    requestedUrls.push(url);
+    if (url.endsWith("/releases/latest")) {
+      return new Response(JSON.stringify({
+        assets: [{
+          browser_download_url: "https://github.com/demonerdpity/edgeever/releases/download/v2.85.8/EdgeEver-Setup-2.85.8.exe",
+          digest: `sha256:${"c".repeat(64)}`,
+          name: "EdgeEver-Setup-2.85.8.exe",
+          size: 96_000_000,
+        }],
+        draft: false,
+        prerelease: false,
+        tag_name: "v2.85.8",
+      }), { headers: { "Content-Type": "application/json" }, status: 200 });
+    }
+    return new Response(JSON.stringify([
+      apkRelease("v2.85.8", { draft: true }),
+      apkRelease("v2.85.7", { prerelease: true }),
+      { assets: [], draft: false, prerelease: false, tag_name: "v2.85.6" },
+      apkRelease("v2.85.5", { draft: false, prerelease: false }),
+      apkRelease("v2.85.2", { draft: false, prerelease: false }),
+    ]), { headers: { "Content-Type": "application/json" }, status: 200 });
+  });
+
+  expect(requestedUrls).toEqual([
+    "https://api.github.com/repos/demonerdpity/edgeever/releases/latest",
+    "https://api.github.com/repos/demonerdpity/edgeever/releases?per_page=10",
+  ]);
+  expect(release).toEqual({
+    digest: `sha256:${"b".repeat(64)}`,
+    downloadUrl: "https://github.com/demonerdpity/edgeever/releases/download/v2.85.5/edgeever-android-v2.85.5-arm64-v8a.apk",
+    fileName: "edgeever-android-v2.85.5-arm64-v8a.apk",
+    size: 48_000_000,
+    version: "2.85.5",
+  });
+});
+
 test("offers the latest GitHub Release as the manual update destination", () => {
   expect(ANDROID_INSTALL_UPDATE_SOURCES).toEqual([
     {

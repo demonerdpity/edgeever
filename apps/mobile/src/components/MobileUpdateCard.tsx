@@ -10,21 +10,27 @@ import { useMobileTheme, resolveMobileThemeStyles } from "../lib/mobile-theme";
 export const MobileUpdateCard = () => {
   const { resolvedLocale } = useMobileLocale();
   const { resolvedTheme, appPalette } = useMobileTheme();
-  const { checkForUpdate, hasUpdate, isSupported, openUpdate, status, updateKind } = useMobileUpdate();
+  const { availableVersion, checkForUpdate, downloadProgress, hasUpdate, isSupported, openUpdate, status, updateKind } = useMobileUpdate();
   const busy = status === "checking" || status === "downloading";
   const styles = resolveMobileThemeStyles(baseStyles, resolvedTheme, appPalette);
+  const updateCopy = getMobileCatalog(resolvedLocale).mobile.update;
   const checkLabel = status === "checking"
-    ? getMobileCatalog(resolvedLocale).mobile.update.checking
-    : getMobileCatalog(resolvedLocale).mobile.update.checkForUpdates;
+    ? updateCopy.checking
+    : updateCopy.checkForUpdates;
+  const installLabel = availableVersion ? `${updateCopy.downloadUpdate} v${availableVersion}` : updateCopy.downloadUpdate;
   const openLabel = status === "downloading"
-    ? getMobileCatalog(resolvedLocale).mobile.update.downloadingUpdate
+    ? downloadProgress !== null
+      ? `${updateCopy.downloadingUpdate} ${downloadProgress}%`
+      : updateCopy.downloadingUpdate
     : status === "ready"
-      ? getMobileCatalog(resolvedLocale).mobile.update.restartToApply
-      : updateKind === "ota"
-        ? getMobileCatalog(resolvedLocale).mobile.update.downloadUpdate
-        : updateKind === "play"
-          ? getMobileCatalog(resolvedLocale).mobile.update.updateWithGooglePlay
-          : getMobileCatalog(resolvedLocale).mobile.update.chooseSource;
+      ? updateCopy.restartToApply
+      : updateKind === "install"
+        ? installLabel
+        : updateKind === "ota"
+          ? updateCopy.downloadUpdate
+          : updateKind === "play"
+            ? updateCopy.updateWithGooglePlay
+            : updateCopy.chooseSource;
 
   return (
     <View style={styles.card}>

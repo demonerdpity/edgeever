@@ -3,7 +3,7 @@ import Constants from "expo-constants";
 import { AppState, Linking, Platform, type AppStateStatus } from "react-native";
 import * as Updates from "expo-updates";
 import { Alert } from "../components/LocalizedText";
-import { googlePlayUpdates, openGooglePlayDetails } from "../../modules/edgeever-app-store";
+import { apkUpdates, googlePlayUpdates, openGooglePlayDetails } from "../../modules/edgeever-app-store";
 import { MobilePlayUpdate } from "./mobile-play-update";
 import { useMobileLocale, getMobileCatalog, formatMobileCopy } from "./mobile-locale";
 import {
@@ -20,7 +20,9 @@ type MobileUpdateStatus = "idle" | "checking" | "available" | "downloading" | "r
 export type MobileUpdateKind = "install" | "ota" | "play";
 
 type MobileUpdateContextValue = {
+  availableVersion: string | null;
   checkForUpdate: () => Promise<void>;
+  downloadProgress: number | null;
   hasUpdate: boolean;
   installedVersion: string | null;
   isSupported: boolean;
@@ -30,7 +32,9 @@ type MobileUpdateContextValue = {
 };
 
 const MobileUpdateContext = createContext<MobileUpdateContextValue>({
+  availableVersion: null,
   checkForUpdate: async () => undefined,
+  downloadProgress: null,
   hasUpdate: false,
   installedVersion: null,
   isSupported: false,
@@ -43,6 +47,7 @@ const MobileUpdateAvailableContext = createContext(false);
 export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
   const { resolvedLocale } = useMobileLocale();
   const [installRelease, setInstallRelease] = useState<MobileRelease | null>(null);
+  const [downloadProgress, setDownloadProgress] = useState<number | null>(null);
   const [status, setStatus] = useState<MobileUpdateStatus>("idle");
   const [updateKind, setUpdateKind] = useState<MobileUpdateKind | null>(null);
   const activeCheckRef = useRef<Promise<void> | null>(null);
@@ -155,11 +160,6 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
     const check = (async () => {
       try {
         setStatus("checking");
-        const canPrompt = userInitiated ? undefined : () => AppState.currentState !== "background";
-        if (Platform.OS === "android" && await playUpdate.check(canPrompt)) {
-          return;
-        }
-
         if (Platform.OS === "android") {
           try {
             if (!installedVersion) {
@@ -175,14 +175,6 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
           } catch {
             // Fall back to Expo's in-app update check when the release API is unavailable.
           }
-          // Play can publish before GitHub. A failed native flow must still leave
-          // manual destinations available even when the release API has no update.
-          if (playUpdate.hasKnownUpdate) {
-            setInstallRelease(null);
-            setUpdateKind("install");
-            setStatus("available");
-            return;
-          }
         }
 
         const result = Updates.isEnabled ? await Updates.checkForUpdateAsync() : { isAvailable: false };
@@ -191,6 +183,10 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
           setInstallRelease(null);
           setUpdateKind(null);
           setStatus("idle");
+          if (userInitiated) {
+            const updateCopy = getMobileCatalog(resolvedLocale).mobile.update;
+            Alert.alert(updateCopy.none, updateCopy.noneHint);
+          }
           return;
         }
 
@@ -208,7 +204,7 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
       activeCheckRef.current = null;
     });
     return check;
-  }, [resolvedLocale, installedVersion, isSupported, playUpdate]);
+  }, [resolvedLocale, installedVersion, isSupported]);
 
   const completePlayUpdate = useCallback(async () => {
     if (await googlePlayUpdates.complete()) return;
@@ -227,6 +223,14 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
     const subscription = googlePlayUpdates.subscribe(playUpdate.receive);
     return () => subscription.remove();
   }, [isSupported, playUpdate]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    const subscription = apkUpdates.subscribeProgress((progress) => {
+      setDownloadProgress(progress.progress);
+    });
+    return () => subscription.remove();
+  }, []);
 
   const readyPromptVersionRef = useRef<number | null>(null);
   useEffect(() => {
@@ -253,14 +257,7 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
     const timer = setTimeout(attemptAutomaticCheck, 1_500);
     const subscription = AppState.addEventListener("change", (nextState: AppStateStatus) => {
       if (nextState === "active") {
-        if (Platform.OS === "android" && isSupported) {
-          // Recover downloads even during the normal six-hour check cooldown.
-          void playUpdate.check().then((handled) => {
-            if (!handled || playUpdate.state.status === "available") attemptAutomaticCheck();
-          });
-        } else {
-          attemptAutomaticCheck();
-        }
+        attemptAutomaticCheck();
       }
     });
 
@@ -268,7 +265,73 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
       clearTimeout(timer);
       subscription.remove();
     };
-  }, [isSupported, playUpdate, runCheck]);
+  }, [isSupported, runCheck]);
+
+  const installAndroidRelease = async (release: MobileRelease): Promise<void> => {
+    const zh = resolvedLocale.startsWith("zh");
+    const github = ANDROID_INSTALL_UPDATE_SOURCES.find((source) => source.id === "github");
+    setStatus("downloading");
+    setDownloadProgress(0);
+    const result = await apkUpdates.downloadAndInstall({
+      downloadUrl: release.downloadUrl,
+      fileName: release.fileName,
+      expectedDigest: release.digest,
+    });
+    setDownloadProgress(null);
+    setStatus("available");
+
+    if (result.status === "launched") {
+      return;
+    }
+    if (result.status === "permission-required") {
+      Alert.alert(
+        zh ? "需要安装权限" : "Install permission required",
+        zh
+          ? "请开启「允许来自此来源的应用」授权后返回，再次点击更新按钮即可直接安装（安装包已缓存，无需重新下载）。"
+          : "Allow installing from this source, then come back and tap update again to install. The APK is already cached, so it will not be downloaded again."
+      );
+      return;
+    }
+    if (result.status === "signature-mismatch") {
+      Alert.alert(
+        zh ? "安装包签名不一致" : "Signature mismatch",
+        zh
+          ? "新版本安装包与当前已安装应用的签名不一致，无法直接覆盖安装。"
+          : "The new package is not signed by the same key as the installed app, so it cannot be installed over it.",
+        [
+          { style: "cancel", text: zh ? "取消" : "Cancel" },
+          ...(github ? [{
+            icon: "github" as const,
+            onPress: () => openManualUpdateSource(github),
+            text: zh ? "浏览器下载" : "Download in browser",
+          }] : []),
+        ]
+      );
+      return;
+    }
+    Alert.alert(
+      zh ? "更新失败" : "Update failed",
+      result.message
+        ? `${zh ? "下载或安装更新失败：" : "Could not download or install the update: "}${result.message}`
+        : zh
+          ? "下载或安装更新失败，请重试或从 GitHub 下载。"
+          : "Could not download or install the update. Try again or download it from GitHub.",
+      [
+        { style: "cancel", text: zh ? "取消" : "Cancel" },
+        ...(github ? [{
+          icon: "github" as const,
+          onPress: () => openManualUpdateSource(github),
+          text: zh ? "从 GitHub 下载" : "Download from GitHub",
+        }] : []),
+        {
+          onPress: () => {
+            void installAndroidRelease(release);
+          },
+          text: zh ? "重试" : "Retry",
+        },
+      ]
+    );
+  };
 
   const openUpdate = useCallback(async () => {
     if (updateKind === "play") {
@@ -284,7 +347,11 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
       if (Platform.OS !== "android") {
         return;
       }
-      openInstallUpdateOptions(installRelease);
+      if (installRelease) {
+        await installAndroidRelease(installRelease);
+      } else {
+        openInstallUpdateOptions(null);
+      }
       return;
     }
 
@@ -337,11 +404,14 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
   }, [completePlayUpdate, resolvedLocale, installRelease, isSupported, openInstallUpdateOptions, playUpdate, status, updateKind]);
 
   const hasUpdate = status === "available" || status === "ready" || status === "downloading";
+  const availableVersion = installRelease?.version ?? null;
   const value = useMemo<MobileUpdateContextValue>(
     () => ({
+      availableVersion,
       checkForUpdate: () => {
         return runCheck(true);
       },
+      downloadProgress,
       hasUpdate,
       installedVersion,
       isSupported,
@@ -349,7 +419,7 @@ export const MobileUpdateProvider = ({ children }: { children: ReactNode }) => {
       status,
       updateKind,
     }),
-    [hasUpdate, installedVersion, isSupported, openUpdate, runCheck, status, updateKind]
+    [availableVersion, downloadProgress, hasUpdate, installedVersion, isSupported, openUpdate, runCheck, status, updateKind]
   );
 
   return (

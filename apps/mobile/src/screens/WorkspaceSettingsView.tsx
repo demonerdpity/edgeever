@@ -585,25 +585,31 @@ const SystemInfoCard = ({
   sync?: MobileSyncDiagnostics;
 }) => {
   const [copied, setCopied] = useState(false);
-  const { checkForUpdate, hasUpdate, openUpdate, status, updateKind } = useMobileUpdate();
+  const { availableVersion, checkForUpdate, downloadProgress, hasUpdate, openUpdate, status, updateKind } = useMobileUpdate();
   const localePreference = useMobileLocalePreference();
   const locale = getResolvedMobileLocale(localePreference);
   const copy = getMobileSystemInfoText(localePreference);
+  const updateCopy = getMobileCatalog(locale).mobile.update;
   const infoGroups = getMobileSystemInfoGroups(localePreference, { connectionState, instance, instanceUrl, sync });
   const checking = status === "checking";
   const downloading = status === "downloading";
   const checkLabel = checking
-    ? getMobileCatalog(locale).mobile.update.checking
-    : getMobileCatalog(locale).mobile.update.checkForUpdates;
+    ? updateCopy.checking
+    : updateCopy.checkForUpdates;
+  const installLabel = availableVersion ? `${updateCopy.downloadUpdate} v${availableVersion}` : updateCopy.downloadUpdate;
   const openUpdateLabel = downloading
-    ? getMobileCatalog(locale).mobile.update.downloading
+    ? downloadProgress !== null
+      ? `${updateCopy.downloading} ${downloadProgress}%`
+      : updateCopy.downloading
     : status === "ready"
-      ? getMobileCatalog(locale).mobile.update.restartToApply
+      ? updateCopy.restartToApply
       : updateKind === "ota"
-        ? getMobileCatalog(locale).mobile.update.downloadUpdate
-        : updateKind === "play"
-          ? getMobileCatalog(locale).mobile.update.updateWithGooglePlay
-        : copy.openUpdate;
+        ? updateCopy.downloadUpdate
+        : updateKind === "install"
+          ? installLabel
+          : updateKind === "play"
+            ? updateCopy.updateWithGooglePlay
+            : copy.openUpdate;
 
   const copySystemInfo = async () => {
     await Clipboard.setStringAsync(infoGroups
@@ -628,9 +634,7 @@ const SystemInfoCard = ({
         >
           {downloading
             ? <ActivityIndicator color="#ffffff" size="small" />
-            : updateKind === "install"
-              ? <ExternalLink color="#ffffff" size={16} />
-              : <RefreshCw color="#ffffff" size={16} />}
+            : <RefreshCw color="#ffffff" size={16} />}
           <Text style={localStyles.systemPrimaryPillText}>{openUpdateLabel}</Text>
         </Pressable>
       ) : null}

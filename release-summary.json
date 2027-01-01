@@ -1,28 +1,28 @@
 {
-  "version": "2.85.4",
+  "version": "2.85.5",
   "changes": {
     "en-US": [
-      "Replaced the desktop formatting toolbar row with a clean horizontal open-notes tab bar and removed the bottom-left tabs panel so the left margin stays exclusively for annotations.",
-      "Moved all formatting and insertion actions inside the document via an empty-line trigger, Office-style right-click context menu (icon + label), enhanced selection bubble menu (block conversion, links, math, clear formatting), and Mermaid/D2 slash commands."
+      "Enabled signed one-click in-app updates on Windows desktop using a dedicated Fork Ed25519 release signing key and automated latest-windows.json.sig generation in CI.",
+      "Enabled direct one-click in-app APK updates on Android (no Google Play required) with permanent Fork APK signing, live download progress, SHA-256 & certificate verification, and automatic FileProvider system installer handoff."
     ],
     "zh-CN": [
-      "桌面端移除顶部第二行格式工具栏并改为横向「已打开的文档」标签栏，同时移除左下角悬浮标签列表，让正文左侧彻底留白给批注。",
-      "将格式与插入能力融入文档内部：支持空行左侧轻触发钮与正文右键呼出左图标右文字菜单（含剪切/复制/粘贴/撤销重做及全量图表、表格、公式、附件插入），增强划词悬浮菜单（块格式切换、外链/笔记链接、数学公式、清除格式），斜杠菜单同步补齐 Mermaid/D2 图表模板。"
+      "打通 Windows 桌面端应用内一键自动更新：绑定 Fork 专属 Ed25519 更新验签公钥并在 CI 自动签发与审计 latest-windows.json.sig。",
+      "打通 Android 手机端无 Google Play 依赖的应用内一键更新：固定 Fork 永久 APK 签名证书，支持端内直连 GitHub Release 下载（带实时进度）、SHA-256 与同证书一致性校验，并自动唤起系统安装器覆盖安装。"
     ],
     "ja": [
-      "デスクトップ上部の2行目を横並びの開いているノートタブバーに置き換え、左下のタブ欄を削除して左余白を注釈専用にしました。",
-      "空行トリガーと右クリックメニュー（アイコン＋ラベル）、選択バブルメニュー拡張、Mermaid/D2 スラッシュコマンドにより、編集機能をドキュメント内へ統合しました。"
+      "Windows デスクトップ版の署名付きワンクリックアプリ内アップデート（Fork 専用 Ed25519 鍵）を有効化しました。",
+      "Android 版の Google Play 不要なアプリ内直接 APK ダウンロード・検証・システムインストーラー起動によるワンクリック更新を有効化しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Moved desktop formatting into in-document menus and promoted open notes to a clean top tab bar."
+      "Added signed one-click in-app updates for both Windows desktop and Android."
     ],
     "zh-CN": [
-      "桌面端第二行升级为已打开文档标签栏，格式与插入功能下沉至文档内空行/右键/划词菜单，左侧彻底留给批注。"
+      "打通 Windows 桌面端与 Android 手机端应用内一键直接更新。"
     ],
     "ja": [
-      "編集メニューをドキュメント内へ統合し、上部2行目をタブバーに刷新しました。"
+      "Windows と Android のアプリ内ワンクリック更新に対応しました。"
     ]
   }
 }

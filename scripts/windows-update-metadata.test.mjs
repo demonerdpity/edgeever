@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, test } from "bun:test";
+import { WINDOWS_UPDATE_KEY_ID } from "../apps/desktop/src/main/windows-update-trust.mjs";
 import { createWindowsUpdateMetadata } from "./create-windows-update-metadata.mjs";
 import {
   assertWindowsUpdateSigningKey,
@@ -40,7 +41,7 @@ describe("Windows update release metadata", () => {
     try {
       await writeFile(manifestPath, `${JSON.stringify({
         schemaVersion: 1,
-        keyId: "edgeever-windows-update-2026-01",
+        keyId: WINDOWS_UPDATE_KEY_ID,
         version: "1.49.0",
         platform: "win32",
         arch: "x64",
@@ -78,7 +79,7 @@ describe("Windows update release metadata", () => {
     const directory = await mkdtemp(join(tmpdir(), "edgeever-windows-release-audit-"));
     const manifest = {
       schemaVersion: 1,
-      keyId: "edgeever-windows-update-2026-01",
+      keyId: WINDOWS_UPDATE_KEY_ID,
       version: "1.49.0",
       platform: "win32",
       arch: "x64",
@@ -96,7 +97,7 @@ describe("Windows update release metadata", () => {
       await writeFile(join(directory, "latest-windows.json.sig"), `${JSON.stringify({
         schemaVersion: 1,
         keyId: manifest.keyId,
-        signature: "Itc3UD0G6Hn6BWdk9qlJ4SoqAUDn8efi1VRVUWDtA3Ip5+gwpAj7HxElxM6D/GXcAlHFxnVv19soEWxlfZLCDA==",
+        signature: "XUptw8x+0wQHdlRW08BYhcuaVXcscQV1OU6/asmAmOQARASfZKTa6YKBgDHH41F4FGB4lFPgsJCvpA4WaWlkAg==",
       })}\n`);
       await writeFile(join(directory, "latest.yml"), [
         `version: ${manifest.version}`,

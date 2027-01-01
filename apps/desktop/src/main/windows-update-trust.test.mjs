@@ -35,7 +35,7 @@ const updateInfo = {
 
 const signedFixture = () => {
   const bytes = Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`);
-  const signature = "xwcw1GUseqShVHcQHKZFL1qOSKX4uPN3mfiPU2SNyVbkkEr7HpLF+Uu9gpnhNNqLvBqsuHioah19gjsDlBvbDA==";
+  const signature = "XUptw8x+0wQHdlRW08BYhcuaVXcscQV1OU6/asmAmOQARASfZKTa6YKBgDHH41F4FGB4lFPgsJCvpA4WaWlkAg==";
   return {
     manifestBytes: bytes,
     signatureBytes: Buffer.from(`${JSON.stringify({ schemaVersion: 1, keyId: WINDOWS_UPDATE_KEY_ID, signature })}\n`),
