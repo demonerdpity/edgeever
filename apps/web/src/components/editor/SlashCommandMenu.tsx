@@ -1,4 +1,4 @@
-import { forwardRef, type ComponentType } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Extension, type Editor, type Range } from "@tiptap/core";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
@@ -27,6 +27,7 @@ import {
   PenTool,
   Pilcrow,
   Quote,
+  Search,
   Sigma,
   Table,
 } from "lucide-react";
@@ -199,61 +200,161 @@ export type SlashCommandMenuHandle = CommandSuggestionMenuHandle;
 const GROUP_ORDER: SlashCommandGroup[] = ["suggested", "basic", "insert"];
 
 export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandMenuProps>(
-  ({ command, items, labels }, ref) => {
+  ({ command, editor, items, labels, range }, ref) => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    const [localQuery, setLocalQuery] = useState("");
+    const [pinyinResult, setPinyinResult] = useState<{ query: string; items: SlashCommandItem[] } | null>(null);
+    const allItems = useMemo(() => createSlashCommandItems(labels), [labels]);
+    const trimmedLocalQuery = localQuery.trim();
+    const literalLocalItems = useMemo(
+      () => (trimmedLocalQuery ? filterSlashCommandItems(allItems, localQuery) : null),
+      [allItems, localQuery, trimmedLocalQuery],
+    );
+    const wantsPinyin = Boolean(
+      trimmedLocalQuery
+      && literalLocalItems?.length === 0
+      && /[a-z].*[a-z]/u.test(trimmedLocalQuery.toLowerCase()),
+    );
+
+    useEffect(() => {
+      if (!wantsPinyin) return;
+      let cancelled = false;
+      void searchSlashCommandItems(allItems, localQuery).then((matched) => {
+        if (!cancelled) setPinyinResult({ query: localQuery, items: matched });
+      });
+      return () => { cancelled = true; };
+    }, [allItems, localQuery, wantsPinyin]);
+
+    const displayItems = useMemo(() => {
+      if (!trimmedLocalQuery) return items;
+      if (wantsPinyin && pinyinResult?.query === localQuery) return pinyinResult.items;
+      return literalLocalItems ?? items;
+    }, [items, literalLocalItems, localQuery, pinyinResult, trimmedLocalQuery, wantsPinyin]);
+
     const {
       listRef,
       selectedItem,
       pointerSelectionDisabled,
+      handleNavigationKey,
       handleValueChange,
       handlePointerMove,
     } = useCommandSuggestionMenu({
-      items,
+      items: displayItems,
       command,
       ref,
     });
 
+    const dismissMenu = useCallback((deleteTrigger: boolean) => {
+      if (!editor || editor.isDestroyed) return;
+      if (deleteTrigger && range) {
+        editor.chain().focus().deleteRange(range).run();
+        return;
+      }
+      editor.view.dispatch(editor.state.tr.setMeta(slashCommandPluginKey, { exit: true }));
+      editor.commands.focus();
+    }, [editor, range]);
+
+    // Move focus into the menu's own search input as soon as `/` opens it,
+    // so typing filters commands without polluting the note body.
+    useEffect(() => {
+      const frame = requestAnimationFrame(() => {
+        searchInputRef.current?.focus({ preventScroll: true });
+      });
+      return () => cancelAnimationFrame(frame);
+    }, []);
+
+    useEffect(() => {
+      if (!editor || editor.isDestroyed) return;
+      const handleOutsidePointerDown = (event: MouseEvent) => {
+        if (containerRef.current?.contains(event.target as Node)) return;
+        editor.view.dispatch(editor.state.tr.setMeta(slashCommandPluginKey, { exit: true }));
+      };
+      window.addEventListener("mousedown", handleOutsidePointerDown, true);
+      return () => window.removeEventListener("mousedown", handleOutsidePointerDown, true);
+    }, [editor]);
+
+    const handleSearchKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        handleNavigationKey(event.nativeEvent);
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissMenu(false);
+        return;
+      }
+      if (event.key === "Backspace" && localQuery.length === 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        dismissMenu(true);
+      }
+    };
+
     return (
-      <Command
-        aria-label={labels.menu}
-        className="w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 shadow-2xl ring-1 ring-slate-950/5"
-        disablePointerSelection={pointerSelectionDisabled}
-        shouldFilter={false}
-        value={selectedItem?.id}
-        onPointerMove={handlePointerMove}
-        onValueChange={handleValueChange}
-      >
-        <CommandList ref={listRef} className="max-h-[min(24rem,60dvh)] p-1.5">
-          <CommandEmpty>{labels.empty}</CommandEmpty>
-          {GROUP_ORDER.map((group) => {
-            const groupItems = items.filter((item) => item.group === group);
-            return groupItems.length ? (
-              <CommandGroup key={group} heading={labels.groups[group]}>
-                {groupItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <CommandItem
-                      key={item.id}
-                      value={item.id}
-                      keywords={item.keywords}
-                      className={COMMAND_ITEM_STRONG_SELECTED_CLASS_NAME}
-                      onMouseDown={(event) => event.preventDefault()}
-                      onSelect={() => command(item)}
-                    >
-                      <Icon className="h-4 w-4 shrink-0 text-slate-500" />
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      <CommandShortcut className="font-mono tracking-normal">/{item.command}</CommandShortcut>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ) : null;
-          })}
-        </CommandList>
-        <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-xs text-slate-400">
-          <span>↑↓ · Enter</span>
-          <span>{labels.close} · Esc</span>
-        </div>
-      </Command>
+      <div ref={containerRef}>
+        <Command
+          aria-label={labels.menu}
+          className="w-[min(22rem,calc(100vw-1.5rem))] rounded-xl border border-slate-200 shadow-2xl ring-1 ring-slate-950/5"
+          disablePointerSelection={pointerSelectionDisabled}
+          shouldFilter={false}
+          value={selectedItem?.id}
+          onPointerMove={handlePointerMove}
+          onValueChange={handleValueChange}
+        >
+          <div className="shrink-0 border-b border-slate-100 p-1.5 dark:border-slate-800" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="flex items-center gap-1.5 rounded-lg bg-slate-100/70 px-2 py-1 dark:bg-slate-800/60">
+              <Search className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+              <input
+                ref={searchInputRef}
+                data-slash-command-search=""
+                type="text"
+                value={localQuery}
+                onChange={(event) => setLocalQuery(event.target.value)}
+                onKeyDown={handleSearchKeyDown}
+                placeholder={labels.menu}
+                aria-label={labels.menu}
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100"
+              />
+            </div>
+          </div>
+          <CommandList ref={listRef} className="max-h-[min(24rem,60dvh)] p-1.5">
+            <CommandEmpty>{labels.empty}</CommandEmpty>
+            {GROUP_ORDER.map((group) => {
+              const groupItems = displayItems.filter((item) => item.group === group);
+              return groupItems.length ? (
+                <CommandGroup key={group} heading={labels.groups[group]}>
+                  {groupItems.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <CommandItem
+                        key={item.id}
+                        value={item.id}
+                        keywords={item.keywords}
+                        className={COMMAND_ITEM_STRONG_SELECTED_CLASS_NAME}
+                        onMouseDown={(event) => event.preventDefault()}
+                        onSelect={() => command(item)}
+                      >
+                        <Icon className="h-4 w-4 shrink-0 text-slate-500" />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        <CommandShortcut className="font-mono tracking-normal">/{item.command}</CommandShortcut>
+                      </CommandItem>
+                    );
+                  })}
+                </CommandGroup>
+              ) : null;
+            })}
+          </CommandList>
+          <div className="flex items-center justify-between border-t border-slate-100 px-3 py-2 text-xs text-slate-400">
+            <span>↑↓ · Enter</span>
+            <span>{labels.close} · Esc</span>
+          </div>
+        </Command>
+      </div>
     );
   },
 );

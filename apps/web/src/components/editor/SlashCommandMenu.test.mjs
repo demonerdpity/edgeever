@@ -214,6 +214,11 @@ describe("slash command menu", () => {
         await new Promise((resolve) => setTimeout(resolve, 0));
       });
 
+      let searchInputFocused = false;
+      window.HTMLInputElement.prototype.focus = function focus() {
+        searchInputFocused = this.hasAttribute("data-slash-command-search");
+      };
+
       await act(async () => {
         root.render(createElement(SlashCommandMenu, {
           ref: menuRef,
@@ -223,6 +228,7 @@ describe("slash command menu", () => {
         }));
       });
       await flushFrame();
+      expect(searchInputFocused).toBe(true);
       scrolled.length = 0;
 
       // ArrowDown from "ai" (index 0) to "paragraph" (first item in "basic" group)

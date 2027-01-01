@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ANNOTATION_MARK_CLASS, collectDocumentAnnotations } from "@edgeever/shared";
 import { cn } from "@/lib/utils";
@@ -272,38 +273,42 @@ export const EditorAnnotationRail = ({
                 </div>
               </div>
             ) : (
-              <>
+              <div className="flex items-start gap-1.5">
                 <button
                   type="button"
-                  className="block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
+                  className="block min-w-0 flex-1 whitespace-pre-wrap break-words text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20"
                   aria-label={t("editorToolbar.annotationCardLabel", { comment })}
                   onClick={() => onClose(card.id)}
                 >
                   {comment}
                 </button>
-                <div className="absolute right-1 top-1 hidden items-center gap-0.5 group-hover:flex">
+                <div className="flex shrink-0 items-center gap-0.5 pt-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                   <button
                     type="button"
-                    className="rounded px-1 text-[11px] text-slate-500 hover:text-slate-900"
+                    title={t("editorToolbar.annotationEdit")}
+                    aria-label={t("editorToolbar.annotationEdit")}
+                    className="flex h-5 w-5 items-center justify-center rounded text-slate-400 transition-colors hover:bg-[var(--workspace-hover)] hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 dark:hover:text-slate-100"
                     onClick={(event) => {
                       event.stopPropagation();
                       startEditing(card.id);
                     }}
                   >
-                    {t("editorToolbar.annotationEdit")}
+                    <Pencil className="h-3 w-3" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
-                    className="rounded px-1 text-[11px] text-slate-500 hover:text-slate-900"
+                    title={t("editorToolbar.annotationDelete")}
+                    aria-label={t("editorToolbar.annotationDelete")}
+                    className="flex h-5 w-5 items-center justify-center rounded text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/20 dark:hover:bg-rose-950/50 dark:hover:text-rose-400"
                     onClick={(event) => {
                       event.stopPropagation();
                       onDelete(card.id);
                     }}
                   >
-                    {t("editorToolbar.annotationDelete")}
+                    <Trash2 className="h-3 w-3" aria-hidden="true" />
                   </button>
                 </div>
-              </>
+              </div>
             )}
           </div>
         );

@@ -1,25 +1,28 @@
 {
-  "version": "2.85.6",
+  "version": "2.85.7",
   "changes": {
     "en-US": [
-      "Added an auto-focused search input with real-time Chinese/English/keyword/pinyin filtering and keyboard navigation (ArrowUp/ArrowDown/Enter/Esc) to the in-document empty-line and right-click action menu."
+      "Added an auto-focused search input at the top of the / slash command menu so typing filters commands inside the popup without polluting the note body, supporting ArrowUp/ArrowDown/Enter/Esc and Backspace dismissal.",
+      "Replaced the overlapping Edit/Delete text buttons on margin annotation cards with clean side-aligned Pencil and Trash icons that never collide with annotation text."
     ],
     "zh-CN": [
-      "文档内空行「-」与正文右键呼出菜单新增顶部固定搜索框，呼出后光标默认自动聚焦在搜索框内，支持中英文、命令别名及拼音实时筛选，并支持方向键切换、回车执行与 Esc 关闭回焦点。"
+      "「/」斜杠命令菜单顶部新增自动聚焦搜索框：输入「/」呼出后光标直接落在菜单搜索框内，支持中英文/别名/拼音实时筛选且不污染正文，支持方向键选择、回车执行、Esc 关闭及空框退格删除「/」。",
+      "左侧批注卡片的「编辑 / 删除」改为右侧独立排列的极简图标（铅笔与垃圾桶），彻底不与批注文字重叠打架。"
     ],
     "ja": [
-      "ドキュメント内の空行・右クリックメニューに自動フォーカスの検索欄（日本語・英語・キーワード・ピンイン対応およびキーボード操作）を追加しました。"
+      "「/」スラッシュメニュー上部に自動フォーカスの検索欄を追加し、本文を汚さずにコマンドを絞り込めるようにしました。",
+      "注釈カードの編集・削除ボタンをテキストと重ならないアイコンボタンに変更しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added auto-focused search filtering and keyboard navigation to the in-document action menu."
+      "Added auto-focused search to the / slash menu and clean icon actions on annotation cards."
     ],
     "zh-CN": [
-      "文档内呼出菜单新增默认聚焦搜索框与键盘筛选导航。"
+      "「/」斜杠菜单新增默认聚焦搜索框，批注卡片编辑/删除改为不遮挡文字的独立图标。"
     ],
     "ja": [
-      "ドキュメント内メニューに自動フォーカス検索とキーボード操作を追加しました。"
+      "スラッシュメニューに自動フォーカス検索を追加し、注釈カードの操作をアイコン化しました。"
     ]
   }
 }

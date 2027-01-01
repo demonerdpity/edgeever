@@ -163,6 +163,7 @@ export const useCommandSuggestionMenu = <T extends { id: string }>({
     listRef: menu.listRef,
     selectedItem: menu.selectedItem,
     pointerSelectionDisabled: menu.pointerSelectionDisabled,
+    handleNavigationKey: menu.handleNavigationKey,
     handleValueChange: menu.handleValueChange,
     handlePointerMove: menu.handlePointerMove,
   };
