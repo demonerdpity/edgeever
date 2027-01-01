@@ -108,7 +108,17 @@ jobs:
             chmod 600 "${key_file}"
             EDGE_EVER_WINDOWS_UPDATE_SIGNING_KEY="${key_file}" \
               node scripts/sign-windows-update-manifest.mjs release/desktop/latest-windows.json
-            node scripts/verify-windows-update-release.mjs release/desktop
+            audit_dir="$RUNNER_TEMP/win-release-audit"
+            rm -rf "${audit_dir}" && mkdir -p "${audit_dir}"
+            cp \
+              "release/desktop/EdgeEver-${version}-windows-x64.exe" \
+              "release/desktop/latest.yml" \
+              "release/desktop/latest-windows.json" \
+              "release/desktop/latest-windows.json.sig" \
+              "release/desktop/SHA256SUMS-windows.txt" \
+              "${audit_dir}/"
+            node scripts/verify-windows-update-release.mjs "${audit_dir}"
+            rm -rf "${audit_dir}"
           fi
 
       - name: Upload Windows artifacts
