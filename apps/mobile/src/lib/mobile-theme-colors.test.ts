@@ -18,7 +18,7 @@ describe("mobile theme colors", () => {
   });
 
   test("maps charcoal surfaces, primary buttons, and semantic borders in the default warm palette", () => {
-    expect(resolveMobileThemeColor("#f7f8fa", "dark", "background")).toBe("#161513");
+    expect(resolveMobileThemeColor("#f7f8fa", "dark", "background")).toBe("#141311");
     expect(resolveMobileThemeColor("#ffffff", "dark", "background")).toBe("#23211E");
     expect(resolveMobileThemeColor("#2a3037", "dark", "background")).toBe("#3E3A33");
     expect(resolveMobileThemeColor("#45494e", "dark", "background")).toBe("#3E3A33");
@@ -35,7 +35,7 @@ describe("mobile theme colors", () => {
   test("maps light-mode neutral surfaces and the slate accent onto the warm paper palette", () => {
     expect(resolveMobileThemeColor("#f8fafc", "light", "background")).toBe("#F7F4EE");
     expect(resolveMobileThemeColor("#ffffff", "light", "background")).toBe("#FAF8F3");
-    expect(resolveMobileThemeColor("#e2e8f0", "light", "border")).toBe("#E6E0D5");
+    expect(resolveMobileThemeColor("#e2e8f0", "light", "border")).toBe("#E2DDD3");
     expect(resolveMobileThemeColor("#2a3037", "light")).toBe("#2E2D2A");
     expect(resolveMobileThemeColor("#64748b", "light")).toBe("#575350");
     expect(resolveMobileThemeColor("#12c578", "light", "background")).toBe("#5B7285");
@@ -45,10 +45,10 @@ describe("mobile theme colors", () => {
   test("resolves StyleSheet-shaped records for both light and dark palettes", () => {
     const styles = { card: { backgroundColor: "#ffffff", borderColor: "#e2e8f0", color: "#2a3037" } };
     expect(resolveMobileThemeStyles(styles, "light")).toEqual({
-      card: { backgroundColor: "#FAF8F3", borderColor: "#E6E0D5", color: "#2E2D2A" },
+      card: { backgroundColor: "#FAF8F3", borderColor: "#E2DDD3", color: "#2E2D2A" },
     });
     expect(resolveMobileThemeStyles(styles, "dark")).toEqual({
-      card: { backgroundColor: "#23211E", borderColor: "#33302B", color: "#E8E4DC" },
+      card: { backgroundColor: "#23211E", borderColor: "#2E2C27", color: "#E8E4DC" },
     });
     expect(resolveMobileThemeStyles(styles, "dark", "linear-slate")).toEqual({
       card: { backgroundColor: "#1B1E24", borderColor: "#2A2E38", color: "#E7E9EE" },
@@ -62,7 +62,7 @@ describe("mobile theme colors", () => {
     }> = {
       "claude-warm": {
         light: { canvas: "#F7F4EE", card: "#FAF8F3", accent: "#5B7285" },
-        dark: { canvas: "#161513", card: "#23211E", accent: "#8CA3B8" },
+        dark: { canvas: "#141311", card: "#23211E", accent: "#8CA3B8" },
       },
       "morandi-blue": {
         light: { canvas: "#EFF2F6", card: "#F9FBFD", accent: "#4A7298" },
@@ -105,16 +105,16 @@ describe("mobile theme colors", () => {
   test("claude-warm keeps its warm paper sidebar, border and charcoal text tokens", () => {
     expect(getMobilePaletteColors("light", "claude-warm")).toMatchObject({
       canvas: "#F7F4EE",
-      sidebar: "#F5F2EB",
+      sidebar: "#F7F4EE",
       card: "#FAF8F3",
-      border: "#E6E0D5",
+      border: "#E2DDD3",
       accent: "#5B7285",
       text: "#2E2D2A",
     });
     expect(getMobilePaletteColors("dark", "claude-warm")).toMatchObject({
-      canvas: "#161513",
+      canvas: "#141311",
       card: "#23211E",
-      border: "#33302B",
+      border: "#2E2C27",
       accent: "#8CA3B8",
       text: "#E8E4DC",
     });

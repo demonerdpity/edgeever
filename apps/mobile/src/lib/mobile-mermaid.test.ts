@@ -38,7 +38,7 @@ describe("mobile Mermaid semantic classes", () => {
       const result = injectMobileMermaidSemanticClasses(source, "light", "claude-warm");
       expect(result).toContain("classDef focus fill:#EEF2F5,stroke:#5B7285,stroke-width:2.5px,color:#2E2D2A");
       expect(result).toContain("classDef secondary fill:#EAE4DA,stroke:#D5CFC2,color:#575350");
-      expect(result).toContain("classDef dim fill:#F7F4EE,stroke:#E6E0D5,color:#7D786F");
+      expect(result).toContain("classDef dim fill:#F7F4EE,stroke:#E2DDD3,color:#7D786F");
       expect(result).toContain("classDef external fill:#FAF8F3,stroke:#7D786F,stroke-dasharray:5 5,color:#575350");
       expect(result).toContain("classDef warn fill:#FEF3C7,stroke:#D97706,stroke-width:1.5px,color:#92400E");
       expect(result.startsWith(`${source}\nclassDef focus `)).toBe(true);

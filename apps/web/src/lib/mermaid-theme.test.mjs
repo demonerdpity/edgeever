@@ -49,7 +49,7 @@ describe("official Mermaid theme variables", () => {
     // The Mermaid canvas keeps its own neutral surface; the workspace editor
     // follows the active app palette.
     const globals = readGlobalsCss();
-    expect(globals).toContain("--workspace-editor: #23211e;");
+    expect(globals).toContain("--workspace-editor: #1e1d1a;");
     expect(dark.bg).toBe("#222325");
     expect(dark.line).toBe("#85898f");
     expect(dark.surface).toBe("#2d2f32");

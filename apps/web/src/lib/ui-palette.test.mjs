@@ -67,22 +67,24 @@ describe("application color system", () => {
   });
 
   test("keeps the light workspace on warm paper while preserving text hierarchy", () => {
-    expect(globals).toContain("--workspace-canvas: #f7f4ee;");
-    expect(globals).toContain("--workspace-sidebar: #f5f2eb;");
+    expect(globals).toContain("--workspace-canvas: #eae6de;");
+    expect(globals).toContain("--workspace-sidebar: #f7f4ee;");
     expect(globals).toContain("--workspace-memo-list: #f6f3ec;");
     expect(globals).toContain("--workspace-editor: #f7f4ee;");
-    expect(globals).toContain("--workspace-selection: #e5e8ed;");
-    expect(globals).toContain("--workspace-sidebar-selection: #e5e8ed;");
+    expect(globals).toContain("--workspace-selection: #d6dde8;");
+    expect(globals).toContain("--workspace-sidebar-selection: #d6dde8;");
     expect(globals).toContain("--workspace-selection: var(--workspace-sidebar-selection);");
     expect(globals).not.toContain("--tooltip-fg: #6b726e;");
-    // Panes stay within a hair of each other (no pure-white cut-out), yet the
-    // blue-gray selection still reads clearly on every pane.
-    expect(contrastRatio("#f5f2eb", "#f6f3ec")).toBeGreaterThanOrEqual(1.005);
+    // Panes stay within a hair of each other (no pure-white cut-out), while the
+    // paper blocks clearly separate from the warm gray canvas between them.
+    expect(contrastRatio("#f7f4ee", "#f6f3ec")).toBeGreaterThanOrEqual(1.005);
     expect(contrastRatio("#f6f3ec", "#f7f4ee")).toBeGreaterThanOrEqual(1.005);
-    expect(contrastRatio("#e5e8ed", "#f6f3ec")).toBeGreaterThanOrEqual(1.08);
-    expect(contrastRatio("#e5e8ed", "#f5f2eb")).toBeGreaterThanOrEqual(1.08);
+    expect(contrastRatio("#eae6de", "#f7f4ee")).toBeGreaterThanOrEqual(1.08);
+    // The blue-gray selection still reads clearly on every light pane.
+    expect(contrastRatio("#d6dde8", "#f6f3ec")).toBeGreaterThanOrEqual(1.08);
+    expect(contrastRatio("#d6dde8", "#f7f4ee")).toBeGreaterThanOrEqual(1.08);
     expect(globals).toContain("--color-workspace-canvas: var(--workspace-canvas);");
-    expect(globals).toContain("--workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 40%, white);");
+    expect(globals).toContain("--workspace-hover: #eeebe4;");
     expect(globals).toMatch(/\.edgeever-workspace-sidebar-footer \{\s*background: var\(--workspace-sidebar\);/);
     expect(globals).toContain("--slate-500-rgb: 125 120 111;");
     expect(globals).toContain("--slate-800-rgb: 73 70 64;");
@@ -100,21 +102,21 @@ describe("application color system", () => {
     expect(contrastRatio("#737373", "#ffffff")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio("#2e2d2a", "#f7f4ee")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio("#575350", "#f7f4ee")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#575350", "#f5f2eb")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#575350", "#f7f4ee")).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio("#5b7285", "#f7f4ee")).toBeGreaterThanOrEqual(3);
   });
 
   test("keeps dark workspace surfaces distinct and warm", () => {
-    expect(globals).toContain("--workspace-canvas: #161513;");
-    expect(globals).toContain("--workspace-sidebar: #1c1b18;");
+    expect(globals).toContain("--workspace-canvas: #141311;");
+    expect(globals).toContain("--workspace-sidebar: #1e1d1a;");
     expect(globals).toContain("--workspace-memo-list: #201e1b;");
-    expect(globals).toContain("--workspace-editor: #23211e;");
+    expect(globals).toContain("--workspace-editor: #1e1d1a;");
     expect(globals).toContain("--foreground: 40 12% 89%;");
     expect(globals).toContain("--border: 40 9% 18%;");
     expect(globals).toContain("--amber-300-rgb: 180 83 9;");
     expect(globals).not.toContain("scrollbar-color: rgba(100, 116, 139, 0.18)");
-    expect(contrastRatio("#e8e4dc", "#23211e")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#a3a3a3", "#23211e")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#a0a0a0", "#23211e")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#e8e4dc", "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#a3a3a3", "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#a0a0a0", "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
   });
 });

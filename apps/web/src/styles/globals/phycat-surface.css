@@ -13,16 +13,22 @@
   --phycat-hairline: color-mix(in srgb, var(--workspace-divider) 78%, transparent);
 }
 
-/* --- Seamless editor surface (desktop two/three-pane layout) -------------- */
-/* The article is part of the paper, not a floating card: the memo list and the
- * editor meet at their own hairline, with no white cut-out, radius or shadow. */
+/* --- Paper blocks (desktop two-pane layout) ------------------------------ */
+/* Panes read as separate cream paper blocks laid on a warm gray canvas: a 6px
+ * gap and a 6px frame show the canvas between them, each block carries one
+ * hairline and a small radius, and nothing floats on a shadow. */
 @media (min-width: 1024px) {
-  :root[data-ui-surface="phycat"] .edgeever-workspace-editor {
+  :root[data-ui-surface="phycat"] .edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus) {
+    gap: 6px;
+    padding: 6px;
+    background: var(--workspace-canvas);
+  }
+
+  :root[data-ui-surface="phycat"] .edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus) > :is(.edgeever-workspace-sidebar, .edgeever-workspace-editor) {
     margin: 0;
     overflow: hidden;
-    border: 0;
-    border-radius: 0;
-    background: var(--workspace-editor);
+    border: 1px solid var(--workspace-divider);
+    border-radius: 8px;
     box-shadow: none;
   }
 }
@@ -32,19 +38,15 @@
   border-radius: 8px;
 }
 
-/* Selected rows take a light blue-gray wash with a thin blue-gray left rail. */
+/* Selected rows are a plain blue-gray rounded bar: no rail, no shadow. */
 :root[data-ui-surface="phycat"] .edgeever-workspace-sidebar .edgeever-workspace-selection {
+  border-radius: 6px;
   background: var(--workspace-sidebar-selection);
-  box-shadow: inset 2px 0 0 #a4b2bf;
+  box-shadow: none;
 }
 
 :root[data-ui-surface="phycat"] .edgeever-workspace-sidebar .edgeever-workspace-selection:hover {
   background: color-mix(in srgb, var(--brand-green) 8%, var(--workspace-sidebar-selection));
-}
-
-:root.dark[data-ui-surface="phycat"] .edgeever-workspace-sidebar .edgeever-workspace-selection {
-  background: #2b2e33;
-  box-shadow: inset 2px 0 0 #6b7d8e;
 }
 
 /* Soft vertical guide for nested notebooks and notes. `left` mirrors the
@@ -70,27 +72,48 @@
 :root[data-ui-surface="phycat"] .edgeever-workspace-sidebar [data-notebook-depth="8"]::before { left: 112px; }
 
 /* --- Prose typography ---------------------------------------------------- */
-/* H1 — deep charcoal headline over a single hairline. */
+/* H1 — warm ink headline over a gentle honey-sand fading rule. */
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror h1 {
   padding-bottom: 0.42em;
-  border-bottom: 1px solid var(--workspace-divider);
+  color: #322b24;
+  background-image: linear-gradient(
+    90deg,
+    rgb(186 148 108 / 0.48),
+    rgb(186 148 108 / 0.14) 68%,
+    transparent
+  );
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 100% 1.5px;
 }
 
-/* H2 — faint warm slate wash behind a soft blue-gray rail. */
+:root.dark[data-ui-surface="phycat"] .ProseMirror h1 {
+  color: #eae2d6;
+  background-image: linear-gradient(
+    90deg,
+    rgb(196 166 130 / 0.4),
+    rgb(196 166 130 / 0.1) 68%,
+    transparent
+  );
+}
+
+/* H2 — gently warmer oatmeal paper wash with a muted warm-sand rail. */
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror h2 {
   margin: 1.6rem 0 0.7rem;
   padding: 0.34em 0.8em 0.34em 0.72em;
-  border-left: 3px solid #a4b2bf;
+  color: #352d24;
+  border-left: 3px solid #c5a682;
   border-radius: 5px 8px 8px 5px;
-  background: #efece4;
+  background: #f1e9dc;
 }
 
 :root.dark[data-ui-surface="phycat"] .ProseMirror h2 {
-  border-left-color: #6b7d8e;
-  background: #292825;
+  color: #ebe3d6;
+  border-left-color: #a88d6d;
+  background: #27241e;
 }
 
-/* H3–H6 — small neutral dots, progressively lighter. */
+/* H3–H6 — warm muted-sand dots, progressively lighter. */
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror :is(h3, h4, h5, h6)::before {
   content: "";
   display: inline-block;
@@ -98,20 +121,20 @@
   height: 0.4em;
   margin-inline-end: 0.42em;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--brand-green) 42%, transparent);
+  background: rgb(197 166 130 / 0.72);
   vertical-align: 0.14em;
 }
 
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror h4::before {
-  background: color-mix(in srgb, var(--brand-green) 34%, transparent);
+  background: rgb(197 166 130 / 0.56);
 }
 
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror h5::before {
-  background: color-mix(in srgb, var(--brand-green) 26%, transparent);
+  background: rgb(197 166 130 / 0.42);
 }
 
 :is(:root[data-ui-surface="phycat"], :root.dark[data-ui-surface="phycat"]) .ProseMirror h6::before {
-  background: color-mix(in srgb, var(--brand-green) 18%, transparent);
+  background: rgb(197 166 130 / 0.3);
 }
 
 /* Code blocks — warm paper pane with a hairline border. */

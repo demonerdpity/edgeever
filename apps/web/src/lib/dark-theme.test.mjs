@@ -74,17 +74,17 @@ describe("dark theme contracts", () => {
   test("workspace dark surfaces stay warm and bundled editor themes blend into the canvas", () => {
     const css = readGlobalsCss();
 
-    expect(css).toContain("--workspace-canvas: #161513;");
-    expect(css).toContain("--workspace-sidebar: #1c1b18;");
+    expect(css).toContain("--workspace-canvas: #141311;");
+    expect(css).toContain("--workspace-sidebar: #1e1d1a;");
     expect(css).toContain("--workspace-memo-list: #201e1b;");
-    expect(css).toContain("--workspace-editor: #23211e;");
-    expect(css).toContain("--workspace-selection: #2e2b26;");
+    expect(css).toContain("--workspace-editor: #1e1d1a;");
+    expect(css).toContain("--workspace-selection: #2d3542;");
     expect(css).toContain("--workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 90%, white);");
     expect(css).toContain("--slate-500-rgb: 155 149 139;");
     expect(css).toContain(':not([data-editor-theme="custom"])');
     expect(css).toContain("--editor-theme-bg: var(--workspace-editor);");
-    expect(contrastRatio("#e8e4dc", "#23211e")).toBeGreaterThanOrEqual(4.5);
-    expect(contrastRatio("#a3a3a3", "#23211e")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#e8e4dc", "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio("#a3a3a3", "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
   });
 
   test("dark chrome uses workspace tokens instead of leftover blue-slate", () => {
@@ -107,9 +107,9 @@ describe("dark theme contracts", () => {
       const { tokens } = readDarkThemeTokens(theme);
 
       expect(tokens.bg).toBe("var(--workspace-editor)");
-      expect(contrastRatio(tokens.text, "#23211e")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(tokens.heading, "#23211e")).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio(tokens.accent, "#23211e")).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(tokens.text, "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.heading, "#1e1d1a")).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(tokens.accent, "#1e1d1a")).toBeGreaterThanOrEqual(3);
       expect(contrastRatio(tokens.muted, tokens.soft)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio(tokens["code-text"], tokens["code-bg"])).toBeGreaterThanOrEqual(4.5);
     }

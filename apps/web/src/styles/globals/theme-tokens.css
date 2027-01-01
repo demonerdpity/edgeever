@@ -310,15 +310,17 @@
     --brand-green-800-rgb: 55 73 87;
     --brand-green-900-rgb: 42 57 69;
     --brand-green-950-rgb: 25 34 42;
-    --workspace-canvas: #f7f4ee;
-    --workspace-sidebar: #f5f2eb;
+    /* Paper blocks sit on a warm gray canvas: the canvas is only the gap
+     * between panels, the panels themselves are cream paper. */
+    --workspace-canvas: #eae6de;
+    --workspace-sidebar: #f7f4ee;
     --workspace-memo-list: #f6f3ec;
     --workspace-editor: #f7f4ee;
-    --workspace-divider: #e6e0d5;
+    --workspace-divider: #e2ddd3;
     --workspace-memo-divider: #eae4da;
-    --workspace-selection: #e5e8ed;
-    --workspace-sidebar-selection: #e5e8ed;
-    --workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 40%, white);
+    --workspace-selection: #d6dde8;
+    --workspace-sidebar-selection: #d6dde8;
+    --workspace-hover: #eeebe4;
     --tooltip-bg: color-mix(in srgb, hsl(var(--card)) 92%, white);
     --tooltip-fg: hsl(var(--muted-foreground));
     --tooltip-border: hsl(var(--border));
@@ -681,14 +683,14 @@
   --border: 40 9% 18%;
   --input: 40 9% 18%;
   --ring: 205 18% 56%;
-  --workspace-canvas: #161513;
-  --workspace-sidebar: #1c1b18;
+  --workspace-canvas: #141311;
+  --workspace-sidebar: #1e1d1a;
   --workspace-memo-list: #201e1b;
-  --workspace-editor: #23211e;
-  --workspace-divider: #33302b;
+  --workspace-editor: #1e1d1a;
+  --workspace-divider: #2e2c27;
   --workspace-memo-divider: #383530;
-  --workspace-selection: #2e2b26;
-  --workspace-sidebar-selection: #302d28;
+  --workspace-selection: #2d3542;
+  --workspace-sidebar-selection: #2d3542;
   --workspace-hover: color-mix(in srgb, var(--workspace-sidebar) 90%, white);
   --memo-content-divider-color: #5a564e;
   --tooltip-bg: color-mix(in srgb, hsl(var(--card)) 88%, white);

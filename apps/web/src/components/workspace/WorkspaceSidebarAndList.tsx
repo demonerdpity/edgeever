@@ -244,6 +244,7 @@ export const WorkspaceSidebarAndList = ({
                     selectedMemoNotebookId={queries.selectedMemoNotebookId}
                     defaultMemoNotebookId={queries.defaultMemoNotebookId}
                     onOpenMemo={openMemoInEditor}
+                    onOpenTreeMemo={nav.handleOpenQuickSwitcherMemo}
                     onToggleMemoPin={selectionActions.handleToggleMemoPinned}
                     onTrashMemo={mutations.handleDeleteMemoFromList}
                     onRestoreMemo={mutations.handleRestoreMemoFromList}

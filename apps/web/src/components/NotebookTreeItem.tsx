@@ -96,7 +96,7 @@ const NotebookMemoItem = ({
   memo: MemoSummary;
   depth: number;
   selected: boolean;
-  onOpenMemo: (memoId: string) => void;
+  onOpenMemo: (memo: MemoSummary) => void;
   onToggleMemoPin: (memo: MemoSummary) => void;
   onTrashMemo: (memoId: string) => void;
 }) => {
@@ -106,37 +106,41 @@ const NotebookMemoItem = ({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
+        {/* The indent stays on a transparent wrapper so the selection bar starts at the note icon. */}
         <div
           data-notebook-memo-id={memo.id}
           data-notebook-depth={depth}
-          className={cn(
-            "group relative flex h-8 cursor-pointer select-none items-center gap-1.5 rounded-md px-2 text-xs transition-colors duration-150",
-            selected ? "edgeever-workspace-selection font-medium text-slate-950" : "text-slate-600 hover:bg-slate-50",
-          )}
-          style={{ paddingLeft: `${8 + depth * 14}px` }}
-          draggable
-          role="button"
-          tabIndex={0}
-          aria-current={selected ? "page" : undefined}
-          onClick={() => onOpenMemo(memo.id)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === " ") {
-              event.preventDefault();
-              onOpenMemo(memo.id);
-            }
-          }}
+          className="relative"
+          style={{ paddingLeft: `${8 + depth * 14 + 20}px`, paddingRight: "6px" }}
           onContextMenu={(event) => event.stopPropagation()}
-          onDragStart={(event) => {
-            event.dataTransfer.effectAllowed = "move";
-            event.dataTransfer.setData(MEMO_DRAG_MIME, JSON.stringify([memo.id]));
-            event.dataTransfer.setData("text/plain", label);
-            setMemoDragPreview(event.dataTransfer, label);
-          }}
         >
-          <span className="h-6 w-5 shrink-0" aria-hidden="true" />
-          <MemoTypeIcon memo={memo} className={selected ? "text-slate-700" : "text-slate-400"} />
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          {memo.isPinned ? <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" /> : null}
+          <div
+            className={cn(
+              "group flex h-7 w-full cursor-pointer select-none items-center gap-1.5 rounded-[6px] px-2 text-xs transition-colors duration-150",
+              selected ? "edgeever-workspace-selection font-medium text-slate-950" : "text-slate-700 hover:bg-workspace-hover",
+            )}
+            draggable
+            role="button"
+            tabIndex={0}
+            aria-current={selected ? "page" : undefined}
+            onClick={() => onOpenMemo(memo)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onOpenMemo(memo);
+              }
+            }}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = "move";
+              event.dataTransfer.setData(MEMO_DRAG_MIME, JSON.stringify([memo.id]));
+              event.dataTransfer.setData("text/plain", label);
+              setMemoDragPreview(event.dataTransfer, label);
+            }}
+          >
+            <MemoTypeIcon memo={memo} className={selected ? "text-slate-700" : "text-slate-400"} />
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {memo.isPinned ? <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" aria-hidden="true" /> : null}
+          </div>
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-44 rounded-md border border-slate-200 bg-card py-1 shadow-md">
@@ -212,7 +216,7 @@ export const NotebookTreeItem = ({
   inheritedPublic?: boolean;
   memosByNotebook?: ReadonlyMap<string, MemoSummary[]>;
   selectedMemoId?: string | null;
-  onOpenMemo?: (memoId: string) => void;
+  onOpenMemo?: (memo: MemoSummary) => void;
   onToggleMemoPin?: (memo: MemoSummary) => void;
   onTrashMemo?: (memoId: string) => void;
   onCreateMemo?: (kind?: NoteCreateKind, targetNotebookId?: string | null) => void;
@@ -232,6 +236,10 @@ export const NotebookTreeItem = ({
   const canExpand = hasChildren || (notes.length > 0 && Boolean(onOpenMemo));
   const showsSplitCount = !showDescendantNotes && hasChildren;
   const selected = node.id === selectedNotebookId;
+  // A unified tree shows every note inline, so the folder is only a container
+  // that expands/collapses; the open note is the one selection.
+  const unifiedTreeMode = Boolean(onOpenMemo);
+  const folderSelected = selected && !unifiedTreeMode;
   const isInbox = node.slug === "inbox";
   const VisibilityIcon = node.hiddenFromAllNotes ? Eye : EyeOff;
   const visibilityAction = <>
@@ -337,10 +345,10 @@ export const NotebookTreeItem = ({
             className={cn(
               "group relative flex h-9 cursor-pointer items-center gap-1 rounded-md px-2 text-xs transition-all duration-200 select-none",
               node.rowInverted
-                ? cn("notebook-inverted-row text-white", selected && "notebook-inverted-row-selected")
-                : selected
+                ? cn("notebook-inverted-row text-white", folderSelected && "notebook-inverted-row-selected")
+                : folderSelected
                 ? "edgeever-workspace-selection font-medium text-slate-950"
-                : "text-slate-700 hover:bg-slate-50",
+                : "text-slate-700 hover:bg-workspace-hover",
               dropPosition === "inside" && "ring-2 ring-slate-300",
               dropPosition === "inside" && canExpand && !open && "bg-slate-100"
             )}
@@ -350,9 +358,13 @@ export const NotebookTreeItem = ({
                 return;
               }
 
-              if (onOpenMemo && canExpand) {
-                onOpenChange(node.id, !open);
+              if (unifiedTreeMode) {
+                if (canExpand) {
+                  onOpenChange(node.id, !open);
+                }
+                return;
               }
+
               onSelect(node.id);
             }}
             onContextMenu={(event) => event.stopPropagation()}
@@ -397,14 +409,18 @@ export const NotebookTreeItem = ({
                 className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 type="button"
                 aria-label={showsSplitCount
-                  ? t(selected ? "notebookTree.currentWithSplitCount" : "notebookTree.switchToWithSplitCount", { name: node.name, direct: directMemoCount, total: totalMemoCount })
-                  : t(selected ? "notebookTree.currentWithCount" : "notebookTree.switchToWithCount", { name: node.name, count: showDescendantNotes ? totalMemoCount : directMemoCount })}
-                aria-current={selected ? "page" : undefined}
+                  ? t(folderSelected ? "notebookTree.currentWithSplitCount" : "notebookTree.switchToWithSplitCount", { name: node.name, direct: directMemoCount, total: totalMemoCount })
+                  : t(folderSelected ? "notebookTree.currentWithCount" : "notebookTree.switchToWithCount", { name: node.name, count: showDescendantNotes ? totalMemoCount : directMemoCount })}
+                aria-current={folderSelected ? "page" : undefined}
                 aria-expanded={canExpand ? open : undefined}
                 onClick={() => {
-                  if (onOpenMemo && canExpand) {
-                    onOpenChange(node.id, !open);
+                  if (unifiedTreeMode) {
+                    if (canExpand) {
+                      onOpenChange(node.id, !open);
+                    }
+                    return;
                   }
+
                   onSelect(node.id);
                 }}
                 onKeyDown={(event) => {
@@ -440,10 +456,10 @@ export const NotebookTreeItem = ({
                   }
                 }}
               >
-                <NotebookAppearanceContent notebook={node} selected={selected} />
+                <NotebookAppearanceContent notebook={node} selected={folderSelected} />
                 {publicNotebook ? (
                   <Globe
-                    className={cn("h-3.5 w-3.5 shrink-0", node.rowInverted ? "text-white/80" : selected ? "text-slate-700" : "text-slate-500")}
+                    className={cn("h-3.5 w-3.5 shrink-0", node.rowInverted ? "text-white/80" : folderSelected ? "text-slate-700" : "text-slate-500")}
                     role="img"
                     aria-label={t("sharing.notebookPublic")}
                   />
@@ -451,7 +467,7 @@ export const NotebookTreeItem = ({
                 <span
                   className={cn(
                     "shrink-0 tabular-nums text-xs font-normal transition-colors duration-200",
-                    node.rowInverted ? "text-white/80" : selected ? "text-slate-900 font-medium" : "text-slate-400 group-hover:text-slate-500"
+                    node.rowInverted ? "text-white/80" : folderSelected ? "text-slate-900 font-medium" : "text-slate-400 group-hover:text-slate-500"
                   )}
                   aria-hidden="true"
                 >
@@ -466,7 +482,7 @@ export const NotebookTreeItem = ({
                     className={cn(
                       "edgeever-reveal-on-touch h-6 w-6 items-center justify-center rounded-md transition-colors duration-150",
                       directlyShared || actionsOpen ? "flex" : "hidden group-focus-within:flex group-hover:flex",
-                      selected ? "hover:bg-slate-200" : "hover:bg-slate-100"
+                      folderSelected ? "hover:bg-slate-200" : "hover:bg-slate-100"
                     )}
                     type="button"
                     aria-label={t("notebookTree.actionsAria", { name: node.name })}

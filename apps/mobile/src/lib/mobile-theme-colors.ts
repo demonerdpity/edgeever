@@ -38,9 +38,9 @@ export const MOBILE_PALETTE_COLORS: Record<MobileAppPalette, MobilePaletteDefini
   "claude-warm": {
     light: {
       canvas: "#F7F4EE",
-      sidebar: "#F5F2EB",
+      sidebar: "#F7F4EE",
       card: "#FAF8F3",
-      border: "#E6E0D5",
+      border: "#E2DDD3",
       borderStrong: "#D5CFC2",
       accent: "#5B7285",
       accentSoft: "#EEF2F5",
@@ -54,10 +54,10 @@ export const MOBILE_PALETTE_COLORS: Record<MobileAppPalette, MobilePaletteDefini
       onNeutralSolid: "#F7F4EE",
     },
     dark: {
-      canvas: "#161513",
-      sidebar: "#1D1B18",
+      canvas: "#141311",
+      sidebar: "#1E1D1A",
       card: "#23211E",
-      border: "#33302B",
+      border: "#2E2C27",
       borderStrong: "#4A453E",
       accent: "#8CA3B8",
       accentSoft: "#262E34",

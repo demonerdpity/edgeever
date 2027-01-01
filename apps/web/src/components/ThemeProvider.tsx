@@ -42,7 +42,7 @@ interface AppPaletteDefinition {
 
 /** Single source of truth for palette labels, swatches, and theme-color. */
 export const APP_PALETTES: Record<AppPaletteId, AppPaletteDefinition> = {
-  "claude-warm": { labelKey: "settings.appPalettes.claude-warm", light: "#F7F4EE", dark: "#1A1917", accent: "#5B7285" },
+  "claude-warm": { labelKey: "settings.appPalettes.claude-warm", light: "#F7F4EE", dark: "#1E1D1A", accent: "#5B7285" },
   "morandi-blue": { labelKey: "settings.appPalettes.morandi-blue", light: "#F9FBFD", dark: "#202833", accent: "#4A7298" },
   "mist-violet": { labelKey: "settings.appPalettes.mist-violet", light: "#FBF9FD", dark: "#252232", accent: "#7B63A6" },
   "linear-slate": { labelKey: "settings.appPalettes.linear-slate", light: "#FFFFFF", dark: "#1B1E24", accent: "#5E6AD2" },

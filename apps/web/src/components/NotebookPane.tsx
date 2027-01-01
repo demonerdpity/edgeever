@@ -145,6 +145,7 @@ export const NotebookPane = ({
   selectedMemoNotebookId,
   defaultMemoNotebookId,
   onOpenMemo,
+  onOpenTreeMemo,
   onToggleMemoPin,
   onTrashMemo,
   onRestoreMemo,
@@ -207,6 +208,8 @@ export const NotebookPane = ({
   selectedMemoNotebookId: string | null;
   defaultMemoNotebookId: string | null;
   onOpenMemo: (memoId: string) => void;
+  /** Tree rows open a note together with its notebook; the trash/tag panel keeps `onOpenMemo`. */
+  onOpenTreeMemo?: (memo: MemoSummary) => void;
   onToggleMemoPin: (memo: MemoSummary) => void;
   onTrashMemo: (memoId: string) => void;
   onRestoreMemo: (memoId: string) => void;
@@ -848,7 +851,7 @@ export const NotebookPane = ({
                 showDescendantNotes={showDescendantNotes}
                 memosByNotebook={notebookMemos}
                 selectedMemoId={selectedMemoId}
-                onOpenMemo={onOpenMemo}
+                onOpenMemo={onOpenTreeMemo}
                 onToggleMemoPin={onToggleMemoPin}
                 onTrashMemo={onTrashMemo}
                 onCreateMemo={onCreateMemo}
