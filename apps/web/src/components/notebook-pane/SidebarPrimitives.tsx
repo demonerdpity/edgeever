@@ -184,10 +184,10 @@ export const SidebarTrashButton = ({
 
   return (
     <TooltipProvider delayDuration={0} skipDelayDuration={0}>
-      <Tooltip>
-        <ContextMenu>
-          <TooltipTrigger asChild>
-            <ContextMenuTrigger asChild>
+      <ContextMenu>
+        <Tooltip>
+          <ContextMenuTrigger asChild>
+            <TooltipTrigger asChild>
               <button
                 type="button"
                 aria-current={active ? "page" : undefined}
@@ -200,10 +200,10 @@ export const SidebarTrashButton = ({
               >
                 <Trash2 className="h-4 w-4" aria-hidden="true" />
               </button>
-            </ContextMenuTrigger>
-          </TooltipTrigger>
+            </TooltipTrigger>
+          </ContextMenuTrigger>
           <TooltipContent side="top">{t("notebookPane.trash")}</TooltipContent>
-        </ContextMenu>
+        </Tooltip>
         <ContextMenuContent className="w-52 rounded-md border border-slate-200 bg-card py-1 shadow-md">
           <ContextMenuItem
             className="flex h-9 items-center gap-2 px-3 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer outline-none"
@@ -213,7 +213,7 @@ export const SidebarTrashButton = ({
             {t("notebookPane.emptyTrash")}
           </ContextMenuItem>
         </ContextMenuContent>
-      </Tooltip>
+      </ContextMenu>
     </TooltipProvider>
   );
 };
