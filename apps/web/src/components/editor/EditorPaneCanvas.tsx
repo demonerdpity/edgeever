@@ -313,7 +313,8 @@ export const EditorPaneCanvas = ({
               // so opening annotations never narrows the article column.
               ? {
                   "--editor-reading-gutter": "16px",
-                  "--editor-side-rail-width": "clamp(160px, 14.5%, 192px)",
+                  "--editor-side-rail-width": "clamp(210px, 18%, 260px)",
+                  "--editor-outline-rail-width": "clamp(240px, 22%, 300px)",
                 } as CSSProperties
               : (editorPaneTight || compactEditorReadingGutter) && !useMarkdownSourceEditor
                 ? { "--editor-reading-gutter": EDITOR_COMPACT_READING_GUTTER } as CSSProperties

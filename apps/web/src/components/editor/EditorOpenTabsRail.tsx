@@ -27,7 +27,7 @@ export const EditorOpenTabsRail = ({ activeMemoId, onSelectTab, onCloseTab }: Ed
     <div
       data-editor-open-tabs-rail=""
       className="pointer-events-auto absolute bottom-4 left-4 z-20 hidden flex-col lg:flex"
-      style={{ width: "clamp(160px, 14.5%, 184px)" }}
+      style={{ width: "clamp(210px, 18%, 260px)" }}
     >
       <div className="rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)]/92 p-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] backdrop-blur-[2px]">
         <button

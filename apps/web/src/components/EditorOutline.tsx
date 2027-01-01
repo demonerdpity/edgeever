@@ -326,8 +326,8 @@ export const EditorOutline = ({ editor, memoId, editingMemoIdRef, scrollContaine
         <aside
           ref={outlineRef}
           className="sticky top-6 h-fit max-h-[calc(100vh-8rem)] shrink-0 select-none overflow-x-hidden overflow-y-auto overscroll-contain pt-2 pb-16"
-          // The annotation rail sets the shared width so both side rails match.
-          style={{ width: `var(--editor-side-rail-width, ${EDITOR_OUTLINE_WIDTH})` }}
+          // Keep the right outline at its full comfortable width independent of the left rail.
+          style={{ width: `var(--editor-outline-rail-width, ${EDITOR_OUTLINE_WIDTH})` }}
           aria-label={t("editor.outline")}
           data-editor-outline="expanded"
         >

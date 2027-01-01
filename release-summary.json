@@ -1,5 +1,5 @@
 {
-  "version": "2.85.1",
+  "version": "2.85.2",
   "changes": {
     "en-US": [
       "Hardened Mermaid/D2 worker pool, scheduler, and IndexedDB cache with per-task timeouts, background-tab rAF fallback, and inline retry to prevent WAN rendering stalls.",
