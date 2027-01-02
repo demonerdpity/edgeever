@@ -45,7 +45,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { api } from "@/lib/api";
+import { api, getDesktopSessionToken } from "@/lib/api";
+import {
+  prefetchBookBinary,
+  putCachedBookListSnapshot,
+  readCachedBookListSnapshot,
+} from "@/lib/books/book-file-cache";
 import { removeBookTab } from "@/lib/editor-tabs-store";
 import { cn } from "@/lib/utils";
 import { AuthenticatedImage } from "./AuthenticatedImage";
@@ -61,6 +66,7 @@ type ViewMode = "grid" | "list";
 type StatusFilter = "all" | BookReadingStatus;
 
 const VIEW_MODE_STORAGE_KEY = "edgeever.bookshelf.view-mode";
+const HOVER_PREFETCH_DELAY_MS = 150;
 const ALL_COLLECTIONS_VALUE = "__all__";
 const ACCEPTED_BOOK_EXT_PATTERN = /\.(?:epub|pdf|txt)$/i;
 
@@ -235,6 +241,7 @@ export const BookshelfHomeView = ({
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragDepthRef = useRef(0);
+  const hoverPrefetchTimerRef = useRef<number | null>(null);
 
   const [status, setStatus] = useState<StatusFilter>("all");
   const [collection, setCollection] = useState("");
@@ -252,6 +259,9 @@ export const BookshelfHomeView = ({
   const [highlightedBookId, setHighlightedBookId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: "info" | "success" | "error"; text: string } | null>(null);
 
+  const [listSnapshot] = useState(readCachedBookListSnapshot);
+  const isDefaultView = status === "all" && !collection && !deferredSearch;
+
   const queryParams = {
     status: status === "all" ? null : status,
     collection: collection || null,
@@ -262,10 +272,18 @@ export const BookshelfHomeView = ({
     queryKey: ["books", queryParams],
     queryFn: () => api.listBooks(queryParams),
     placeholderData: keepPreviousData,
+    staleTime: 60_000,
+    initialData: isDefaultView && listSnapshot ? listSnapshot : undefined,
+    initialDataUpdatedAt: isDefaultView ? listSnapshot?.savedAt : undefined,
   });
 
   const books = booksQuery.data?.books ?? [];
   const collections = booksQuery.data?.collections ?? [];
+
+  // `dataUpdatedAt` doubles as the snapshot timestamp, so a fresh one skips the next refresh.
+  useEffect(() => {
+    if (isDefaultView && booksQuery.data) putCachedBookListSnapshot(booksQuery.data, booksQuery.dataUpdatedAt);
+  }, [booksQuery.data, booksQuery.dataUpdatedAt, isDefaultView]);
 
   useEffect(() => {
     try {
@@ -296,6 +314,16 @@ export const BookshelfHomeView = ({
       window.clearTimeout(clearTimer);
     };
   }, [highlightedBookId, books.length]);
+
+  // Hovering or focusing a book warms its backlinks and binary, so opening it needs no wait.
+  const scheduleBookPrefetch = (book: BookRecord) => {
+    if (hoverPrefetchTimerRef.current !== null) window.clearTimeout(hoverPrefetchTimerRef.current);
+    hoverPrefetchTimerRef.current = window.setTimeout(() => {
+      hoverPrefetchTimerRef.current = null;
+      void queryClient.prefetchQuery({ queryKey: ["book-backlinks", book.id], queryFn: () => api.listBookBacklinks(book.id), staleTime: 30_000 });
+      void prefetchBookBinary(book, api.getBookFileUrl(book.id), getDesktopSessionToken());
+    }, HOVER_PREFETCH_DELAY_MS);
+  };
 
   const handleUploadFiles = async (files: File[]) => {
     const supported = files.filter(isSupportedBookFile);
@@ -778,6 +806,8 @@ export const BookshelfHomeView = ({
                         event.preventDefault();
                         onOpenBook(book);
                       }}
+                      onMouseEnter={() => scheduleBookPrefetch(book)}
+                      onFocus={() => scheduleBookPrefetch(book)}
                       className={cn(
                         "group flex cursor-pointer flex-col rounded-xl p-1.5 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-green-border)]",
                         highlighted && "bg-amber-50/70 ring-2 ring-amber-400/70",
@@ -851,6 +881,8 @@ export const BookshelfHomeView = ({
                         event.preventDefault();
                         onOpenBook(book);
                       }}
+                      onMouseEnter={() => scheduleBookPrefetch(book)}
+                      onFocus={() => scheduleBookPrefetch(book)}
                       className={cn(
                         "group flex cursor-pointer items-center gap-3.5 rounded-xl border border-[var(--workspace-divider)] bg-card px-3.5 py-2.5 text-left transition-colors hover:border-[var(--brand-green-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-green-border)]",
                         highlighted && "border-amber-400 bg-amber-50/70",

@@ -1,4 +1,9 @@
-import type { BookAnnotation, BookAnnotationColor, BookRecord } from "@edgeever/shared";
+import type {
+  BookAnnotation,
+  BookAnnotationColor,
+  BookBacklinkMemo,
+  BookRecord,
+} from "@edgeever/shared";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   useCallback,
@@ -10,12 +15,17 @@ import {
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
+import {
+  BOOK_ANNOTATION_SWATCHES,
+  getBookCitationUnderlineStyle,
+  type BookUnciteRequest,
+} from "@/lib/books/book-annotation-styles";
 import type { BookReaderPreferences } from "@/lib/books/book-reader-preferences";
 import { parseTxtBook, type TxtChapter } from "@/lib/books/txt-parser";
 import { highlightTxtHits } from "@/lib/books/txt-highlights";
 import { cn } from "@/lib/utils";
+import { BookCitationPopover, type BookCitationTarget } from "./BookCitationPopover";
 import {
-  BOOK_ANNOTATION_SWATCHES,
   BookSelectionMenu,
   getBookAnnotationMarkStyle,
   type BookMarkKind,
@@ -66,6 +76,10 @@ export interface TxtReaderViewProps {
     patch: { kind?: BookMarkKind; color?: BookAnnotationColor; note?: string },
   ) => void | Promise<void>;
   onDeleteAnnotation: (annotationId: string) => void | Promise<void>;
+  /** Notes that cite this book; their passages are underlined even without a saved annotation. */
+  backlinks?: BookBacklinkMemo[];
+  onOpenBacklinkInSplit?: (memoId: string) => void;
+  onRequestUncite?: (payload: BookUnciteRequest) => void;
 }
 
 interface ParagraphRange {
@@ -84,9 +98,17 @@ interface TxtSearchHit {
 interface HighlightSpan {
   start: number;
   end: number;
-  type: "annotation" | "search" | "flash";
+  type: "annotation" | "search" | "flash" | "citation";
   annotation?: BookAnnotation;
   isActiveSearch?: boolean;
+  /** Groups every note citing the same passage under one key. */
+  citationKey?: string;
+}
+
+interface CitationGroupSeed {
+  loc: string | null;
+  quote: string;
+  notes: Array<{ memoId: string; memoTitle: string }>;
 }
 
 const COLUMN_GAP = 48;
@@ -155,6 +177,18 @@ const resolveAnnotationRange = (
   if (!quote) return null;
   const idx = fullText.indexOf(quote);
   if (idx !== -1) return { start: idx, end: idx + quote.length };
+  // Whitespace-tolerant fallback for quotes saved from a different line wrapping.
+  const escaped = quote
+    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    .replace(/\s+/g, "\\s+");
+  try {
+    const match = new RegExp(escaped, "i").exec(fullText);
+    if (match?.index !== undefined) {
+      return { start: match.index, end: match.index + match[0].length };
+    }
+  } catch {
+    // Ignore malformed regex from extreme quotes.
+  }
   return null;
 };
 
@@ -186,6 +220,9 @@ export const TxtReaderView = ({
   onCreateAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
+  backlinks = [],
+  onOpenBacklinkInSplit,
+  onRequestUncite,
 }: TxtReaderViewProps) => {
   const { t } = useTranslation();
   const parsed = useMemo(() => parseTxtBook(bytes, book.title), [bytes, book.title]);
@@ -205,6 +242,8 @@ export const TxtReaderView = ({
     end: number;
     nonce: number;
   } | null>(null);
+  const [citationTarget, setCitationTarget] = useState<BookCitationTarget | null>(null);
+  const citationGroupsRef = useRef<Map<string, CitationGroupSeed>>(new Map());
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const paginatedHostRef = useRef<HTMLDivElement | null>(null);
@@ -463,6 +502,36 @@ export const TxtReaderView = ({
     () => searchHits.filter((hit) => hit.chapterIndex === chapterIndex),
     [chapterIndex, searchHits],
   );
+  // Passages cited by notes, resolved once per chapter render.
+  const { citationSpans, citationGroups } = useMemo(() => {
+    const spans: HighlightSpan[] = [];
+    const groups = new Map<string, CitationGroupSeed>();
+    for (const memo of backlinks) {
+      for (const citation of memo.citations) {
+        const anchor = parseTxtAnchor(citation.loc);
+        if (!anchor || anchor.chapterIndex !== chapterIndex) continue;
+        const range = resolveAnnotationRange(chapterFullText, anchor, citation.quote);
+        if (!range) continue;
+        const key = String(range.start);
+        const existing = groups.get(key);
+        if (existing) {
+          if (!existing.notes.some((note) => note.memoId === memo.memoId)) {
+            existing.notes.push({ memoId: memo.memoId, memoTitle: memo.title });
+          }
+          continue;
+        }
+        groups.set(key, {
+          loc: citation.loc,
+          quote: citation.quote.trim() || chapterFullText.slice(range.start, range.end),
+          notes: [{ memoId: memo.memoId, memoTitle: memo.title }],
+        });
+        spans.push({ start: range.start, end: range.end, type: "citation", citationKey: key });
+      }
+    }
+    return { citationSpans: spans, citationGroups: groups };
+  }, [backlinks, chapterFullText, chapterIndex]);
+  citationGroupsRef.current = citationGroups;
+
   // Keep a DOM anchor for navigation, but avoid thousands of marks for common words.
   const chapterSpans = useMemo<HighlightSpan[]>(() => {
     const spans: HighlightSpan[] = [];
@@ -490,8 +559,10 @@ export const TxtReaderView = ({
     if (flashRange && flashRange.chapterIndex === chapterIndex) {
       spans.push({ start: flashRange.start, end: flashRange.end, type: "flash" });
     }
+    // Citations never create a saved annotation, so they ride along as their own spans.
+    spans.push(...citationSpans);
     return spans;
-  }, [activeSearchHit, annotations, chapterFullText, chapterIndex, flashRange, chapterHits, nativeHighlights]);
+  }, [activeSearchHit, annotations, chapterFullText, chapterIndex, citationSpans, flashRange, chapterHits, nativeHighlights]);
 
   useLayoutEffect(() => {
     if (!nativeHighlights || !contentRef.current || !chapterHits.length) return;
@@ -538,6 +609,7 @@ export const TxtReaderView = ({
       const clamped = Math.min(parsed.chapters.length - 1, Math.max(0, nextIndex));
       setSelectionDraft(null);
       setEditingAnnotation(null);
+      setCitationTarget(null);
       if (isPaginated) {
         pendingPageModeRef.current = targetPage;
       } else {
@@ -692,6 +764,7 @@ export const TxtReaderView = ({
 
       const annSpan = activeAtSeg.find((s) => s.type === "annotation" && s.annotation);
       const searchSpan = activeAtSeg.find((s) => s.type === "search");
+      const citeSpan = activeAtSeg.find((s) => s.type === "citation");
       const hasFlash = activeAtSeg.some((s) => s.type === "flash");
 
       const style: React.CSSProperties = {
@@ -700,6 +773,11 @@ export const TxtReaderView = ({
           ? getBookAnnotationMarkStyle(annSpan.annotation.kind, annSpan.annotation.color)
           : {}),
       };
+      // A cited passage keeps its own underline, whether or not it is also highlighted.
+      const citationStyle = getBookCitationUnderlineStyle();
+      if (citeSpan) {
+        Object.assign(style, annSpan ? { borderBottom: citationStyle.borderBottom } : citationStyle);
+      }
       if (searchSpan) {
         style.backgroundColor = searchSpan.isActiveSearch
           ? "rgba(234, 152, 46, 0.55)"
@@ -713,29 +791,45 @@ export const TxtReaderView = ({
       }
 
       const ann = annSpan?.annotation;
+      const citationSeed = citeSpan?.citationKey
+        ? citationGroupsRef.current.get(citeSpan.citationKey)
+        : undefined;
       pieces.push(
         <mark
           key={`${para.index}-${segStart}`}
           data-txt-flash={hasFlash ? "true" : undefined}
           data-txt-search-active={searchSpan?.isActiveSearch ? "true" : undefined}
+          data-txt-citation={citeSpan ? citeSpan.citationKey : undefined}
           onClick={
-            ann
+            citationSeed
               ? (event) => {
                   const sel = window.getSelection();
                   if (sel && !sel.isCollapsed) return;
                   const rect = event.currentTarget.getBoundingClientRect();
                   setSelectionDraft(null);
-                  setEditingAnnotation({
-                    annotation: ann,
+                  setEditingAnnotation(null);
+                  setCitationTarget({
+                    ...citationSeed,
                     rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
                   });
                 }
-              : undefined
+              : ann
+                ? (event) => {
+                    const sel = window.getSelection();
+                    if (sel && !sel.isCollapsed) return;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    setSelectionDraft(null);
+                    setEditingAnnotation({
+                      annotation: ann,
+                      rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+                    });
+                  }
+                : undefined
           }
           style={style}
           className={cn(
             "rounded-xs",
-            ann && "cursor-pointer",
+            (ann || citationSeed) && "cursor-pointer",
             hasFlash && "edgeever-txt-flash",
           )}
         >
@@ -911,6 +1005,14 @@ export const TxtReaderView = ({
         onUpdateAnnotation={onUpdateAnnotation}
         onDeleteAnnotation={onDeleteAnnotation}
         onClose={clearSelectionMenu}
+      />
+
+      <BookCitationPopover
+        bookId={book.id}
+        target={citationTarget}
+        onClose={() => setCitationTarget(null)}
+        onOpenInSplit={onOpenBacklinkInSplit}
+        onRequestUncite={onRequestUncite}
       />
     </div>
   );

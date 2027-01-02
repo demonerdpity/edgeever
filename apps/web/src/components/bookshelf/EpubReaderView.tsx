@@ -1,4 +1,9 @@
-import type { BookAnnotation, BookAnnotationColor, BookRecord } from "@edgeever/shared";
+import type {
+  BookAnnotation,
+  BookAnnotationColor,
+  BookBacklinkMemo,
+  BookRecord,
+} from "@edgeever/shared";
 import { ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 import {
   useCallback,
@@ -10,6 +15,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import {
+  BOOK_ANNOTATION_SWATCHES,
+  getBookCitationUnderlineStyle,
+  type BookUnciteRequest,
+} from "@/lib/books/book-annotation-styles";
 import type { BookReaderPreferences } from "@/lib/books/book-reader-preferences";
 import {
   parseEpubBytes,
@@ -17,8 +27,8 @@ import {
   type EpubTocItem,
   type ParsedEpub,
 } from "@/lib/books/epub-parser";
+import { BookCitationPopover, type BookCitationTarget } from "./BookCitationPopover";
 import {
-  BOOK_ANNOTATION_SWATCHES,
   BookSelectionMenu,
   getBookAnnotationMarkStyle,
   type BookMarkKind,
@@ -81,6 +91,10 @@ export interface EpubReaderViewProps {
     patch: { kind?: BookMarkKind; color?: BookAnnotationColor; note?: string },
   ) => void | Promise<void>;
   onDeleteAnnotation: (annotationId: string) => void | Promise<void>;
+  /** Notes that cite this book; their passages are underlined even without a saved annotation. */
+  backlinks?: BookBacklinkMemo[];
+  onOpenBacklinkInSplit?: (memoId: string) => void;
+  onRequestUncite?: (payload: BookUnciteRequest) => void;
 }
 
 interface TextSegment {
@@ -94,6 +108,12 @@ interface SearchHit {
   matchInChapter: number;
   start: number;
   end: number;
+}
+
+interface CitationGroupSeed {
+  loc: string | null;
+  quote: string;
+  notes: Array<{ memoId: string; memoTitle: string }>;
 }
 
 const COLUMN_GAP = 48;
@@ -298,6 +318,9 @@ export const EpubReaderView = ({
   onCreateAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
+  backlinks = [],
+  onOpenBacklinkInSplit,
+  onRequestUncite,
 }: EpubReaderViewProps) => {
   const { t } = useTranslation();
   const [parsed, setParsed] = useState<ParsedEpub | null>(null);
@@ -320,6 +343,8 @@ export const EpubReaderView = ({
     anchor: EpubAnchor;
     nonce: number;
   } | null>(null);
+  const [citationTarget, setCitationTarget] = useState<BookCitationTarget | null>(null);
+  const citationGroupsRef = useRef<Map<string, CitationGroupSeed>>(new Map());
 
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const paginatedHostRef = useRef<HTMLDivElement | null>(null);
@@ -425,6 +450,30 @@ export const EpubReaderView = ({
       return parsedAnchor?.chapterIndex === chapterIndex;
     });
   }, [annotations, chapterIndex]);
+
+  const chapterCitations = useMemo(() => {
+    const items: Array<{
+      memoId: string;
+      memoTitle: string;
+      anchor: EpubAnchor;
+      loc: string | null;
+      quote: string;
+    }> = [];
+    for (const memo of backlinks) {
+      for (const citation of memo.citations) {
+        const anchor = parseEpubAnchor(citation.loc);
+        if (!anchor || anchor.chapterIndex !== chapterIndex) continue;
+        items.push({
+          memoId: memo.memoId,
+          memoTitle: memo.title,
+          anchor,
+          loc: citation.loc,
+          quote: citation.quote,
+        });
+      }
+    }
+    return items;
+  }, [backlinks, chapterIndex]);
 
   // Compute full-book search matches.
   const searchHits = useMemo<SearchHit[]>(() => {
@@ -636,7 +685,39 @@ export const EpubReaderView = ({
       }
     }
 
-    // 3. If flashRequest wasn't matched to an existing annotation (e.g. note citation link), locate directly.
+    // 3. Underline passages a note cites, whether or not they carry an annotation.
+    citationGroupsRef.current = new Map();
+    if (chapterCitations.length > 0) {
+      const { fullText: textAfterAnnotations } = collectTextSegments(contentEl);
+      const groups = citationGroupsRef.current;
+      for (const citation of chapterCitations) {
+        const range = findQuoteRange(textAfterAnnotations, citation.anchor, citation.quote);
+        if (!range) continue;
+        const key = String(range.start);
+        const existing = groups.get(key);
+        if (existing) {
+          if (!existing.notes.some((note) => note.memoId === citation.memoId)) {
+            existing.notes.push({ memoId: citation.memoId, memoTitle: citation.memoTitle });
+          }
+          continue;
+        }
+        groups.set(key, {
+          loc: citation.loc,
+          quote: citation.quote.trim() || textAfterAnnotations.slice(range.start, range.end),
+          notes: [{ memoId: citation.memoId, memoTitle: citation.memoTitle }],
+        });
+        wrapRangeInDom(contentEl, range.start, range.end, () => {
+          const mark = document.createElement("mark");
+          mark.dataset.bookCitationKey = key;
+          mark.style.color = "inherit";
+          mark.style.cursor = "pointer";
+          applyCssProperties(mark, getBookCitationUnderlineStyle());
+          return mark;
+        });
+      }
+    }
+
+    // 4. If flashRequest wasn't matched to an existing annotation (e.g. note citation link), locate directly.
     if (
       !flashEl &&
       flashRequest &&
@@ -721,6 +802,7 @@ export const EpubReaderView = ({
   }, [
     activeSearchHit,
     chapterAnnotations,
+    chapterCitations,
     currentChapter,
     flashRequest,
     isPaginated,
@@ -784,6 +866,7 @@ export const EpubReaderView = ({
       setSelectionDraft(null);
       setEditingAnnotation(null);
       setFootnotePopover(null);
+      setCitationTarget(null);
       if (isPaginated) {
         pendingPageModeRef.current = targetPage;
       } else {
@@ -930,8 +1013,26 @@ export const EpubReaderView = ({
       }
     }
 
-    // 3. Click existing highlight mark to edit/delete/cite.
+    // 3. Click an already-cited passage to reach the notes that quote it.
     const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      const citationEl = target.closest<HTMLElement>("mark[data-book-citation-key]");
+      const citationKey = citationEl?.dataset.bookCitationKey;
+      const citationSeed = citationKey ? citationGroupsRef.current.get(citationKey) : undefined;
+      if (citationEl && citationSeed) {
+        const rect = citationEl.getBoundingClientRect();
+        setSelectionDraft(null);
+        setEditingAnnotation(null);
+        setFootnotePopover(null);
+        setCitationTarget({
+          ...citationSeed,
+          rect: { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom },
+        });
+        return;
+      }
+    }
+
+    // 4. Click existing highlight mark to edit/delete/cite.
     if (!sel || sel.isCollapsed) {
       const markEl = target.closest<HTMLElement>("mark[data-book-annotation-id]");
       const annId = markEl?.dataset.bookAnnotationId;
@@ -1249,6 +1350,14 @@ export const EpubReaderView = ({
         onUpdateAnnotation={onUpdateAnnotation}
         onDeleteAnnotation={onDeleteAnnotation}
         onClose={clearSelectionMenu}
+      />
+
+      <BookCitationPopover
+        bookId={book.id}
+        target={citationTarget}
+        onClose={() => setCitationTarget(null)}
+        onOpenInSplit={onOpenBacklinkInSplit}
+        onRequestUncite={onRequestUncite}
       />
 
       {footnotePopover && typeof document !== "undefined"

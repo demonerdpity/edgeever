@@ -1,25 +1,37 @@
 {
-  "version": "2.85.13",
+  "version": "2.85.14",
   "changes": {
     "en-US": [
-      "Completed true bidirectional book-to-note jumping: added GET /api/v1/books/:id/backlinks and a Linked Notes tab + top-bar badge in the book reader so you can see every note citing the current book, jump to cited passages inside the book, open any citing note in split view, or jump straight to the standalone note."
+      "Fixed standalone XMind blank canvas in production/desktop builds (replaced the line-offset Bun patch with a build-time Vite transform) and fixed broken embedded XMind/draw.io SVG previews on Windows Desktop.",
+      "Integrated the offline draw.io workbench with EdgeEver's active light/dark theme palettes via dynamic PostConfig CSS token syncing.",
+      "Unified highlight/underline/citation styles across EPUB, TXT, and PDF so every passage cited by any note always shows a clear citation underline, with bidirectional safe unciting that opens Book+Note split view and confirms before removing the citation.",
+      "Accelerated bookshelf and book opening with lazy-loaded format readers, persistent IndexedDB cover/metadata caches, zero-waterfall cache-first loading, and hover prefetching.",
+      "Unified the three-column shell across Notes, Book Reader, and Quick Notes (with a compact timestamp-preview list in the middle column), aligned the left activity rail's rounded corners and height with the adjacent panes, and removed Bookshelf home from the top tab bar."
     ],
     "zh-CN": [
-      "补齐真正的「书籍 ⇄ 笔记」双向跳转闭环：新增 `GET /api/v1/books/:id/backlinks` 接口，并在书籍阅读器侧边栏新增「关联笔记」标签页及顶栏快捷徽标，可查看所有引用本书的笔记与摘录，支持一键定位书内原文、在右侧分屏打开笔记或直接跳转到独立笔记正文。"
+      "根治独立 XMind 生产构建/桌面端白屏问题（移除偏移补丁改由 Vite 构建期精确注入），并修复 Windows 桌面端笔记内嵌 XMind / draw.io 预览破图。",
+      "实现离线 draw.io 工作台与 EdgeEver 当前浅色/深色主题色板的动态色彩一体化同步。",
+      "统一 EPUB / TXT / PDF 三种格式的划线与引用下划线样式，所有被笔记引用的原文段落均稳定展示下划线；支持书内与笔记双向安全取消引用（自动进入左书右笔记分屏对照并弹窗二次确认）。",
+      "全面优化书架与打开书籍速度：三大格式阅读器按需懒加载（不再阻塞解析 430KB PDF 引擎）、IndexedDB v2 持久化封面与元数据缓存、消除打开书时的串行网络瀑布并支持悬停预取。",
+      "统一笔记、具体书籍阅读与便签（中栏展示「时间 - 前几个字」摘要列表）为一致的三栏布局（书架首页保持大屏），修正最左侧图标栏与右侧卡片的 8px 圆角及上下边缘对齐，并将「书架」页签从顶部标签栏移除。"
     ],
     "ja": [
-      "書籍⇄ノートの双方向ジャンプを完成させました。GET /api/v1/books/:id/backlinks とリーダー内の「関連ノート」タブ・トップバーバッジを追加し、引用元ノートを分割表示または単独表示へワンクリックで移動できるようになりました。"
+      "本番・デスクトップ版での独立 XMind の白画面と、Windows デスクトップ版での埋め込み XMind / draw.io プレビュー破損を修正しました。",
+      "オフライン draw.io ワークベンチを EdgeEver の現在のテーマカラーに動的同期するようにしました。",
+      "EPUB・TXT・PDF のハイライトと引用下線スタイルを統一し、書籍・ノート双方向から分割比較＋確認ダイアログ付きで安全に引用解除できるようになりました。",
+      "フォーマット別リーダーの遅延読み込み・IndexedDB 表紙/メタデータ永続キャッシュ・ホバー先読みにより本棚と書籍の表示を高速化しました。",
+      "ノート・書籍・クイックメモの 3 カラムレイアウトを統一し、左レールと右パネルの角丸・高さを揃え、上部タブから本棚ホームタブを除外しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added book-to-note backlinks in the reader for full bidirectional jumping between books and notes."
+      "Fixed XMind blank canvas and desktop embedded diagram previews, themed draw.io, unified book citation underlines with safe split-view unciting, sped up bookshelf/book loading, and aligned the 3-column shell."
     ],
     "zh-CN": [
-      "书籍阅读器新增「关联笔记」反向引用与一键跳转，打通书籍与笔记之间的完整双向跳转。"
+      "修复 XMind 白屏与桌面端内嵌图预览破图，实现 draw.io 主题一体化、三格式统一引用下划线与安全分屏取消引用，并全面提速书架与统一三栏圆角对齐布局。"
     ],
     "ja": [
-      "書籍リーダーに関連ノート（バックリンク）とワンクリック移動を追加し、書籍とノートの双方向ジャンプを実現しました。"
+      "XMind 白画面と埋め込みプレビューを修正し、draw.io テーマ連携・引用下線の統一と安全な引用解除・本棚高速化・3 カラム統一レイアウトを実装しました。"
     ]
   }
 }

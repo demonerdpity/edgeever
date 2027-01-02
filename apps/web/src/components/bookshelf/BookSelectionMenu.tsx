@@ -16,12 +16,18 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { BOOK_ANNOTATION_SWATCHES } from "@/lib/books/book-annotation-styles";
 import { cn } from "@/lib/utils";
+
+export {
+  BOOK_ANNOTATION_SWATCHES,
+  getBookAnnotationMarkStyle,
+  type BookAnnotationSwatch,
+} from "@/lib/books/book-annotation-styles";
 
 export type BookMarkKind = Exclude<BookAnnotationKind, "bookmark">;
 
@@ -38,82 +44,6 @@ export interface BookSelectionDraft {
   locationLabel: string;
   rect: BookSelectionRect;
 }
-
-export interface BookAnnotationSwatch {
-  dot: string;
-  highlightBg: string;
-  lineColor: string;
-  cardBorder: string;
-  flashGlow: string;
-}
-
-export const BOOK_ANNOTATION_SWATCHES: Record<BookAnnotationColor, BookAnnotationSwatch> = {
-  amber: {
-    dot: "#d8a24a",
-    highlightBg: "rgba(232, 185, 92, 0.30)",
-    lineColor: "#c88a2e",
-    cardBorder: "#d8a24a",
-    flashGlow: "rgba(232, 185, 92, 0.55)",
-  },
-  sage: {
-    dot: "#7ba37d",
-    highlightBg: "rgba(130, 178, 134, 0.28)",
-    lineColor: "#5c8c60",
-    cardBorder: "#7ba37d",
-    flashGlow: "rgba(130, 178, 134, 0.52)",
-  },
-  sky: {
-    dot: "#6f9ec4",
-    highlightBg: "rgba(120, 170, 212, 0.28)",
-    lineColor: "#4e84b0",
-    cardBorder: "#6f9ec4",
-    flashGlow: "rgba(120, 170, 212, 0.52)",
-  },
-  rose: {
-    dot: "#cf838d",
-    highlightBg: "rgba(218, 136, 148, 0.28)",
-    lineColor: "#ba6572",
-    cardBorder: "#cf838d",
-    flashGlow: "rgba(218, 136, 148, 0.52)",
-  },
-  lavender: {
-    dot: "#9e8cc4",
-    highlightBg: "rgba(166, 146, 208, 0.28)",
-    lineColor: "#826db0",
-    cardBorder: "#9e8cc4",
-    flashGlow: "rgba(166, 146, 208, 0.52)",
-  },
-};
-
-export const getBookAnnotationMarkStyle = (
-  kind: BookAnnotationKind,
-  color: BookAnnotationColor,
-): CSSProperties => {
-  const swatch = BOOK_ANNOTATION_SWATCHES[color] ?? BOOK_ANNOTATION_SWATCHES.amber;
-  if (kind === "underline") {
-    return {
-      backgroundColor: "transparent",
-      borderBottom: `2px solid ${swatch.lineColor}`,
-      borderRadius: "1px",
-      paddingBottom: "1px",
-    };
-  }
-  if (kind === "wavy") {
-    return {
-      backgroundColor: "transparent",
-      textDecorationLine: "underline",
-      textDecorationStyle: "wavy",
-      textDecorationColor: swatch.lineColor,
-      textUnderlineOffset: "3px",
-      textDecorationThickness: "1.5px",
-    };
-  }
-  return {
-    backgroundColor: swatch.highlightBg,
-    borderRadius: "3px",
-    padding: "0 1px",
-  };
-};
 
 export interface BookSelectionMenuProps {
   selection: BookSelectionDraft | null;

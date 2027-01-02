@@ -9,6 +9,8 @@ import {
   type MutableRefObject,
   type RefObject,
 } from "react";
+import { createPortal } from "react-dom";
+import { BookOpen, Unlink } from "lucide-react";
 import { EditorContent, type Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import { useTranslation } from "react-i18next";
@@ -30,6 +32,7 @@ import {
   MEMO_EDITOR_READING_GUTTER_PROPERTIES_CLASS_NAME,
 } from "@/components/MemoEditorChromeDensity";
 import { formatShortcutBinding, getEditableMemoTitle, type ShortcutSettings } from "@/lib/app-helpers";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { CodeCollapseMinLinesContext } from "@/lib/code-collapse-min-lines";
 import { sanitizeAndScopeCss } from "@/lib/css-sandbox";
 import { EDITOR_COMPACT_READING_GUTTER } from "@/lib/editor-reading-gutter";
@@ -57,6 +60,7 @@ import {
   isEditorReady,
   type MobilePlainTextElement,
 } from "./editor-pane-helpers";
+import type { BookLinkActionTarget } from "./editor-pane-types";
 
 const EditorPhonePreview = lazy(() =>
   import("@/components/EditorPhonePreview").then((module) => ({ default: module.EditorPhonePreview })),
@@ -70,6 +74,60 @@ type MarkdownAiMenuPosition = {
   left: number;
   below?: boolean;
 } | null;
+
+/** Compact actions above a note's `edgeever-book://` link: jump to the book or drop the citation. */
+const BookLinkActionCard = ({
+  target,
+  readOnly,
+  labels,
+  onOpenBook,
+  onUncite,
+  onMouseEnter,
+  onMouseLeave,
+}: {
+  target: BookLinkActionTarget;
+  readOnly: boolean;
+  labels: { open: string; unlink: string };
+  onOpenBook: () => void;
+  onUncite: () => void;
+  onMouseEnter: () => void;
+  onMouseLeave: () => void;
+}) => createPortal(
+  <div
+    role="toolbar"
+    aria-label={labels.open}
+    onMouseEnter={onMouseEnter}
+    onMouseLeave={onMouseLeave}
+    style={{
+      left: target.position.left,
+      top: target.position.top,
+      transform: target.position.placement === "above" ? "translate(-50%, calc(-100% - 6px))" : "translateX(-50%)",
+    }}
+    className="fixed z-[100] flex items-center gap-0.5 rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-1 text-slate-800 shadow-[0_10px_30px_rgba(30,24,18,0.14),0_2px_6px_rgba(30,24,18,0.06)]"
+  >
+    <button
+      type="button"
+      onClick={onOpenBook}
+      title={labels.open}
+      className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-slate-600 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
+    >
+      <BookOpen className="h-3.5 w-3.5 shrink-0" />
+      <span>{labels.open}</span>
+    </button>
+    {readOnly ? null : (
+      <button
+        type="button"
+        onClick={onUncite}
+        title={labels.unlink}
+        className="inline-flex h-6 items-center gap-1 rounded-md px-1.5 text-xs text-slate-600 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+      >
+        <Unlink className="h-3.5 w-3.5 shrink-0" />
+        <span>{labels.unlink}</span>
+      </button>
+    )}
+  </div>,
+  document.body,
+);
 
 type EditorPaneCanvasProps = {
   memo: MemoDetail;
@@ -135,6 +193,11 @@ type EditorPaneCanvasProps = {
   onEditorClickCapture: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onEditorMouseOver: (event: ReactMouseEvent<HTMLDivElement>) => void;
   onEditorMouseOut: (event: ReactMouseEvent<HTMLDivElement>) => void;
+  bookLinkTarget?: BookLinkActionTarget | null;
+  onOpenBookLink?: (bookId: string, loc: string | null) => void;
+  onRequestUnciteBookLink?: () => void;
+  onBookLinkCardEnter?: () => void;
+  onBookLinkCardLeave?: () => void;
   onEditorFocusCapture: (event: ReactFocusEvent<HTMLDivElement>) => void;
   onEditorBlurCapture: (event: ReactFocusEvent<HTMLDivElement>) => void;
   aiBubbleMenu: ReturnType<typeof useAiBubbleMenu>;
@@ -215,6 +278,11 @@ export const EditorPaneCanvas = ({
   onEditorClickCapture,
   onEditorMouseOver,
   onEditorMouseOut,
+  bookLinkTarget = null,
+  onOpenBookLink,
+  onRequestUnciteBookLink,
+  onBookLinkCardEnter,
+  onBookLinkCardLeave,
   onEditorFocusCapture,
   onEditorBlurCapture,
   aiBubbleMenu,
@@ -230,7 +298,8 @@ export const EditorPaneCanvas = ({
   shortcutSettings,
   onEditorOutlineCollapsedChange,
 }: EditorPaneCanvasProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const richMode = !useMobilePlainTextEditor && !useMarkdownSourceEditor;
   // Narrow panes have no room for a rail, so the note opens below the paragraph.
   const narrowAnnotationLayout = isMobileViewport || editorPaneTight;
@@ -594,6 +663,20 @@ export const EditorPaneCanvas = ({
           )}
         </div>
       </div>
+      {bookLinkTarget && typeof document !== "undefined" ? (
+        <BookLinkActionCard
+          target={bookLinkTarget}
+          readOnly={effectiveReadOnly}
+          labels={{
+            open: preferZh ? "对照原书" : "Open book",
+            unlink: preferZh ? "取消引用" : "Remove citation",
+          }}
+          onOpenBook={() => onOpenBookLink?.(bookLinkTarget.bookId, bookLinkTarget.loc)}
+          onUncite={() => onRequestUnciteBookLink?.()}
+          onMouseEnter={() => onBookLinkCardEnter?.()}
+          onMouseLeave={() => onBookLinkCardLeave?.()}
+        />
+      ) : null}
       {showAnnotationRail ? (
         <EditorAnnotationCapsules
           outOfView={annotationOutOfView}

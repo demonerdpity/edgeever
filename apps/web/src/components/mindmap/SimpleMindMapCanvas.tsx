@@ -119,23 +119,52 @@ const LAYOUT_LABEL_KEYS: Record<MindMapStructureLayout, string> = {
 const FONT_FAMILY =
   '"Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif';
 
-const buildMindMapThemeConfig = (isDark: boolean): Record<string, unknown> =>
+type MindMapPalette = {
+  canvas: string;
+  brand: string;
+  brandBorder: string;
+  divider: string;
+};
+
+const MINDMAP_PALETTE_FALLBACK: Record<"light" | "dark", MindMapPalette> = {
+  light: { canvas: "#f7f4ee", brand: "#5b7285", brandBorder: "#4b6070", divider: "#cbd3d9" },
+  dark: { canvas: "#1c1e21", brand: "#7e95a8", brandBorder: "#6e8699", divider: "#3f464f" },
+};
+
+/** Reads the live EdgeEver palette so the canvas follows the app theme. */
+const readMindMapPalette = (isDark: boolean): MindMapPalette => {
+  const fallback = MINDMAP_PALETTE_FALLBACK[isDark ? "dark" : "light"];
+  if (typeof document === "undefined") return fallback;
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string, fallbackValue: string) => style.getPropertyValue(name).trim() || fallbackValue;
+  return {
+    canvas: read("--workspace-editor", fallback.canvas),
+    brand: read("--brand-green", fallback.brand),
+    brandBorder: read("--brand-green-hover", fallback.brandBorder),
+    divider: read("--workspace-divider", fallback.divider),
+  };
+};
+
+const mindMapThemeKey = (isDark: boolean, palette: MindMapPalette) =>
+  [isDark ? "dark" : "light", palette.canvas, palette.brand, palette.brandBorder, palette.divider].join("|");
+
+const buildMindMapThemeConfig = (isDark: boolean, palette: MindMapPalette): Record<string, unknown> =>
   isDark
     ? {
-        backgroundColor: "#1c1e21",
-        lineColor: "#7e95a8",
+        backgroundColor: palette.canvas,
+        lineColor: palette.brand,
         lineWidth: 1.5,
         lineStyle: "curve",
         lineRadius: 6,
-        generalizationLineColor: "#7e95a8",
+        generalizationLineColor: palette.brand,
         root: {
           shape: "rectangle",
-          fillColor: "#4b6274",
+          fillColor: palette.brand,
           color: "#f2f0ea",
           fontFamily: FONT_FAMILY,
           fontSize: 16,
           fontWeight: "bold",
-          borderColor: "#6e8699",
+          borderColor: palette.brandBorder,
           borderWidth: 1,
           borderRadius: 8,
         },
@@ -145,7 +174,7 @@ const buildMindMapThemeConfig = (isDark: boolean): Record<string, unknown> =>
           color: "#e4e2dc",
           fontFamily: FONT_FAMILY,
           fontSize: 14,
-          borderColor: "#3f464f",
+          borderColor: palette.divider,
           borderWidth: 1,
           borderRadius: 6,
         },
@@ -161,20 +190,20 @@ const buildMindMapThemeConfig = (isDark: boolean): Record<string, unknown> =>
         },
       }
     : {
-        backgroundColor: "#f7f4ee",
-        lineColor: "#5b7285",
+        backgroundColor: palette.canvas,
+        lineColor: palette.brand,
         lineWidth: 1.5,
         lineStyle: "curve",
         lineRadius: 6,
-        generalizationLineColor: "#5b7285",
+        generalizationLineColor: palette.brand,
         root: {
           shape: "rectangle",
-          fillColor: "#5b7285",
+          fillColor: palette.brand,
           color: "#faf8f4",
           fontFamily: FONT_FAMILY,
           fontSize: 16,
           fontWeight: "bold",
-          borderColor: "#4b6070",
+          borderColor: palette.brandBorder,
           borderWidth: 1,
           borderRadius: 8,
         },
@@ -184,7 +213,7 @@ const buildMindMapThemeConfig = (isDark: boolean): Record<string, unknown> =>
           color: "#2e2d2a",
           fontFamily: FONT_FAMILY,
           fontSize: 14,
-          borderColor: "#cbd3d9",
+          borderColor: palette.divider,
           borderWidth: 1,
           borderRadius: 6,
         },
@@ -368,7 +397,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
     const { t } = useTranslation();
     const { resolvedTheme } = useAppearanceTheme();
     const isDark = resolvedTheme === "dark";
-    const appliedDark = useRef(isDark);
+    const appliedThemeKeyRef = useRef("");
 
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -404,6 +433,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
     const [canUndo, setCanUndo] = useState(false);
     const [canRedo, setCanRedo] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [paletteRevision, setPaletteRevision] = useState(0);
 
     const getNormalizedScene = useCallback((): MindMapSceneData => {
       const instance = mindMapRef.current;
@@ -478,6 +508,20 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
         isEmpty: nodeCount === 0 || (nodeCount === 1 && texts.length === 0),
       };
     }, [getNormalizedScene, t]);
+
+    // Palette switches recolor the document root without changing light/dark,
+    // so watch the root attributes instead of only relying on `resolvedTheme`.
+    useEffect(() => {
+      if (typeof MutationObserver === "undefined") return;
+      const observer = new MutationObserver(() => {
+        setPaletteRevision((revision) => revision + 1);
+      });
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "data-app-palette", "data-ui-surface"],
+      });
+      return () => observer.disconnect();
+    }, []);
 
     const handleImportXmindFile = useCallback(
       async (file: File) => {
@@ -566,12 +610,13 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       if (!host) return;
       ensureMindMapPlugins();
 
+      const initialPalette = readMindMapPalette(isDark);
       const instance = new MindMap({
         el: host,
         data: initialScene.root,
         layout: initialScene.layout ?? "logicalStructure",
         theme: "default",
-        themeConfig: buildMindMapThemeConfig(isDark),
+        themeConfig: buildMindMapThemeConfig(isDark, initialPalette),
         readonly: readOnlyRef.current,
         fit: true,
         addHistoryOnInit: true,
@@ -593,6 +638,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       }) as MindMapInstance;
 
       mindMapRef.current = instance;
+      appliedThemeKeyRef.current = mindMapThemeKey(isDark, initialPalette);
       initializedRef.current = false;
 
       const handleDataChange = () => {
@@ -652,9 +698,22 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       }, 150);
 
       let resizeRaf = 0;
+      let appliedFirstLayout = false;
       const resizeObserver =
         typeof ResizeObserver !== "undefined"
-          ? new ResizeObserver(() => {
+          ? new ResizeObserver((entries) => {
+              const rect = entries[0]?.contentRect;
+              // The editor mounts before layout settles, so the first callback can
+              // report a zero-size host and leave the canvas offset or invisible.
+              if (!appliedFirstLayout && rect && rect.width > 0 && rect.height > 0) {
+                appliedFirstLayout = true;
+                if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
+                resizeRaf = window.requestAnimationFrame(() => {
+                  instance.resize();
+                  instance.view.fit();
+                });
+                return;
+              }
               if (resizeRaf) window.cancelAnimationFrame(resizeRaf);
               resizeRaf = window.requestAnimationFrame(() => {
                 mindMapRef.current?.resize();
@@ -694,18 +753,21 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // Sync theme palette when light/dark appearance changes.
+    // Sync the canvas palette with the live EdgeEver theme tokens.
     useEffect(() => {
       const instance = mindMapRef.current;
-      if (!instance || appliedDark.current === isDark) return;
-      appliedDark.current = isDark;
+      if (!instance) return;
+      const palette = readMindMapPalette(isDark);
+      const themeKey = mindMapThemeKey(isDark, palette);
+      if (appliedThemeKeyRef.current === themeKey) return;
+      appliedThemeKeyRef.current = themeKey;
       suppressDirtyRef.current = true;
       try {
-        instance.setThemeConfig(buildMindMapThemeConfig(isDark));
+        instance.setThemeConfig(buildMindMapThemeConfig(isDark, palette));
       } finally {
         suppressDirtyRef.current = false;
       }
-    }, [isDark]);
+    }, [isDark, paletteRevision]);
 
     // Sync read-only mode.
     useEffect(() => {
@@ -852,7 +914,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
         data-mindmap-canvas="true"
         tabIndex={0}
         className={cn(
-          "relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[#f7f4ee] outline-none dark:bg-[#1c1e21]",
+          "relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-[var(--workspace-editor)] outline-none",
           className,
         )}
         onKeyDown={handleContainerKeyDown}

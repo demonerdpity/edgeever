@@ -1,9 +1,20 @@
 import type { ReactNode } from "react";
-import type { MemoDetail, Notebook, ResolvedNoteProse } from "@edgeever/shared";
+import type { BookUnciteRequest, MemoDetail, Notebook, ResolvedNoteProse } from "@edgeever/shared";
 import type { DesktopFocusWidth, MemoDocumentActionRequest, ShortcutSettings } from "@/lib/app-helpers";
 import type { EditorTab } from "@/lib/editor-tabs-store";
 import type { EdgeEverPluginHost } from "@/lib/plugins/plugin-host";
 import type { EdgeEverRepository } from "@/lib/repository";
+import type { NoteLinkHintPosition } from "./EditorPaneChrome";
+
+/** The floating actions shown while the pointer rests on an `edgeever-book://` link. */
+export type BookLinkActionTarget = {
+  position: NoteLinkHintPosition;
+  bookId: string;
+  loc: string | null;
+  memoId: string;
+  memoTitle?: string;
+  quote: string;
+};
 
 export type EditorPaneProps = {
   onCreatePoster?: (memo: MemoDetail, text: string) => Promise<void>;
@@ -55,6 +66,8 @@ export type EditorPaneProps = {
   rowTableLink?: { title: string; onOpen: () => void } | null;
   onOpenMemo?: (memoId: string, options?: { heading?: string | null }) => void;
   onOpenBookLink?: (bookId: string, loc: string | null) => void;
+  /** Asks the workspace to open the book/note split and confirm dropping this citation. */
+  onRequestUnciteBookLink?: (payload: BookUnciteRequest) => void;
   onOpenAiPrompts?: () => void;
   companionAvailable?: boolean;
   beforeCompanionApply?: () => Promise<void>;

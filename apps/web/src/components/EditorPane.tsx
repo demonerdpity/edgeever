@@ -137,6 +137,7 @@ const RichEditorPane = ({
   rowTableLink,
   onOpenMemo,
   onOpenBookLink,
+  onRequestUnciteBookLink,
   companionAvailable = false,
   beforeCompanionApply,
   onCompanionNotesChanged,
@@ -347,6 +348,7 @@ const RichEditorPane = ({
     retryNoteCard: noteCardSync.retryNoteCard,
     onOpenMemo,
     onOpenBookLink,
+    onRequestUnciteBookLink,
     editorCanvasInteractionVersionRef,
     openNoteLinkPickerRef,
     insertEmbeddedWhiteboardRef: extensions.insertEmbeddedWhiteboardRef,
@@ -1020,6 +1022,11 @@ const RichEditorPane = ({
           onEditorClickCapture={linkInteractions.handleEditorClickCapture}
           onEditorMouseOver={linkInteractions.handleEditorMouseOver}
           onEditorMouseOut={linkInteractions.handleEditorMouseOut}
+          bookLinkTarget={linkInteractions.bookLinkTarget}
+          onOpenBookLink={onOpenBookLink}
+          onRequestUnciteBookLink={linkInteractions.requestUnciteBookLink}
+          onBookLinkCardEnter={linkInteractions.cancelBookLinkHide}
+          onBookLinkCardLeave={linkInteractions.scheduleBookLinkHide}
           onEditorFocusCapture={linkInteractions.handleEditorFocusCapture}
           onEditorBlurCapture={linkInteractions.handleEditorBlurCapture}
           aiBubbleMenu={aiBubbleMenu}

@@ -60,6 +60,85 @@ window.urlParams["gl"] = "0";
 window.urlParams["tr"] = "0";
 `;
 
+/** Marks the block EdgeEver owns inside draw.io's own `js/PostConfig.js`. */
+export const POSTCONFIG_THEME_MARKER = "// EdgeEver theme bridge (generated; do not edit).";
+
+/**
+ * Injected into draw.io's `js/PostConfig.js`. The embed host posts
+ * `{ action: "edgeever-theme", isDark, vars }` on every theme change; this
+ * listener turns those resolved colors into one stylesheet so the offline
+ * workbench inherits the EdgeEver palette instead of draw.io's default chrome.
+ */
+export const OFFLINE_POSTCONFIG_JS = `${POSTCONFIG_THEME_MARKER}
+(function () {
+  var STYLE_ID = "edgeever-drawio-theme";
+
+  function readPayload(data) {
+    if (!data) return null;
+    if (typeof data === "string") {
+      try {
+        data = JSON.parse(data);
+      } catch (error) {
+        return null;
+      }
+    }
+    if (!data || typeof data !== "object" || data.action !== "edgeever-theme") return null;
+    return data;
+  }
+
+  function buildCss(vars, isDark) {
+    var canvas = vars.canvas || "#f7f4ee";
+    var editor = vars.editor || canvas;
+    var sidebar = vars.sidebar || editor;
+    var divider = vars.divider || "rgba(0, 0, 0, 0.12)";
+    var hover = vars.hover || sidebar;
+    var selection = vars.selection || hover;
+    var brand = vars.brand || "#5b7285";
+    var brandHover = vars.brandHover || brand;
+    var fg = vars.fg || "#1f1f1f";
+    var page = isDark ? vars.surface || editor : editor;
+
+    return [
+      ".geDiagramContainer{background:" + canvas + " !important;}",
+      ".geBackgroundPage{background:" + page + " !important;border-color:" + divider + " !important;box-shadow:0 1px 3px rgba(0, 0, 0, 0.10);}",
+      ".geMenubarContainer,.geToolbarContainer,.geToolbar,.geTabContainer{background:" + sidebar + " !important;color:" + fg + " !important;border-color:" + divider + " !important;}",
+      ".geMenubarContainer,.geToolbarContainer{border-bottom:1px solid " + divider + " !important;}",
+      ".geToolbarContainer .geButton,.geToolbarContainer .geTitle,.geMenubarContainer .geItem{border-radius:6px;}",
+      ".geToolbarContainer .geButton:hover,.geToolbarContainer .geTitle:hover,.geMenubarContainer .geItem:hover{background:" + hover + " !important;}",
+      ".geToolbarContainer .geButton.geActive,.geToolbarContainer .geTitle.geActive,.geToolbarContainer .geButton:active{background:" + selection + " !important;color:" + fg + " !important;}",
+      ".geSidebarContainer,.geFormatContainer,.geDialog,.mxWindow{background:" + sidebar + " !important;border:1px solid " + divider + " !important;border-radius:10px;box-shadow:0 10px 24px rgba(0, 0, 0, 0.12);color:" + fg + " !important;}",
+      ".geHsplit,.geVsplit{background:transparent !important;border-color:" + divider + " !important;}",
+      ".mxWindowTitle,.geWindowTitle{background:" + sidebar + " !important;color:" + fg + " !important;border-bottom:1px solid " + divider + " !important;}",
+      ".geSidebarContainer .geTitle,.geFormatContainer .geTitle{color:" + fg + " !important;}",
+      ".geSidebar .geItem:hover,.geSidebarContainer .geItem:hover{background:" + hover + " !important;}",
+      ".gePrimaryBtn{background:" + brand + " !important;border-color:" + brand + " !important;color:#ffffff !important;border-radius:6px;}",
+      ".gePrimaryBtn:hover{background:" + brandHover + " !important;border-color:" + brandHover + " !important;}",
+      "input,textarea,select{background:" + editor + " !important;border:1px solid " + divider + " !important;color:" + fg + " !important;border-radius:6px;}",
+      "hr,.geSeparator{border-color:" + divider + " !important;}"
+    ].join("\\n");
+  }
+
+  function applyTheme(payload) {
+    var css = buildCss(payload.vars || {}, !!payload.isDark);
+    var style = document.getElementById(STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = STYLE_ID;
+      (document.head || document.documentElement).appendChild(style);
+    }
+    style.textContent = css;
+    if (document.documentElement) {
+      document.documentElement.setAttribute("data-edgeever-theme", payload.isDark ? "dark" : "light");
+    }
+  }
+
+  window.addEventListener("message", function (event) {
+    var payload = readPayload(event.data);
+    if (payload) applyTheme(payload);
+  });
+})();
+`;
+
 export function extractWebappRelativePath(tarEntryPath) {
   if (typeof tarEntryPath !== "string" || !tarEntryPath || tarEntryPath.includes("\0")) {
     return null;
@@ -104,6 +183,42 @@ export function shouldKeepDrawioAsset(relativePath) {
     return false;
   }
   return true;
+}
+
+async function writeFileIfChanged(filePath, content) {
+  try {
+    if ((await readFile(filePath, "utf8")) === content) return false;
+  } catch {
+    // Missing file: fall through and write it.
+  }
+  await writeFile(filePath, content, "utf8");
+  return true;
+}
+
+const buildPostConfig = (existing) => {
+  // Keep draw.io's own PostConfig statements (offline icon paths etc.) and only
+  // own the trailing EdgeEver block, so regenerating stays idempotent.
+  const base = existing.split(POSTCONFIG_THEME_MARKER)[0].trimEnd();
+  return `${base ? `${base}\n\n` : ""}${OFFLINE_POSTCONFIG_JS}`;
+};
+
+/**
+ * Writes the generated offline `js/PreConfig.js` and `js/PostConfig.js` into an
+ * already extracted draw.io bundle. Returns which files actually changed.
+ */
+export async function writeDrawioConfigs(outputDir) {
+  const jsDir = join(outputDir, "js");
+  await mkdir(jsDir, { recursive: true });
+  const preConfigChanged = await writeFileIfChanged(join(jsDir, "PreConfig.js"), OFFLINE_PRECONFIG_JS);
+  const postConfigPath = join(jsDir, "PostConfig.js");
+  let existingPostConfig = "";
+  try {
+    existingPostConfig = await readFile(postConfigPath, "utf8");
+  } catch {
+    existingPostConfig = "";
+  }
+  const postConfigChanged = await writeFileIfChanged(postConfigPath, buildPostConfig(existingPostConfig));
+  return { preConfigChanged, postConfigChanged };
 }
 
 async function isFile(filePath) {
@@ -355,8 +470,15 @@ export async function prepareDrawioAssets({
   }
 
   if (await isDrawioPrepared(outputDir, version)) {
-    log(`[drawio] Offline draw.io v${version} already prepared at ${outputDir}; skipping.`);
-    return { skipped: true, reason: "up-to-date", version, outputDir };
+    // The tarball is already unpacked, but the generated configs must still be
+    // refreshed so local runs and CI pick up config changes without a download.
+    const config = await writeDrawioConfigs(outputDir);
+    log(
+      `[drawio] Offline draw.io v${version} already prepared at ${outputDir}; refreshed generated configs`
+      + ` (PreConfig.js ${config.preConfigChanged ? "updated" : "unchanged"},`
+      + ` PostConfig.js ${config.postConfigChanged ? "updated" : "unchanged"}).`,
+    );
+    return { skipped: true, reason: "up-to-date", version, outputDir, ...config };
   }
 
   const tempDir = await mkdtemp(join(tmpdir(), "edgeever-drawio-"));
@@ -380,8 +502,7 @@ export async function prepareDrawioAssets({
       );
     }
 
-    await mkdir(join(stagingDir, "js"), { recursive: true });
-    await writeFile(join(stagingDir, "js", "PreConfig.js"), OFFLINE_PRECONFIG_JS, "utf8");
+    await writeDrawioConfigs(stagingDir);
     await writeFile(join(stagingDir, DRAWIO_VERSION_FILE), `${version}\n`, "utf8");
 
     await rm(outputDir, { recursive: true, force: true });

@@ -15,10 +15,12 @@ import {
   Pencil,
   Quote,
   Trash2,
+  Unlink,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { BookUnciteRequest } from "@/lib/books/book-annotation-styles";
 import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { cn } from "@/lib/utils";
 import { BOOK_ANNOTATION_SWATCHES } from "./BookSelectionMenu";
@@ -52,6 +54,8 @@ export interface BookSidebarPaneProps {
   onDeleteAnnotation: (annotationId: string) => void | Promise<void>;
   onOpenBacklinkMemo?: (memoId: string) => void;
   onOpenBacklinkInSplit?: (memoId: string) => void;
+  /** Drops one citation from the linked note after the split-view confirmation. */
+  onRequestUncite?: (payload: BookUnciteRequest) => void;
   onSelectBook?: (book: BookRecord) => void;
   onBackToShelf?: () => void;
   onClose?: () => void;
@@ -160,6 +164,7 @@ export const BookSidebarPane = ({
   onDeleteAnnotation,
   onOpenBacklinkMemo,
   onOpenBacklinkInSplit,
+  onRequestUncite,
   onSelectBook,
   onBackToShelf,
   onClose,
@@ -518,32 +523,48 @@ export const BookSidebarPane = ({
                   {item.citations.length > 0 ? (
                     <div className="mt-2 space-y-1.5">
                       {item.citations.map((citation, index) => (
-                        <button
+                        <div
                           key={`${item.memoId}-${index}`}
-                          type="button"
-                          disabled={!citation.loc || !onJumpLocation}
-                          onClick={() => {
-                            if (citation.loc && onJumpLocation) onJumpLocation(citation.loc);
-                          }}
-                          title={citation.loc
-                            ? (preferZh ? "跳转到书内对应位置" : "Jump to passage in book")
-                            : citation.label}
-                          className={cn(
-                            "block w-full rounded-md bg-[var(--workspace-memo-list)] px-2 py-1.5 text-left transition",
-                            citation.loc && onJumpLocation
-                              ? "hover:bg-[var(--workspace-hover)]"
-                              : "cursor-default",
-                          )}
+                          className="flex items-start gap-1 rounded-md bg-[var(--workspace-memo-list)] transition hover:bg-[var(--workspace-hover)]"
                         >
-                          {citation.quote ? (
-                            <p className="line-clamp-2 text-[11px] leading-relaxed text-slate-700">
-                              {citation.quote}
+                          <button
+                            type="button"
+                            disabled={!citation.loc || !onJumpLocation}
+                            onClick={() => {
+                              if (citation.loc && onJumpLocation) onJumpLocation(citation.loc);
+                            }}
+                            title={citation.loc
+                              ? (preferZh ? "跳转到书内对应位置" : "Jump to passage in book")
+                              : citation.label}
+                            className="min-w-0 flex-1 px-2 py-1.5 text-left"
+                          >
+                            {citation.quote ? (
+                              <p className="line-clamp-2 text-[11px] leading-relaxed text-slate-700">
+                                {citation.quote}
+                              </p>
+                            ) : null}
+                            <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                              {citation.label}
                             </p>
+                          </button>
+                          {onRequestUncite ? (
+                            <button
+                              type="button"
+                              onClick={() => onRequestUncite({
+                                bookId: book.id,
+                                memoId: item.memoId,
+                                memoTitle: item.title,
+                                loc: citation.loc,
+                                quote: citation.quote,
+                              })}
+                              title={preferZh ? "取消引用" : "Remove citation"}
+                              aria-label={preferZh ? "取消引用" : "Remove citation"}
+                              className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 opacity-70 transition hover:bg-rose-50 hover:text-rose-600 hover:opacity-100 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                            >
+                              <Unlink className="h-3 w-3" />
+                            </button>
                           ) : null}
-                          <p className="mt-0.5 truncate text-[10px] text-slate-400">
-                            {citation.label}
-                          </p>
-                        </button>
+                        </div>
                       ))}
                     </div>
                   ) : item.excerpt ? (

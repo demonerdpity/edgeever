@@ -16,6 +16,7 @@ import {
   markdownToDoc,
   posterFallbackMarkdown,
   serializePosterDocument,
+  type BookUnciteRequest,
   type MemoDetail,
   type Notebook,
   type ResolvedNoteProse,
@@ -116,6 +117,7 @@ const StableKeptAliveEditorPane = memo(
       && a.titleFocusToken === b.titleFocusToken
       && a.bodyFocusToken === b.bodyFocusToken
       && a.onOpenBookLink === b.onOpenBookLink
+      && a.onRequestUnciteBookLink === b.onRequestUnciteBookLink
       && a.outlineDefaultCollapsed === b.outlineDefaultCollapsed
     );
   },
@@ -212,6 +214,7 @@ export type WorkspaceEditorSurfaceProps = {
   onFloatQuickNote: (memoId: string) => void;
   onOpenLinkedMemo: (memoId: string, options?: { heading?: string | null }) => void | Promise<void>;
   onOpenBookLink?: (bookId: string, loc: string | null) => void;
+  onRequestUnciteBookLink?: (payload: BookUnciteRequest) => void;
   outlineDefaultCollapsed?: boolean;
   activeWorkspaceTabId?: string | null;
   onSelectWorkspaceTab?: (tab: EditorTab) => void;
@@ -302,6 +305,7 @@ export const WorkspaceEditorSurface = ({
   onFloatQuickNote,
   onOpenLinkedMemo,
   onOpenBookLink,
+  onRequestUnciteBookLink,
   outlineDefaultCollapsed,
   activeWorkspaceTabId,
   onSelectWorkspaceTab,
@@ -672,6 +676,7 @@ export const WorkspaceEditorSurface = ({
     onSyncRequested: onSyncMemosManually,
     onOpenMemo: onOpenLinkedMemo,
     onOpenBookLink,
+    onRequestUnciteBookLink,
     outlineDefaultCollapsed,
     imageCompressionEnabled,
     selectionActionBar: memoSelectionActionBar,

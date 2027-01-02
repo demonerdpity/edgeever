@@ -23,6 +23,7 @@ import {
   parseMemoLinkHref,
   parseMemoLinkTarget,
   resolveMemoContentDoc,
+  type BookUnciteRequest,
   type MemoDetail,
   type MemoSummary,
 } from "@edgeever/shared";
@@ -75,7 +76,26 @@ import {
   getNoteReferenceCardFromEventTarget,
   isEditorReady,
 } from "./editor-pane-helpers";
+import type { BookLinkActionTarget } from "./editor-pane-types";
 import type { ResourceMenuTarget } from "./useEditorResourceActions";
+
+const BOOK_LINK_HIDE_DELAY_MS = 180;
+const MAX_CITED_QUOTE_LENGTH = 600;
+
+/** The quoted passage a book link sits under, so un-citing knows what to remove. */
+const collectCitedQuote = (link: HTMLAnchorElement): string => {
+  const block = link.closest("blockquote");
+  if (!block) return "";
+  const paragraphs = Array.from(block.querySelectorAll("p"));
+  const parts = paragraphs
+    .filter((paragraph) => !paragraph.contains(link))
+    .map((paragraph) => (paragraph.textContent ?? "").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  const text = parts.length > 0
+    ? parts.join("\n")
+    : (block.textContent ?? "").replace(/\s+/g, " ").trim();
+  return text.slice(0, MAX_CITED_QUOTE_LENGTH);
+};
 
 type UseEditorLinkInteractionsParams = {
   editor: Editor | null;
@@ -95,6 +115,7 @@ type UseEditorLinkInteractionsParams = {
   retryNoteCard: (targetMemoId: string) => Promise<void>;
   onOpenMemo?: (memoId: string, options?: { heading?: string | null }) => void;
   onOpenBookLink?: (bookId: string, loc: string | null) => void;
+  onRequestUnciteBookLink?: (payload: BookUnciteRequest) => void;
   editorCanvasInteractionVersionRef: MutableRefObject<number>;
   openNoteLinkPickerRef: MutableRefObject<() => void>;
   insertEmbeddedWhiteboardRef: MutableRefObject<() => void>;
@@ -131,6 +152,7 @@ export function useEditorLinkInteractions({
   retryNoteCard,
   onOpenMemo,
   onOpenBookLink,
+  onRequestUnciteBookLink,
   editorCanvasInteractionVersionRef,
   openNoteLinkPickerRef,
   insertEmbeddedWhiteboardRef,
@@ -157,6 +179,39 @@ export function useEditorLinkInteractions({
   const noteLinkHintVisibleRef = useRef(false);
   noteLinkHintVisibleRef.current = noteLinkHintPosition !== null;
   const resourceMenuHideTimerRef = useRef<number | null>(null);
+  const [bookLinkTarget, setBookLinkTarget] = useState<BookLinkActionTarget | null>(null);
+  const bookLinkHideTimerRef = useRef<number | null>(null);
+
+  const cancelBookLinkHide = useCallback(() => {
+    if (bookLinkHideTimerRef.current !== null) {
+      window.clearTimeout(bookLinkHideTimerRef.current);
+      bookLinkHideTimerRef.current = null;
+    }
+  }, []);
+
+  // A short delay lets the pointer travel from the link into the floating card.
+  const scheduleBookLinkHide = useCallback(() => {
+    cancelBookLinkHide();
+    bookLinkHideTimerRef.current = window.setTimeout(() => {
+      bookLinkHideTimerRef.current = null;
+      setBookLinkTarget(null);
+    }, BOOK_LINK_HIDE_DELAY_MS);
+  }, [cancelBookLinkHide]);
+
+  useEffect(() => () => cancelBookLinkHide(), [cancelBookLinkHide]);
+
+  const requestUnciteBookLink = useCallback(() => {
+    const target = bookLinkTarget;
+    if (!target || !onRequestUnciteBookLink) return;
+    setBookLinkTarget(null);
+    onRequestUnciteBookLink({
+      bookId: target.bookId,
+      memoId: target.memoId,
+      memoTitle: target.memoTitle,
+      loc: target.loc,
+      quote: target.quote,
+    });
+  }, [bookLinkTarget, onRequestUnciteBookLink]);
 
   const openNoteLinkPicker = useCallback(() => {
     setNoteLinkPickerError(null);
@@ -491,10 +546,46 @@ export function useEditorLinkInteractions({
     setNoteLinkHintPosition(getNoteLinkHintPosition(link));
   }, [clearNoteLinkHint, editor?.isEditable, editorLinkOpenMode, isMobileViewport]);
 
+  const showBookLinkActions = useCallback((target: EventTarget | null) => {
+    const link = getEditorNavigableLinkFromEventTarget(target);
+    const bookTarget = parseBookLinkHref(link?.getAttribute("href"));
+    const activeMemoId = memoRef.current?.id;
+    if (!link || !bookTarget || !activeMemoId) return false;
+
+    cancelBookLinkHide();
+    const next: BookLinkActionTarget = {
+      position: getNoteLinkHintPosition(link),
+      bookId: bookTarget.bookId,
+      loc: bookTarget.loc,
+      memoId: activeMemoId,
+      memoTitle: memoRef.current?.title ?? undefined,
+      quote: collectCitedQuote(link),
+    };
+    // Mouse-over fires per text node; keep the same object so the card does not re-render.
+    setBookLinkTarget((prev) => (
+      prev
+      && prev.bookId === next.bookId
+      && prev.loc === next.loc
+      && prev.memoId === next.memoId
+      && prev.quote === next.quote
+      && prev.position.left === next.position.left
+      && prev.position.top === next.position.top
+      && prev.position.placement === next.position.placement
+        ? prev
+        : next
+    ));
+    return true;
+  }, [cancelBookLinkHide, memoRef]);
+
   const handleEditorMouseOver = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     if (showAttachmentMenu(event.target)) return;
+    // Book links get their own actions instead of the generic open hint.
+    if (showBookLinkActions(event.target)) {
+      clearNoteLinkHint();
+      return;
+    }
     showEditorLinkOpenHint(event.target);
-  }, [showAttachmentMenu, showEditorLinkOpenHint]);
+  }, [clearNoteLinkHint, showAttachmentMenu, showBookLinkActions, showEditorLinkOpenHint]);
 
   const handleEditorMouseOut = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const attachmentHover = getAttachmentHoverTarget(event.target);
@@ -505,11 +596,16 @@ export function useEditorLinkInteractions({
     }
 
     const link = getEditorNavigableLinkFromEventTarget(event.target);
+    if (isBookLinkHref(link?.getAttribute("href"))) {
+      if (event.relatedTarget instanceof Node && link?.contains(event.relatedTarget)) return;
+      scheduleBookLinkHide();
+      return;
+    }
     if (!link || (event.relatedTarget instanceof Node && link.contains(event.relatedTarget))) {
       return;
     }
     clearNoteLinkHint();
-  }, [clearNoteLinkHint, scheduleResourceMenuHide]);
+  }, [clearNoteLinkHint, scheduleBookLinkHide, scheduleResourceMenuHide]);
 
   const handleEditorClickCapture = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
     const noteCardAction = getNoteReferenceCardActionFromEventTarget(event.target);
@@ -684,6 +780,17 @@ export function useEditorLinkInteractions({
   }, []);
 
   useEffect(() => {
+    if (!bookLinkTarget) return;
+    const hideCard = () => setBookLinkTarget(null);
+    window.addEventListener("resize", hideCard);
+    window.addEventListener("scroll", hideCard, true);
+    return () => {
+      window.removeEventListener("resize", hideCard);
+      window.removeEventListener("scroll", hideCard, true);
+    };
+  }, [bookLinkTarget]);
+
+  useEffect(() => {
     if (!noteLinkHintPosition) {
       return;
     }
@@ -711,6 +818,7 @@ export function useEditorLinkInteractions({
 
   useEffect(() => {
     setNoteLinkHintPosition(null);
+    setBookLinkTarget(null);
     resetResourceActions();
   }, [memoId, isMarkdownMode, resetResourceActions]);
 
@@ -733,6 +841,10 @@ export function useEditorLinkInteractions({
     setNoteLinkNotice,
     noteLinkHintPosition,
     noteLinkModifier,
+    bookLinkTarget,
+    cancelBookLinkHide,
+    scheduleBookLinkHide,
+    requestUnciteBookLink,
     noteLinkResultsQuery,
     openNoteLinkPicker,
     insertMemoLink,

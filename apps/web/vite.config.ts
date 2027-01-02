@@ -107,6 +107,38 @@ const stripLegacyKatexFonts: Plugin = {
     return stripped === code ? null : { code: stripped, map: null };
   },
 };
+
+// simple-mind-map measures every character prefix with a real SVG text node when
+// wrapping a label. Labels that already fit on one line only need a single
+// measurement, so the loop is skipped early. This used to live in a bun patch,
+// but that patch was line-number based and silently landed outside the forEach
+// callback on other platforms, crashing every XMind preview with
+// "ReferenceError: item is not defined". Patching the matched source snippet at
+// build time is line-number independent, so Windows, Linux, CI, Docker and
+// Electron all get the same code.
+const SIMPLE_MIND_MAP_MEASURE_TEXT_NEEDLE =
+  /(textArr\.forEach\(\(item, index\) => \{)(\r?\n)(\s*)let arr = item\.split\(''\)/;
+const SIMPLE_MIND_MAP_MEASURE_TEXT_GUARD = "measureText(item, this.style).width <= maxWidth";
+
+const patchSimpleMindMapMeasureText: Plugin = {
+  name: "edgeever-simple-mind-map-measure-text",
+  enforce: "pre",
+  transform(code, id) {
+    if (!/[\\/]simple-mind-map[\\/]src[\\/]core[\\/]render[\\/]node[\\/]nodeCreateContents\.js(?:$|\?)/.test(id)) {
+      return null;
+    }
+    if (!SIMPLE_MIND_MAP_MEASURE_TEXT_NEEDLE.test(code) || code.includes(SIMPLE_MIND_MAP_MEASURE_TEXT_GUARD)) {
+      return null;
+    }
+    const patched = code.replace(
+      SIMPLE_MIND_MAP_MEASURE_TEXT_NEEDLE,
+      (_match, opening, newline, indent) =>
+        `${opening}${newline}${indent}if (item.length > 1 && ${SIMPLE_MIND_MAP_MEASURE_TEXT_GUARD}) return${newline}${indent}let arr = item.split('')`,
+    );
+    return patched === code ? null : { code: patched, map: null };
+  },
+};
+
 const developmentServiceWorkerReset: Plugin = {
   name: "edgeever-development-service-worker-reset",
   apply: "serve",
@@ -160,6 +192,7 @@ export default defineConfig({
   },
   plugins: [
     stripLegacyKatexFonts,
+    patchSimpleMindMapMeasureText,
     automaticPosterThumbnails(),
     pdfjsWasmAssets(),
     tailwindcss(),

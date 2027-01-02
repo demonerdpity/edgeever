@@ -136,31 +136,18 @@ export const openOrActivateEditorTab = (
   notify();
 };
 
-/** VS Code style: activate the existing bookshelf home tab if already open, otherwise append it. */
-export const openOrActivateBookshelfTab = (title: string, maxTabs?: number) => {
+/**
+ * The bookshelf home is a destination of the activity rail, never a strip tab:
+ * opening it only clears the active tab and retires a shelf tab left behind by
+ * older state. Keeps the old signature so existing callers stay valid.
+ */
+export const openOrActivateBookshelfTab = (_title: string, _maxTabs?: number) => {
   ensurePreferenceListener();
-  const accessedAt = nextAccessedAt();
   if (tabs.some((tab) => getTabId(tab) === BOOKSHELF_HOME_TAB_ID)) {
-    tabs = tabs.map((tab) => (
-      getTabId(tab) === BOOKSHELF_HOME_TAB_ID
-        ? { ...tab, title, lastAccessedAt: accessedAt }
-        : tab
-    ));
-  } else {
-    tabs = [
-      ...tabs,
-      {
-        memoId: BOOKSHELF_HOME_TAB_ID,
-        tabId: BOOKSHELF_HOME_TAB_ID,
-        kind: "bookshelf",
-        title,
-        notebookId: null,
-        lastAccessedAt: accessedAt,
-      },
-    ];
+    tabs = tabs.filter((tab) => getTabId(tab) !== BOOKSHELF_HOME_TAB_ID);
+    dropViewState(BOOKSHELF_HOME_TAB_ID);
   }
-  activeTabId = BOOKSHELF_HOME_TAB_ID;
-  trimTabsToLimit(maxTabs ?? readEditorMaxOpenTabsPreference(), BOOKSHELF_HOME_TAB_ID);
+  activeTabId = null;
   notify();
 };
 

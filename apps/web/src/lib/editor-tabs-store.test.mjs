@@ -217,24 +217,22 @@ describe("editor tabs store", () => {
     expect(tabIds()).toEqual(["c", "d", "e"]);
   });
 
-  test("activates existing bookshelf home tab without duplicating it", () => {
+  test("the bookshelf home clears the active tab instead of opening a strip tab", () => {
     openTab("a", 10);
-    openOrActivateBookshelfTab("Bookshelf", 10);
     openTab("b", 10);
-    openOrActivateBookshelfTab("My Bookshelf", 10);
 
-    const snapshot = getEditorTabsSnapshot();
-    expect(snapshot.tabs.map((tab) => tab.tabId)).toEqual(["a", BOOKSHELF_HOME_TAB_ID, "b"]);
-    expect(snapshot.tabs[1]).toMatchObject({
-      kind: "bookshelf",
-      tabId: BOOKSHELF_HOME_TAB_ID,
-      memoId: BOOKSHELF_HOME_TAB_ID,
-      title: "My Bookshelf",
-    });
-    expect(getActiveWorkspaceTabId()).toBe(BOOKSHELF_HOME_TAB_ID);
+    openOrActivateBookshelfTab("Bookshelf", 10);
+
+    // No bookshelf tab is created, and the strip keeps only the real tabs.
+    expect(tabIds()).toEqual(["a", "b"]);
+    expect(getEditorTabsSnapshot().tabs.some((tab) => tab.tabId === BOOKSHELF_HOME_TAB_ID)).toBe(false);
+    expect(getActiveWorkspaceTabId()).toBeNull();
     expect(getActiveEditorTabMemoId()).toBeNull();
-    expect(isEditorTabActive("a")).toBe(false);
-    expect(isEditorTabActive("b")).toBe(false);
+
+    // Re-entering keeps it that way instead of appending one.
+    openOrActivateBookshelfTab("My Bookshelf", 10);
+    expect(tabIds()).toEqual(["a", "b"]);
+    expect(getActiveWorkspaceTabId()).toBeNull();
   });
 
   test("opens, deduplicates, updates, evicts, and removes book tabs", () => {

@@ -56,6 +56,64 @@ type PendingExport = {
 const DRAWIO_EXPORT_TIMEOUT_MS = 15_000;
 const DRAWIO_INIT_TIMEOUT_MS = 15_000;
 
+type DrawioThemeVars = {
+  canvas: string;
+  editor: string;
+  sidebar: string;
+  surface: string;
+  divider: string;
+  hover: string;
+  selection: string;
+  brand: string;
+  brandHover: string;
+  fg: string;
+};
+
+/**
+ * Resolves a CSS color expression to the concrete rgb() string the browser
+ * computed. The iframe has no access to the host document's custom properties,
+ * so every value has to be sent over as a literal color.
+ */
+const resolveColorExpression = (expression: string, fallback: string): string => {
+  if (typeof document === "undefined" || !document.body || !expression.trim()) return fallback;
+  const probe = document.createElement("span");
+  probe.style.display = "none";
+  probe.style.backgroundColor = expression;
+  document.body.appendChild(probe);
+  const resolved = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return resolved && resolved !== "rgba(0, 0, 0, 0)" ? resolved : fallback;
+};
+
+const resolveCssColor = (name: string, fallback: string): string =>
+  resolveColorExpression(
+    typeof document === "undefined"
+      ? ""
+      : getComputedStyle(document.documentElement).getPropertyValue(name).trim(),
+    fallback,
+  );
+
+/** Mirrors the live EdgeEver workspace palette for the draw.io workbench. */
+const readDrawioThemeVars = (isDark: boolean): DrawioThemeVars => {
+  const editorFallback = isDark ? "#1e1d1a" : "#f7f4ee";
+  const editor = resolveCssColor("--workspace-editor", editorFallback);
+  return {
+    canvas: resolveCssColor("--workspace-canvas", isDark ? "#141311" : "#eae6de"),
+    editor,
+    sidebar: resolveCssColor("--workspace-sidebar", editorFallback),
+    surface: resolveColorExpression("hsl(var(--card))", editor),
+    divider: resolveCssColor("--workspace-divider", isDark ? "#2e2c27" : "#e2ddd3"),
+    hover: resolveCssColor("--workspace-hover", editor),
+    selection: resolveCssColor("--workspace-selection", isDark ? "#2d3542" : "#d6dde8"),
+    brand: resolveCssColor("--brand-green", "#5b7285"),
+    brandHover: resolveCssColor("--brand-green-hover", "#4b6072"),
+    fg: resolveColorExpression(
+      "hsl(var(--foreground))",
+      typeof document === "undefined" || !document.body ? "#1f1f1f" : getComputedStyle(document.body).color || "#1f1f1f",
+    ),
+  };
+};
+
 const resolveDrawioLang = (language: string | undefined): string => {
   const normalized = (language ?? "en").toLowerCase();
   if (
@@ -152,6 +210,32 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
       return true;
     }, []);
 
+    const syncThemeToDrawio = useCallback(() => {
+      if (typeof document === "undefined") return;
+      const isDark = document.documentElement.classList.contains("dark");
+      postToDrawio({
+        action: "edgeever-theme",
+        isDark,
+        vars: readDrawioThemeVars(isDark),
+      });
+    }, [postToDrawio]);
+
+    // Palette and surface switches recolor the root without changing
+    // `resolvedTheme`, so watch the root attributes as well.
+    useEffect(() => {
+      if (typeof MutationObserver === "undefined") return;
+      const observer = new MutationObserver(() => syncThemeToDrawio());
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ["class", "data-app-palette", "data-ui-surface"],
+      });
+      return () => observer.disconnect();
+    }, [syncThemeToDrawio]);
+
+    useEffect(() => {
+      syncThemeToDrawio();
+    }, [resolvedTheme, syncThemeToDrawio]);
+
     const clearPendingExport = useCallback((error?: Error) => {
       const pending = pendingExportRef.current;
       if (!pending) return;
@@ -226,6 +310,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
               xml: latestXmlRef.current || DEFAULT_DRAWIO_XML,
               autosave: 1,
             });
+            syncThemeToDrawio();
             break;
           }
           case "autosave": {
@@ -284,7 +369,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
         window.removeEventListener("message", handleMessage);
         clearPendingExport(new Error(t("drawio.saveFailed")));
       };
-    }, [clearPendingExport, iframeUrl, postToDrawio, t]);
+    }, [clearPendingExport, iframeUrl, postToDrawio, syncThemeToDrawio, t]);
 
     useImperativeHandle(
       ref,
@@ -330,7 +415,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
         <div
           role="alert"
           className={cn(
-            "flex h-full w-full flex-col items-center justify-center gap-3 bg-[#f7f4ee] px-6 text-center text-sm text-slate-600 dark:bg-[#1c1e21] dark:text-slate-300",
+            "flex h-full w-full flex-col items-center justify-center gap-3 bg-[var(--workspace-editor)] px-6 text-center text-sm text-slate-500",
             className,
           )}
         >
@@ -343,12 +428,12 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
     return (
       <div
         className={cn(
-          "relative h-full w-full overflow-hidden bg-[#f7f4ee] dark:bg-[#1c1e21]",
+          "relative h-full w-full overflow-hidden bg-[var(--workspace-editor)]",
           className,
         )}
       >
         {!ready && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-[#f7f4ee]/90 text-sm text-slate-500 dark:bg-[#1c1e21]/90 dark:text-slate-300">
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-[var(--workspace-editor)]/90 text-sm text-slate-500">
             <LoaderCircle className="h-4 w-4 animate-spin" />
             <span>{t("common.loading")}</span>
           </div>
@@ -358,6 +443,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
           src={iframeUrl}
           title={t("drawio.title")}
           className="block h-full w-full border-0"
+          onLoad={() => syncThemeToDrawio()}
           onError={() => {
             setUnavailable(true);
             setReady(false);

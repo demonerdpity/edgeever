@@ -52,6 +52,9 @@ const EXPANDED_CANVAS_HEIGHT = 600;
 const isMobilePreviewViewport = () =>
   typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
 
+// Loadable as-is; anything else is a backend resource path Electron must resolve.
+const EXTERNAL_PREVIEW_SRC_PATTERN = /^(?:https?:|data:|blob:|edgeever-resource:|edgeever-staged:)/i;
+
 type PendingAutoOpenRequest = {
   kind: EmbeddedCanvasKind | null;
   expiresAt: number;
@@ -168,6 +171,8 @@ export const EmbeddedCanvasCard = ({
   const [loadedSvgText, setLoadedSvgText] = useState<string | null>(null);
   const [loadedSceneJson, setLoadedSceneJson] = useState<string | null>(null);
   const [localPreviewObjectUrl, setLocalPreviewObjectUrl] = useState<string | null>(null);
+  const [fallbackPreviewObjectUrl, setFallbackPreviewObjectUrl] = useState<string | null>(null);
+  const [previewLoadFailedForSrc, setPreviewLoadFailedForSrc] = useState<string | null>(null);
   const excalidrawHandleRef = useRef<EmbeddedExcalidrawHandle | null>(null);
   const drawioHandleRef = useRef<EmbeddedDrawioPanelHandle | null>(null);
   const mindMapHandleRef = useRef<EmbeddedMindMapPanelHandle | null>(null);
@@ -199,9 +204,11 @@ export const EmbeddedCanvasCard = ({
       previewUrl: attributes.previewUrl,
       previewResourceId: effectivePreviewResourceId,
     });
-    if (!resolved) return "";
-    if (attributes.previewUrl) return resolved;
-    return isDesktopResourceRuntime() ? toDesktopResourceUrl(resolved) : resolved;
+    // Packaged Electron cannot authenticate renderer-origin fetches, so every
+    // non-external source (including `previewUrl`) needs the desktop protocol.
+    return resolved && isDesktopResourceRuntime() && !EXTERNAL_PREVIEW_SRC_PATTERN.test(resolved)
+      ? toDesktopResourceUrl(resolved)
+      : resolved;
   }, [attributes.previewUrl, effectivePreviewResourceId]);
 
   useEffect(() => {
@@ -232,7 +239,38 @@ export const EmbeddedCanvasCard = ({
     };
   }, [attributes.previewUrl, effectivePreviewResourceId, isModalDiagram, repository]);
 
-  const effectivePreviewSrc = localPreviewObjectUrl || directPreviewSrc;
+  const effectivePreviewSrc = localPreviewObjectUrl || fallbackPreviewObjectUrl || directPreviewSrc;
+
+  // Last resort: show the repository copy as a local object URL, so a failing
+  // proxy or desktop protocol handler can never leave the preview broken.
+  useEffect(() => {
+    if (previewLoadFailedForSrc !== directPreviewSrc || !effectivePreviewResourceId || !repository) {
+      setPreviewLoadFailedForSrc(null);
+      setFallbackPreviewObjectUrl(null);
+      return;
+    }
+    let active = true;
+    let objectUrl: string | null = null;
+    void repository
+      .readResource(effectivePreviewResourceId)
+      .then((blob) => {
+        if (!active) return;
+        const type = blob.type.startsWith("image/") ? blob.type : "image/svg+xml";
+        objectUrl = URL.createObjectURL(blob.type === type ? blob : new Blob([blob], { type }));
+        setFallbackPreviewObjectUrl(objectUrl);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [directPreviewSrc, effectivePreviewResourceId, previewLoadFailedForSrc, repository]);
+
+  const handlePreviewError = () => {
+    if (effectivePreviewSrc && !fallbackPreviewObjectUrl) {
+      setPreviewLoadFailedForSrc(effectivePreviewSrc);
+    }
+  };
 
   const updateSceneDirty = useCallback((nextDirty: boolean) => {
     sceneDirtyRef.current = nextDirty;
@@ -702,7 +740,7 @@ export const EmbeddedCanvasCard = ({
               <img
                 src={effectivePreviewSrc}
                 alt={displayTitle}
-                className="max-h-full max-w-full rounded-xl bg-[var(--workspace-editor,#faf8f5)] p-4 object-contain shadow-2xl dark:bg-slate-900"
+                className="max-h-full max-w-full rounded-xl bg-[var(--workspace-editor)] p-4 object-contain shadow-2xl"
                 onClick={stopBubble}
               />
             </div>
@@ -721,7 +759,7 @@ export const EmbeddedCanvasCard = ({
         className={`overflow-hidden rounded-xl border bg-card transition-shadow ${
           selected
             ? "border-emerald-500/70 ring-2 ring-emerald-500/20"
-            : "border-slate-200 dark:border-slate-700"
+            : "border-[var(--workspace-divider)]"
         }`}
       >
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/40">
@@ -898,10 +936,8 @@ export const EmbeddedCanvasCard = ({
           </Suspense>
         ) : effectivePreviewSrc ? (
           <div
-            className={`relative flex items-center justify-center ${
-              isModalDiagram
-                ? "bg-[var(--workspace-editor,#faf8f5)] p-4 dark:bg-slate-900/60"
-                : "bg-white p-3"
+            className={`relative flex items-center justify-center border-t border-[var(--workspace-divider)] bg-[var(--workspace-editor)] ${
+              isModalDiagram ? "p-4" : "p-3"
             } ${canEditCurrent || isModalDiagram ? "cursor-pointer" : ""}`}
             onClick={handlePreviewClick}
             onDoubleClick={handlePreviewDoubleClick}
@@ -911,6 +947,7 @@ export const EmbeddedCanvasCard = ({
               alt={displayTitle}
               className="max-h-[460px] w-full rounded object-contain"
               loading="lazy"
+              onError={handlePreviewError}
             />
           </div>
         ) : (

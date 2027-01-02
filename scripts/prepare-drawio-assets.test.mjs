@@ -7,11 +7,14 @@ import { createDesktopAppProtocolHandler } from "../apps/desktop/src/main/app-pr
 import {
   DRAWIO_VERSION,
   DRAWIO_VERSION_FILE,
+  OFFLINE_POSTCONFIG_JS,
   OFFLINE_PRECONFIG_JS,
+  POSTCONFIG_THEME_MARKER,
   extractWebappRelativePath,
   isDrawioPrepared,
   prepareDrawioAssets,
   shouldKeepDrawioAsset,
+  writeDrawioConfigs,
 } from "./prepare-drawio-assets.mjs";
 import { serveSelfHostedStatic } from "./self-hosted-static.mjs";
 
@@ -42,6 +45,8 @@ function createTarGz(entries) {
   chunks.push(Buffer.alloc(1024, 0));
   return gzipSync(Buffer.concat(chunks));
 }
+
+const UPSTREAM_POSTCONFIG_JS = "window.ICONSEARCH_PATH = null;\nwindow.ICON_SERVICE_PATH = null;\n";
 
 describe("prepare-drawio-assets filters", () => {
   test("extracts normalized paths under */src/main/webapp/ and rejects unsafe paths", () => {
@@ -124,6 +129,7 @@ describe("prepare-drawio-assets idempotency and extraction", () => {
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/index.html`, "<!doctype html><title>drawio</title>"],
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/js/app.min.js`, "window.App = {};"],
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/js/bootstrap.js`, "// bootstrap"],
+        [`drawio-${DRAWIO_VERSION}/src/main/webapp/js/PostConfig.js`, UPSTREAM_POSTCONFIG_JS],
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/stencils/basic.xml`, "<shapes/>"],
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/WEB-INF/web.xml`, "<web-app/>"],
         [`drawio-${DRAWIO_VERSION}/src/main/webapp/connect/jira/index.html`, "<html/>"],
@@ -147,6 +153,8 @@ describe("prepare-drawio-assets idempotency and extraction", () => {
       expect(await isDrawioPrepared(outputDir, DRAWIO_VERSION)).toBe(true);
       expect((await readFile(join(outputDir, DRAWIO_VERSION_FILE), "utf8")).trim()).toBe(DRAWIO_VERSION);
       expect(await readFile(join(outputDir, "js", "PreConfig.js"), "utf8")).toBe(OFFLINE_PRECONFIG_JS);
+      expect(await readFile(join(outputDir, "js", "PostConfig.js"), "utf8"))
+        .toBe(`${UPSTREAM_POSTCONFIG_JS.trimEnd()}\n\n${OFFLINE_POSTCONFIG_JS}`);
       expect(await readFile(join(outputDir, "stencils", "basic.xml"), "utf8")).toBe("<shapes/>");
       await expect(stat(join(outputDir, "WEB-INF", "web.xml"))).rejects.toThrow();
       await expect(stat(join(outputDir, "connect", "jira", "index.html"))).rejects.toThrow();
@@ -161,10 +169,78 @@ describe("prepare-drawio-assets idempotency and extraction", () => {
       });
       expect(secondRun.skipped).toBe(true);
       expect(secondRun.reason).toBe("up-to-date");
+      expect(secondRun.postConfigChanged).toBe(false);
+      expect(secondRun.preConfigChanged).toBe(false);
       expect(fetchCalls).toBe(1);
 
       // Mismatched version must invalidate readiness.
       expect(await isDrawioPrepared(outputDir, "0.0.0")).toBe(false);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("prepare-drawio-assets generated configs", () => {
+  test("keeps draw.io upstream PostConfig statements and owns only the theme block", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "edgeever-drawio-config-"));
+    try {
+      const upstreamPostConfig = join(tempRoot, "js", "PostConfig.js");
+      await mkdir(join(tempRoot, "js"), { recursive: true });
+      await writeFile(upstreamPostConfig, UPSTREAM_POSTCONFIG_JS, "utf8");
+
+      const firstWrite = await writeDrawioConfigs(tempRoot);
+      expect(firstWrite).toEqual({ preConfigChanged: true, postConfigChanged: true });
+
+      const postConfig = await readFile(upstreamPostConfig, "utf8");
+      expect(postConfig.startsWith(UPSTREAM_POSTCONFIG_JS.trimEnd())).toBe(true);
+      expect(postConfig).toContain(POSTCONFIG_THEME_MARKER);
+      expect(postConfig).toContain('action !== "edgeever-theme"');
+      expect(await readFile(join(tempRoot, "js", "PreConfig.js"), "utf8")).toBe(OFFLINE_PRECONFIG_JS);
+
+      // Regenerating must be idempotent instead of appending a second block.
+      const secondWrite = await writeDrawioConfigs(tempRoot);
+      expect(secondWrite).toEqual({ preConfigChanged: false, postConfigChanged: false });
+      expect(postConfig.split(POSTCONFIG_THEME_MARKER)).toHaveLength(2);
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  });
+
+  test("refreshes generated configs of an already prepared directory without downloading", async () => {
+    const tempRoot = await mkdtemp(join(tmpdir(), "edgeever-drawio-refresh-"));
+    const outputDir = join(tempRoot, "drawio");
+    try {
+      await mkdir(join(outputDir, "js"), { recursive: true });
+      await writeFile(join(outputDir, "index.html"), "<!doctype html><title>drawio</title>");
+      await writeFile(join(outputDir, "js", "app.min.js"), "window.App = {};");
+      await writeFile(join(outputDir, DRAWIO_VERSION_FILE), `${DRAWIO_VERSION}\n`);
+      await writeFile(join(outputDir, "js", "PreConfig.js"), "// stale");
+      await writeFile(
+        join(outputDir, "js", "PostConfig.js"),
+        `${UPSTREAM_POSTCONFIG_JS.trimEnd()}\n\n${POSTCONFIG_THEME_MARKER}\nconsole.log("stale");\n`,
+      );
+      expect(await isDrawioPrepared(outputDir, DRAWIO_VERSION)).toBe(true);
+
+      let fetchCalls = 0;
+      const result = await prepareDrawioAssets({
+        outputDir,
+        tarballUrl: "https://example.invalid/drawio.tar.gz",
+        fetchImpl: async () => {
+          fetchCalls += 1;
+          throw new Error("download must not run for a prepared directory");
+        },
+        log: () => {},
+      });
+
+      expect(result.skipped).toBe(true);
+      expect(result.reason).toBe("up-to-date");
+      expect(result.preConfigChanged).toBe(true);
+      expect(result.postConfigChanged).toBe(true);
+      expect(fetchCalls).toBe(0);
+      expect(await readFile(join(outputDir, "js", "PreConfig.js"), "utf8")).toBe(OFFLINE_PRECONFIG_JS);
+      expect(await readFile(join(outputDir, "js", "PostConfig.js"), "utf8"))
+        .toBe(`${UPSTREAM_POSTCONFIG_JS.trimEnd()}\n\n${OFFLINE_POSTCONFIG_JS}`);
     } finally {
       await rm(tempRoot, { recursive: true, force: true });
     }

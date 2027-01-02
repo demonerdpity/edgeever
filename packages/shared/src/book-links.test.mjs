@@ -6,6 +6,7 @@ import {
   formatBookQuoteMarkdown,
   isBookLinkHref,
   parseBookLinkHref,
+  removeBookCitationFromMarkdown,
 } from "./book-links.ts";
 
 describe("edgeever-book links", () => {
@@ -111,5 +112,84 @@ describe("book quote markdown", () => {
     expect(extractBookCitationsFromMarkdown(md, "book_10")).toEqual([
       { loc: "chapter:1", label: "《Book Ten》· Ch.2", quote: "Other book" },
     ]);
+  });
+});
+
+describe("removing one book citation", () => {
+  const first = formatBookQuoteMarkdown({
+    quote: "First passage",
+    bookId: "book_1",
+    bookTitle: "Book One",
+    locationLabel: "Ch.1",
+    loc: "chapter:0",
+  });
+  const second = formatBookQuoteMarkdown({
+    quote: "Second passage",
+    bookId: "book_1",
+    bookTitle: "Book One",
+    locationLabel: "Ch.2",
+    loc: "chapter:1",
+  });
+
+  test("drops only the requested citation and keeps the rest of the note", () => {
+    const markdown = `Intro paragraph.\n\n${first}\n\nMiddle paragraph.\n\n${second}\n\nOutro paragraph.`;
+    const result = removeBookCitationFromMarkdown(markdown, {
+      bookId: "book_1",
+      loc: "chapter:0",
+      quote: "First passage",
+    });
+
+    expect(result.removed).toBe(true);
+    expect(result.markdown).toBe(`Intro paragraph.\n\nMiddle paragraph.\n\n${second}\n\nOutro paragraph.`);
+    expect(extractBookCitationsFromMarkdown(result.markdown, "book_1")).toEqual([
+      { loc: "chapter:1", label: "《Book One》· Ch.2", quote: "Second passage" },
+    ]);
+  });
+
+  test("removes the whole quote block of a single blockquote citation", () => {
+    const result = removeBookCitationFromMarkdown(`Before\n\n${first}\n\nAfter`, {
+      bookId: "book_1",
+      loc: "chapter:0",
+    });
+
+    expect(result).toEqual({ markdown: "Before\n\nAfter", removed: true });
+  });
+
+  test("matches the citation through the quote when the location drifted", () => {
+    const result = removeBookCitationFromMarkdown(`${first}\n\n${second}`, {
+      bookId: "book_1",
+      loc: '{"format":"epub","chapterIndex":7}',
+      quote: "Second   passage",
+    });
+
+    expect(result.removed).toBe(true);
+    expect(result.markdown).toBe(first);
+  });
+
+  test("strips an inline link but keeps the surrounding sentence", () => {
+    const markdown = `See [the passage](edgeever-book://book/book_1?loc=page%3A5) for details.`;
+    const result = removeBookCitationFromMarkdown(markdown, { bookId: "book_1", loc: "page:5" });
+
+    expect(result).toEqual({ markdown: "See the passage for details.", removed: true });
+  });
+
+  test("keeps the blockquote text when the caption shares the quote line", () => {
+    const markdown = `> Shared line — [《Book One》· Ch.1](edgeever-book://book/book_1?loc=chapter%3A0)`;
+    const result = removeBookCitationFromMarkdown(markdown, { bookId: "book_1", loc: "chapter:0" });
+
+    expect(result).toEqual({ markdown: "> Shared line — 《Book One》· Ch.1", removed: true });
+  });
+
+  test("reports no removal when nothing matches", () => {
+    const markdown = `${first}\n\nPlain tail.`;
+    expect(removeBookCitationFromMarkdown(markdown, { bookId: "book_2" })).toEqual({
+      markdown,
+      removed: false,
+    });
+    expect(removeBookCitationFromMarkdown(markdown, {
+      bookId: "book_1",
+      loc: "chapter:9",
+      quote: "Missing passage",
+    })).toEqual({ markdown, removed: false });
   });
 });

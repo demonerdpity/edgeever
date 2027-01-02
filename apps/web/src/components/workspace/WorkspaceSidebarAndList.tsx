@@ -5,7 +5,7 @@ import {
   type SetStateAction,
 } from "react";
 import { useTranslation } from "react-i18next";
-import type { AuthUser, CloudInstanceInfo, Notebook } from "@edgeever/shared";
+import type { AuthUser, CloudInstanceInfo, MemoSummary, Notebook } from "@edgeever/shared";
 import { toggleMobileMemoSelection } from "@edgeever/shared/mobile-ui";
 import { MemoListPane } from "@/components/MemoListPane";
 import type { useWorkspaceMutations } from "@/hooks/useWorkspaceMutations";
@@ -39,6 +39,7 @@ import { cn } from "@/lib/utils";
 import { NotebookPane } from "@/lib/workspace-panes";
 import { PluginSidebarMobileSwitcher } from "@/components/plugins/PluginSidebarMobileSwitcher";
 import { PluginSidebarViewPane } from "@/components/plugins/PluginSidebarViewPane";
+import { QuickNotesSidebarList } from "@/components/quick-notes/QuickNotesSidebarList";
 import { PaneLoadingFallback } from "./WorkspaceRightPane";
 
 type WorkspaceSidebarAndListProps = {
@@ -66,6 +67,19 @@ type WorkspaceSidebarAndListProps = {
   visibleActivePane: Pane;
   rightView: WorkspaceRightView;
   memoView: MemoView;
+  /** Middle column host for a book's own catalogue/highlights sidebar. */
+  selectedBookId: string | null;
+  /** Middle column list while the quick-notes view is active. */
+  quickNotesSidebar: {
+    memos: MemoSummary[];
+    totalCount: number;
+    isLoading: boolean;
+    onOpenMemo: (memoId: string) => void;
+    onShowBoard: () => void;
+    onOpenQuickCapture: () => void;
+    onFloat: (memoId: string) => void;
+    onDelete: (memo: MemoSummary) => void;
+  };
   selectedTag: string | null;
   selectedSharedNotebookId: string | null;
   setSelectedSharedNotebookId: Dispatch<SetStateAction<string | null>>;
@@ -134,6 +148,8 @@ export const WorkspaceSidebarAndList = ({
   visibleActivePane,
   rightView,
   memoView,
+  selectedBookId,
+  quickNotesSidebar,
   selectedTag,
   selectedSharedNotebookId,
   setSelectedSharedNotebookId,
@@ -221,6 +237,24 @@ export const WorkspaceSidebarAndList = ({
                 view={plugin.activeSidebarView}
                 onClose={plugin.closePluginSidebarView}
               />
+            ) : memoView === "bookshelf" && selectedBookId ? (
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <div id="edgeever-book-sidebar-slot" className="flex h-full min-h-0 flex-col overflow-hidden" />
+              </div>
+            ) : memoView === "quick" ? (
+              <div className="min-h-0 flex-1 overflow-hidden">
+                <QuickNotesSidebarList
+                  memos={quickNotesSidebar.memos}
+                  totalCount={quickNotesSidebar.totalCount}
+                  isLoading={quickNotesSidebar.isLoading}
+                  selectedMemoId={selection.selectedMemoId}
+                  onOpenMemo={quickNotesSidebar.onOpenMemo}
+                  onShowBoard={quickNotesSidebar.onShowBoard}
+                  onOpenQuickCapture={quickNotesSidebar.onOpenQuickCapture}
+                  onFloat={quickNotesSidebar.onFloat}
+                  onDelete={quickNotesSidebar.onDelete}
+                />
+              </div>
             ) : (
               <div className="min-h-0 flex-1 overflow-hidden">
                 <Suspense fallback={<PaneLoadingFallback label={t("workspace.loading.notebooks")} />}>

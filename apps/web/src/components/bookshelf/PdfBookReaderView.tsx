@@ -1,4 +1,9 @@
-import type { BookAnnotation, BookAnnotationColor, BookRecord } from "@edgeever/shared";
+import type {
+  BookAnnotation,
+  BookAnnotationColor,
+  BookBacklinkMemo,
+  BookRecord,
+} from "@edgeever/shared";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
 import {
@@ -11,11 +16,18 @@ import {
 import { useTranslation } from "react-i18next";
 import { loadPdfJs } from "@/components/pdf/pdfjs-loader";
 import { createPdfDocumentOptions } from "@/components/pdf/pdf-wasm-options";
+import {
+  BOOK_ANNOTATION_SWATCHES,
+  buildWavyUnderlineBg,
+  getBookAnnotationMarkStyle,
+  getBookCitationUnderlineStyle,
+  type BookUnciteRequest,
+} from "@/lib/books/book-annotation-styles";
 import type { BookReaderPreferences } from "@/lib/books/book-reader-preferences";
 import { computeAutoCropBox, type AutoCropBox } from "@/lib/books/pdf-crop";
 import { cn } from "@/lib/utils";
+import { BookCitationPopover, type BookCitationTarget } from "./BookCitationPopover";
 import {
-  BOOK_ANNOTATION_SWATCHES,
   BookSelectionMenu,
   type BookMarkKind,
   type BookSelectionDraft,
@@ -70,6 +82,23 @@ export interface PdfBookReaderViewProps {
     patch: { kind?: BookMarkKind; color?: BookAnnotationColor; note?: string },
   ) => void | Promise<void>;
   onDeleteAnnotation: (annotationId: string) => void | Promise<void>;
+  /** Notes that cite this book; their passages are underlined even without a saved annotation. */
+  backlinks?: BookBacklinkMemo[];
+  onOpenBacklinkInSplit?: (memoId: string) => void;
+  onRequestUncite?: (payload: BookUnciteRequest) => void;
+}
+
+interface PdfCitationLayer {
+  key: string;
+  /** Saved highlight rectangles, or null when they have to be derived from the quote text. */
+  rects: PdfHighlightRect[] | null;
+  quote: string;
+}
+
+interface CitationGroupSeed {
+  loc: string | null;
+  quote: string;
+  notes: Array<{ memoId: string; memoTitle: string }>;
 }
 
 interface PdfSearchHit {
@@ -78,8 +107,36 @@ interface PdfSearchHit {
 }
 
 const ZERO_CROP: AutoCropBox = { top: 0, right: 0, bottom: 0, left: 0 };
+const EMPTY_CITATIONS: PdfCitationLayer[] = [];
 const FLASH_DURATION_MS = 1800;
 const PROGRAMMATIC_SCROLL_COOLDOWN_MS = 500;
+
+/** Citation underlines are flat overlays, so the text padding of the mark style is dropped. */
+const { paddingBottom: _citationPadding, ...CITATION_OVERLAY_STYLE } = getBookCitationUnderlineStyle();
+
+const normalizePageRects = (
+  pageBox: DOMRect,
+  clientRects: ArrayLike<DOMRect>,
+): PdfHighlightRect[] => {
+  const rects: PdfHighlightRect[] = [];
+  for (const rect of Array.from(clientRects)) {
+    if (rect.width < 1 || rect.height < 1) continue;
+    const x = Math.min(1, Math.max(0, (rect.left - pageBox.left) / pageBox.width));
+    const y = Math.min(1, Math.max(0, (rect.top - pageBox.top) / pageBox.height));
+    const right = Math.min(1, Math.max(0, (rect.right - pageBox.left) / pageBox.width));
+    const bottom = Math.min(1, Math.max(0, (rect.bottom - pageBox.top) / pageBox.height));
+    const w = right - x;
+    const h = bottom - y;
+    if (w <= 0.001 || h <= 0.001) continue;
+    rects.push({
+      x: Math.round(x * 10000) / 10000,
+      y: Math.round(y * 10000) / 10000,
+      w: Math.round(w * 10000) / 10000,
+      h: Math.round(h * 10000) / 10000,
+    });
+  }
+  return rects;
+};
 
 const parsePdfAnchor = (raw: string | null | undefined): PdfAnchor | null => {
   if (!raw) return null;
@@ -113,13 +170,6 @@ const parsePdfAnchor = (raw: string | null | undefined): PdfAnchor | null => {
     }
   }
   return null;
-};
-
-const buildWavyUnderlineBg = (color: string): string => {
-  const encoded = encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4" viewBox="0 0 8 4"><path d="M0 3 Q2 0 4 3 T8 3" fill="none" stroke="${color}" stroke-width="1.35"/></svg>`,
-  );
-  return `url("data:image/svg+xml,${encoded}")`;
 };
 
 const resolveOutlineToToc = async (
@@ -183,12 +233,14 @@ interface PdfBookPageProps {
   isSpread: boolean;
   virtualize: boolean;
   pageAnnotations: Array<{ annotation: BookAnnotation; rects: PdfHighlightRect[] }>;
+  pageCitations: PdfCitationLayer[];
   flashRects: PdfHighlightRect[] | null;
   flashPage: boolean;
   searchQuery: string;
   activeSearchOccurrenceOnPage: number | null;
   onSelectText: (draft: BookSelectionDraft) => void;
   onClickAnnotation: (annotation: BookAnnotation, rect: BookSelectionRect) => void;
+  onClickCitation: (key: string, rect: BookSelectionRect) => void;
   onPageVisible?: (pageNumber: number, ratio: number) => void;
   registerPageElement?: (pageNumber: number, el: HTMLDivElement | null) => void;
 }
@@ -204,12 +256,14 @@ const PdfBookPage = ({
   isSpread,
   virtualize,
   pageAnnotations,
+  pageCitations,
   flashRects,
   flashPage,
   searchQuery,
   activeSearchOccurrenceOnPage,
   onSelectText,
   onClickAnnotation,
+  onClickCitation,
   onPageVisible,
   registerPageElement,
 }: PdfBookPageProps) => {
@@ -225,6 +279,7 @@ const PdfBookPage = ({
   });
   const [cropBox, setCropBox] = useState<AutoCropBox>(ZERO_CROP);
   const [textLayerVersion, setTextLayerVersion] = useState(0);
+  const [derivedCitationRects, setDerivedCitationRects] = useState<Record<string, PdfHighlightRect[]>>({});
   const cropComputedRef = useRef(false);
 
   useEffect(() => {
@@ -439,10 +494,49 @@ const PdfBookPage = ({
     });
   }, [activeSearchOccurrenceOnPage, cssScale, pageProxy, searchQuery, textLayerVersion]);
 
+  // Cited passages saved without rectangles are located through the rendered text layer.
+  useEffect(() => {
+    const textLayerEl = textLayerRef.current;
+    const innerEl = innerRef.current;
+    if (!textLayerEl || !innerEl) return;
+    const pending = pageCitations.filter((citation) => !citation.rects?.length && citation.quote.trim());
+    if (pending.length === 0) {
+      setDerivedCitationRects((prev) => (Object.keys(prev).length > 0 ? {} : prev));
+      return;
+    }
+    const pageBox = innerEl.getBoundingClientRect();
+    if (pageBox.width <= 0 || pageBox.height <= 0) return;
+
+    const spans = Array.from(textLayerEl.querySelectorAll<HTMLSpanElement>("span"))
+      .map((span) => ({ span, text: (span.textContent ?? "").replace(/\s+/g, " ").trim() }))
+      .filter((entry) => entry.text.length > 0);
+    const flatText = spans.map((entry) => entry.text).join(" ").toLowerCase();
+
+    const next: Record<string, PdfHighlightRect[]> = {};
+    for (const citation of pending) {
+      const quote = citation.quote.replace(/\s+/g, " ").trim().toLowerCase();
+      const index = flatText.indexOf(quote);
+      if (index === -1) continue;
+      const end = index + quote.length;
+      const rects: PdfHighlightRect[] = [];
+      let cursor = 0;
+      for (const entry of spans) {
+        const start = cursor;
+        const entryEnd = start + entry.text.length;
+        cursor = entryEnd + 1; // +1 for the joining space
+        if (start >= end) break;
+        if (entryEnd <= index) continue;
+        rects.push(...normalizePageRects(pageBox, entry.span.getClientRects()));
+      }
+      if (rects.length > 0) next[citation.key] = rects;
+    }
+    setDerivedCitationRects(next);
+  }, [cssScale, pageCitations, textLayerVersion]);
+
   const handleTextLayerClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed) return;
-    if (pageAnnotations.length === 0) return;
+    if (pageAnnotations.length === 0 && pageCitations.length === 0) return;
 
     const innerEl = innerRef.current;
     if (!innerEl) return;
@@ -459,6 +553,23 @@ const PdfBookPage = ({
       );
       if (hitRect) {
         onClickAnnotation(annotation, {
+          left: pageBox.left + hitRect.x * pageBox.width,
+          top: pageBox.top + hitRect.y * pageBox.height,
+          right: pageBox.left + (hitRect.x + hitRect.w) * pageBox.width,
+          bottom: pageBox.top + (hitRect.y + hitRect.h) * pageBox.height,
+        });
+        return;
+      }
+    }
+
+    // Citation underlines sit below the text layer, so they are hit-tested here too.
+    for (const citation of pageCitations) {
+      const rects = citation.rects ?? derivedCitationRects[citation.key] ?? [];
+      const hitRect = rects.find(
+        (r) => nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h,
+      );
+      if (hitRect) {
+        onClickCitation(citation.key, {
           left: pageBox.left + hitRect.x * pageBox.width,
           top: pageBox.top + hitRect.y * pageBox.height,
           right: pageBox.left + (hitRect.x + hitRect.w) * pageBox.width,
@@ -558,6 +669,7 @@ const PdfBookPage = ({
             {pageAnnotations.map(({ annotation, rects }) => {
               const swatch =
                 BOOK_ANNOTATION_SWATCHES[annotation.color] ?? BOOK_ANNOTATION_SWATCHES.amber;
+              const markStyle = getBookAnnotationMarkStyle(annotation.kind, annotation.color);
               return rects.map((r, idx) => {
                 const isUnderline = annotation.kind === "underline";
                 const isWavy = annotation.kind === "wavy";
@@ -583,8 +695,8 @@ const PdfBookPage = ({
                       width: `${r.w * 100}%`,
                       height: `${r.h * 100}%`,
                       backgroundColor:
-                        isUnderline || isWavy ? "transparent" : swatch.highlightBg,
-                      borderBottom: isUnderline ? `2px solid ${swatch.lineColor}` : undefined,
+                        isUnderline || isWavy ? "transparent" : markStyle.backgroundColor,
+                      borderBottom: isUnderline ? markStyle.borderBottom : undefined,
                       backgroundImage: isWavy ? buildWavyUnderlineBg(swatch.lineColor) : undefined,
                       backgroundRepeat: isWavy ? "repeat-x" : undefined,
                       backgroundPosition: isWavy ? "left bottom" : undefined,
@@ -594,6 +706,36 @@ const PdfBookPage = ({
                   />
                 );
               });
+            })}
+
+            {pageCitations.map((citation) => {
+              const rects = citation.rects ?? derivedCitationRects[citation.key] ?? [];
+              return rects.map((r, idx) => (
+                <button
+                  key={`citation-${citation.key}-${idx}`}
+                  type="button"
+                  aria-label={citation.quote || `P.${pageNumber}`}
+                  onClick={(event) => {
+                    const sel = window.getSelection();
+                    if (sel && !sel.isCollapsed) return;
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onClickCitation(citation.key, {
+                      left: rect.left,
+                      top: rect.top,
+                      right: rect.right,
+                      bottom: rect.bottom,
+                    });
+                  }}
+                  style={{
+                    ...CITATION_OVERLAY_STYLE,
+                    left: `${r.x * 100}%`,
+                    top: `${r.y * 100}%`,
+                    width: `${r.w * 100}%`,
+                    height: `${r.h * 100}%`,
+                  }}
+                  className="pointer-events-auto absolute cursor-pointer transition hover:brightness-95"
+                />
+              ));
             })}
 
             {flashRects?.map((r, idx) => (
@@ -642,6 +784,9 @@ export const PdfBookReaderView = ({
   onCreateAnnotation,
   onUpdateAnnotation,
   onDeleteAnnotation,
+  backlinks = [],
+  onOpenBacklinkInSplit,
+  onRequestUncite,
 }: PdfBookReaderViewProps) => {
   const { t } = useTranslation();
   const [pdfjsModule, setPdfjsModule] = useState<typeof import("pdfjs-dist") | null>(null);
@@ -660,6 +805,8 @@ export const PdfBookReaderView = ({
     nonce: number;
   } | null>(null);
   const [searchHits, setSearchHits] = useState<PdfSearchHit[]>([]);
+  const [citationTarget, setCitationTarget] = useState<BookCitationTarget | null>(null);
+  const citationGroupsRef = useRef<Map<string, CitationGroupSeed>>(new Map());
 
   const hostRef = useRef<HTMLDivElement | null>(null);
   const pageElementsRef = useRef<Map<number, HTMLDivElement>>(new Map());
@@ -872,6 +1019,46 @@ export const PdfBookReaderView = ({
     return map;
   }, [annotations]);
 
+  // Cited passages, plus one group per passage so the popover can list every citing note.
+  const citationsByPage = useMemo(() => {
+    const byPage = new Map<number, PdfCitationLayer[]>();
+    const groups = new Map<string, CitationGroupSeed>();
+    for (const memo of backlinks) {
+      for (const citation of memo.citations) {
+        const anchor = parsePdfAnchor(citation.loc);
+        if (!anchor) continue;
+        const key = `${anchor.page}|${citation.loc ?? ""}`;
+        const group = groups.get(key);
+        if (group) {
+          if (!group.notes.some((note) => note.memoId === memo.memoId)) {
+            group.notes.push({ memoId: memo.memoId, memoTitle: memo.title });
+          }
+        } else {
+          groups.set(key, {
+            loc: citation.loc,
+            quote: citation.quote.trim() || anchor.quote?.trim() || "",
+            notes: [{ memoId: memo.memoId, memoTitle: memo.title }],
+          });
+        }
+        const pageLayers = byPage.get(anchor.page) ?? [];
+        if (!pageLayers.some((layer) => layer.key === key)) {
+          pageLayers.push({ key, rects: anchor.rects ?? null, quote: citation.quote });
+          byPage.set(anchor.page, pageLayers);
+        }
+      }
+    }
+    citationGroupsRef.current = groups;
+    return byPage;
+  }, [backlinks]);
+
+  const handleClickCitation = useCallback((key: string, rect: BookSelectionRect) => {
+    const seed = citationGroupsRef.current.get(key);
+    if (!seed) return;
+    setSelectionDraft(null);
+    setEditingAnnotation(null);
+    setCitationTarget({ ...seed, rect });
+  }, []);
+
   const registerPageElement = useCallback((pageNum: number, el: HTMLDivElement | null) => {
     if (el) pageElementsRef.current.set(pageNum, el);
     else pageElementsRef.current.delete(pageNum);
@@ -900,6 +1087,7 @@ export const PdfBookReaderView = ({
   const goPrev = useCallback(() => {
     setSelectionDraft(null);
     setEditingAnnotation(null);
+    setCitationTarget(null);
     setCurrentPage((prev) => Math.max(1, prev - stepSize));
   }, [stepSize]);
 
@@ -907,6 +1095,7 @@ export const PdfBookReaderView = ({
     if (!pdfDoc) return;
     setSelectionDraft(null);
     setEditingAnnotation(null);
+    setCitationTarget(null);
     setCurrentPage((prev) => Math.min(pdfDoc.numPages, prev + stepSize));
   }, [pdfDoc, stepSize]);
 
@@ -1053,6 +1242,7 @@ export const PdfBookReaderView = ({
             isSpread={isSpread}
             virtualize={isScroll}
             pageAnnotations={annotationsByPage.get(pageNum) ?? []}
+            pageCitations={citationsByPage.get(pageNum) ?? EMPTY_CITATIONS}
             flashRects={flashState?.page === pageNum ? flashState.rects : null}
             flashPage={Boolean(flashState && flashState.page === pageNum && !flashState.rects)}
             searchQuery={searchQuery}
@@ -1061,6 +1251,7 @@ export const PdfBookReaderView = ({
             }
             onSelectText={handleSelectText}
             onClickAnnotation={handleClickAnnotation}
+            onClickCitation={handleClickCitation}
             onPageVisible={isScroll ? handlePageVisible : undefined}
             registerPageElement={registerPageElement}
           />
@@ -1103,6 +1294,14 @@ export const PdfBookReaderView = ({
         onUpdateAnnotation={onUpdateAnnotation}
         onDeleteAnnotation={onDeleteAnnotation}
         onClose={clearSelectionMenu}
+      />
+
+      <BookCitationPopover
+        bookId={book.id}
+        target={citationTarget}
+        onClose={() => setCitationTarget(null)}
+        onOpenInSplit={onOpenBacklinkInSplit}
+        onRequestUncite={onRequestUncite}
       />
     </div>
   );

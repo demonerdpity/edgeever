@@ -37,6 +37,22 @@
     border-radius: 8px;
     box-shadow: none;
   }
+
+  /* The activity rail is a paper block of that same row: one 6px frame, one
+   * hairline and one 8px radius, so its top and bottom edges line up with the
+   * panes beside it. Scoped to the paper-block grids; the flat three-column
+   * web layout keeps its plain rail. */
+  :root[data-ui-surface="phycat"] .edgeever-workspace-shell:has(.edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus)) [data-workspace-activity-rail="true"] {
+    margin: 6px 0 6px 6px;
+    border: 1px solid var(--workspace-divider);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  /* The Windows custom title bar already is the top frame here too. */
+  :root[data-edgeever-custom-titlebar="true"][data-ui-surface="phycat"] .edgeever-workspace-shell:has(.edgeever-workspace-grid:is(.edgeever-workspace-grid--single-right, .edgeever-workspace-grid--focus)) [data-workspace-activity-rail="true"] {
+    margin-top: 2px;
+  }
 }
 
 /* --- Notebook tree ------------------------------------------------------- */

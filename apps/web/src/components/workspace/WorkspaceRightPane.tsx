@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import type {
   AuthUser,
   BookRecord,
+  BookUnciteRequest,
   CloudInstanceInfo,
   MemoSummary,
   ResolvedNoteProse,
@@ -17,7 +18,6 @@ import { MemoSelectionActionBar } from "@/components/memo-list/MemoSelectionActi
 import { NoteInSeparateWindowPane } from "@/components/NoteInSeparateWindowPane";
 import { api } from "@/lib/api";
 import {
-  BOOKSHELF_HOME_TAB_ID,
   createBookTabId,
   type EditorTab,
 } from "@/lib/editor-tabs-store";
@@ -189,6 +189,7 @@ type WorkspaceRightPaneProps = {
       loc: string;
     }) => void;
     onOpenBookLink: (bookId: string, loc: string | null) => void;
+    onRequestUncite?: (payload: BookUnciteRequest) => void;
     onOpenNoteFromBook: (memoId: string) => void;
     onOpenNoteInSplitFromBook: (bookId: string, memoId: string) => void;
     activeWorkspaceTabId: string | null;
@@ -492,6 +493,7 @@ export const WorkspaceRightPane = ({
                 onExitSplit={bookshelf.onExitSplit}
                 onCiteToNote={bookshelf.onCiteToNote}
                 onOpenBookLink={bookshelf.onOpenBookLink}
+                onRequestUncite={bookshelf.onRequestUncite}
                 onOpenNoteStandalone={bookshelf.onOpenNoteFromBook}
                 repository={repository}
                 queryClient={queryClient}
@@ -533,11 +535,7 @@ export const WorkspaceRightPane = ({
                 {runtime.isDesktop ? (
                   <EditorOpenTabsBar
                     activeMemoId={null}
-                    activeTabId={
-                      bookshelf.selectedBookId
-                        ? createBookTabId(bookshelf.selectedBookId)
-                        : BOOKSHELF_HOME_TAB_ID
-                    }
+                    activeTabId={bookshelf.selectedBookId ? createBookTabId(bookshelf.selectedBookId) : null}
                     onSelectWorkspaceTab={bookshelf.onSelectWorkspaceTab}
                     onCloseWorkspaceTab={bookshelf.onCloseWorkspaceTab}
                     showModeControls={false}
@@ -550,10 +548,21 @@ export const WorkspaceRightPane = ({
                       bookId={bookshelf.selectedBookId}
                       books={bookshelf.books}
                       inSplitMode={false}
+                      // The reader's catalogue/highlights live in the middle column.
+                      sidebarPortalTargetId={
+                        runtime.isDesktop && !prefs.notebookSidebarCollapsed ? "edgeever-book-sidebar-slot" : null
+                      }
+                      externalSidebarCollapsed={runtime.isDesktop ? prefs.notebookSidebarCollapsed : undefined}
+                      onToggleExternalSidebar={
+                        runtime.isDesktop
+                          ? () => prefs.setNotebookSidebarCollapsed(!prefs.notebookSidebarCollapsed)
+                          : undefined
+                      }
                       onCiteToNote={bookshelf.onCiteToNote}
                       onToggleSplitMode={() => bookshelf.onEnterSplitForBook(bookshelf.selectedBookId!)}
                       onOpenBacklinkMemo={bookshelf.onOpenNoteFromBook}
                       onOpenBacklinkInSplit={(memoId) => bookshelf.onOpenNoteInSplitFromBook(bookshelf.selectedBookId!, memoId)}
+                      onRequestUncite={bookshelf.onRequestUncite}
                       onSelectBook={bookshelf.onOpenBook}
                       onBackToShelf={bookshelf.onBackToShelf}
                     />
@@ -694,6 +703,7 @@ export const WorkspaceRightPane = ({
                 onFloatQuickNote={quickNotes.onFloat}
                 onOpenLinkedMemo={nav.handleOpenLinkedMemo}
                 onOpenBookLink={bookshelf.onOpenBookLink}
+                onRequestUnciteBookLink={bookshelf.onRequestUncite}
                 activeWorkspaceTabId={bookshelf.activeWorkspaceTabId}
                 onSelectWorkspaceTab={bookshelf.onSelectWorkspaceTab}
                 onCloseWorkspaceTab={bookshelf.onCloseWorkspaceTab}

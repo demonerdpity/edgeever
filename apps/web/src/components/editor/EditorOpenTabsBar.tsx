@@ -69,6 +69,8 @@ const EditorOpenTabsBarContent = ({
 }: EditorOpenTabsBarProps) => {
   const { t } = useTranslation();
   const tabs = useEditorTabs();
+  // The bookshelf home lives on the activity rail, so it never owns a strip tab.
+  const visibleTabs = tabs.filter((tab) => tab.kind !== "bookshelf");
   const { markdownThemePreference, setMarkdownTheme } = useMarkdownTheme();
 
   const currentView: EditorViewMode = onEditorViewChange ? editorView : markdownMode ? "markdown" : "rich";
@@ -134,7 +136,7 @@ const EditorOpenTabsBarContent = ({
 
   // Standalone windows (note window, trash, shared read-only) have no tab list. Keep
   // row 2 empty there, but never trap Markdown source mode without a way back.
-  if (!hasTabHandlers || tabs.length === 0) {
+  if (!hasTabHandlers || visibleTabs.length === 0) {
     if (!markdownMode || !showModeControls) return null;
     return (
       <div className={cn("flex h-9 shrink-0 items-center justify-end border-[var(--workspace-divider)] bg-transparent px-3", borderClass)}>
@@ -161,7 +163,7 @@ const EditorOpenTabsBarContent = ({
         onWheel={scrollTabsSideways}
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
-        {tabs.map((tab) => {
+        {visibleTabs.map((tab) => {
           const tabKey = tab.tabId ?? tab.memoId;
           const active = tabKey === resolvedActiveId;
           const tabLabel = tab.title || (tab.kind === "bookshelf" ? t("bookshelf.navLabel") : t("common.untitledMemo"));

@@ -17,12 +17,19 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Switch } from "@/components/ui/switch";
 import { api, getDesktopSessionToken } from "@/lib/api";
-import { getCachedBookFile, putCachedBookFile } from "@/lib/books/book-file-cache";
+import {
+  getCachedBookDetail,
+  getCachedBookFile,
+  getMemoryCachedBookBytes,
+  putCachedBookDetail,
+  putCachedBookFile,
+} from "@/lib/books/book-file-cache";
 import { updateBookTabTitle } from "@/lib/editor-tabs-store";
 import {
   useBookReaderPreferences,
@@ -33,9 +40,18 @@ import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { cn } from "@/lib/utils";
 import type { BookMarkKind } from "./BookSelectionMenu";
 import { BookSidebarPane, type BookSidebarTab, type BookTocNode } from "./BookSidebarPane";
-import { EpubReaderView, type ReaderLocationReport } from "./EpubReaderView";
-import { PdfBookReaderView } from "./PdfBookReaderView";
-import { TxtReaderView } from "./TxtReaderView";
+import type { ReaderLocationReport } from "./EpubReaderView";
+
+// Each engine is a separate chunk: opening an EPUB or TXT must not pull in pdf.js.
+const EpubReaderView = lazy(() =>
+  import("./EpubReaderView").then((module) => ({ default: module.EpubReaderView })),
+);
+const PdfBookReaderView = lazy(() =>
+  import("./PdfBookReaderView").then((module) => ({ default: module.PdfBookReaderView })),
+);
+const TxtReaderView = lazy(() =>
+  import("./TxtReaderView").then((module) => ({ default: module.TxtReaderView })),
+);
 
 export interface BookReaderPaneProps {
   bookId: string;
@@ -54,6 +70,17 @@ export interface BookReaderPaneProps {
   onOpenBacklinkInSplit?: (memoId: string) => void;
   onSelectBook?: (book: BookRecord) => void;
   onBackToShelf?: () => void;
+  /** Host element of the third desktop column; the sidebar renders into it via a portal. */
+  sidebarPortalTargetId?: string | null;
+  externalSidebarCollapsed?: boolean;
+  onToggleExternalSidebar?: () => void;
+  onRequestUncite?: (payload: {
+    bookId: string;
+    memoId: string;
+    memoTitle?: string;
+    loc: string | null;
+    quote: string;
+  }) => void;
 }
 
 const PROGRESS_SAVE_DEBOUNCE_MS = 1200;
@@ -73,10 +100,29 @@ export const BookReaderPane = ({
   onOpenBacklinkInSplit,
   onSelectBook,
   onBackToShelf,
+  sidebarPortalTargetId = null,
+  externalSidebarCollapsed = false,
+  onToggleExternalSidebar,
+  onRequestUncite,
 }: BookReaderPaneProps) => {
   const { t, i18n } = useTranslation();
   const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const preferences = useBookReaderPreferences();
+
+  // The shelf list refreshes on its own; keep the latest copy without reloading the open book.
+  const booksRef = useRef(books);
+  useEffect(() => {
+    booksRef.current = books;
+  }, [books]);
+
+  // The host column can commit after this pane, so look again on the next task.
+  const [sidebarPortalTarget, setSidebarPortalTarget] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const resolve = () => (sidebarPortalTargetId ? document.getElementById(sidebarPortalTargetId) : null);
+    setSidebarPortalTarget(resolve());
+    const timer = window.setTimeout(() => setSidebarPortalTarget(resolve()), 120);
+    return () => window.clearTimeout(timer);
+  }, [sidebarPortalTargetId]);
 
   const [book, setBook] = useState<BookRecord | null>(null);
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
@@ -139,9 +185,11 @@ export const BookReaderPane = ({
       });
   }, []);
 
-  // Load book metadata, annotations, and binary file (IndexedDB cache first).
+  // Load book metadata, annotations, and binary: memory, then IndexedDB, then network.
+  // Nothing waits on `api.getBook`, so a known book paints before the round trip.
   useEffect(() => {
     let cancelled = false;
+    let renderedHash: string | null = null;
     setLoading(true);
     setLoadError(null);
     setBytes(null);
@@ -152,47 +200,73 @@ export const BookReaderPane = ({
     setSearchActiveIndex(0);
     setLocalJump(null);
 
-    void (async () => {
-      try {
-        const detail = await api.getBook(bookId);
-        if (cancelled) return;
-        setBook(detail.book);
-        updateBookTabTitle(detail.book.id, detail.book.title);
-        setAnnotations(detail.annotations);
-        initialLocationRef.current = detail.book.currentLocation;
-        lastSavedLocationRef.current = detail.book.currentLocation;
+    const applyBook = (nextBook: BookRecord) => {
+      setBook(nextBook);
+      updateBookTabTitle(nextBook.id, nextBook.title);
+      initialLocationRef.current = nextBook.currentLocation;
+      lastSavedLocationRef.current = nextBook.currentLocation;
+    };
 
-        const cached = await getCachedBookFile(bookId, detail.book.fileHash);
+    const fetchBinary = async (fileHash: string) => {
+      const token = getDesktopSessionToken();
+      const response = await fetch(api.getBookFileUrl(bookId), {
+        credentials: "include",
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const buffer = await response.arrayBuffer();
+      if (cancelled) return;
+      setBytes(new Uint8Array(buffer));
+      setLoading(false);
+      void putCachedBookFile({ bookId, fileHash, bytes: buffer });
+    };
+
+    void (async () => {
+      const detailPromise = api.getBook(bookId).catch(() => null);
+      try {
+        let localBook = booksRef.current?.find((item) => item.id === bookId) ?? null;
+        // Deep link: the persisted detail can paint the header before the network answers.
+        if (!localBook) {
+          const cachedDetail = await getCachedBookDetail(bookId);
+          if (cancelled) return;
+          if (cachedDetail) setAnnotations(cachedDetail.annotations);
+          localBook = cachedDetail?.book ?? null;
+        }
+        if (localBook) applyBook(localBook);
+
+        if (localBook) {
+          const memoryBytes = getMemoryCachedBookBytes(bookId, localBook.fileHash);
+          const cachedBytes = memoryBytes?.buffer ?? (await getCachedBookFile(bookId, localBook.fileHash));
+          if (cancelled) return;
+          if (cachedBytes) {
+            setBytes(new Uint8Array(cachedBytes));
+            setLoading(false);
+            renderedHash = localBook.fileHash;
+          }
+        }
+
+        const detail = await detailPromise;
         if (cancelled) return;
-        if (cached) {
-          setBytes(new Uint8Array(cached));
+        if (!detail) {
+          if (renderedHash) return;
+          setLoadError(t("bookshelf.loadFailed"));
           setLoading(false);
           return;
         }
+        applyBook(detail.book);
+        setAnnotations(detail.annotations);
+        void putCachedBookDetail(bookId, { book: detail.book, annotations: detail.annotations });
 
-        const token = getDesktopSessionToken();
-        const response = await fetch(api.getBookFileUrl(bookId), {
-          credentials: "include",
-          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-        });
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
+        // Only hit the network when nothing local matched, or the file changed remotely.
+        if (renderedHash !== detail.book.fileHash) {
+          await fetchBinary(detail.book.fileHash);
         }
-        const buffer = await response.arrayBuffer();
-        if (cancelled) return;
-        const fileBytes = new Uint8Array(buffer);
-        setBytes(fileBytes);
-        setLoading(false);
-        void putCachedBookFile({
-          bookId,
-          fileHash: detail.book.fileHash,
-          bytes: buffer,
-        });
       } catch {
-        if (!cancelled) {
-          setLoadError(t("bookshelf.loadFailed"));
-          setLoading(false);
-        }
+        if (cancelled || renderedHash) return;
+        setLoadError(t("bookshelf.loadFailed"));
+        setLoading(false);
       }
     })();
 
@@ -426,6 +500,57 @@ export const BookReaderPane = ({
 
   const isPdf = book?.format === "pdf";
 
+  const readerFallback = (
+    <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
+      <Loader2 className="h-4 w-4 animate-spin" />
+      <span>{t("bookshelf.loadingBook")}</span>
+    </div>
+  );
+
+  const usesExternalSidebar = Boolean(onToggleExternalSidebar);
+  const effectiveSidebarOpen = usesExternalSidebar ? !externalSidebarCollapsed : sidebarOpen;
+  const toggleSidebar = () => {
+    if (onToggleExternalSidebar) {
+      onToggleExternalSidebar();
+      return;
+    }
+    setSidebarOpen((prev) => !prev);
+  };
+  const closeSidebar = () => {
+    if (onToggleExternalSidebar) {
+      if (!externalSidebarCollapsed) onToggleExternalSidebar();
+      return;
+    }
+    setSidebarOpen(false);
+  };
+
+  const sidebarPane =
+    effectiveSidebarOpen && book ? (
+      <BookSidebarPane
+        book={book}
+        books={books}
+        toc={toc}
+        currentChapterIndex={locationState?.chapterIndex}
+        currentPage={locationState?.pageNumber}
+        annotations={annotations}
+        backlinks={backlinks}
+        requestedTab={requestedSidebarTab}
+        className={sidebarPortalTarget ? "w-full border-r-0 bg-transparent" : undefined}
+        onNavigateToc={(node) => triggerLocalJump(node.location)}
+        onJumpAnnotation={(ann) => triggerLocalJump(ann.anchor)}
+        onJumpLocation={(loc) => triggerLocalJump(loc)}
+        onCiteAnnotation={handleCiteAnnotation}
+        onUpdateAnnotationNote={(ann, note) => handleUpdateAnnotation(ann, { note })}
+        onDeleteAnnotation={handleDeleteAnnotation}
+        onOpenBacklinkMemo={onOpenBacklinkMemo}
+        onOpenBacklinkInSplit={onOpenBacklinkInSplit}
+        onRequestUncite={onRequestUncite}
+        onSelectBook={onSelectBook}
+        onBackToShelf={onBackToShelf}
+        onClose={closeSidebar}
+      />
+    ) : null;
+
   return (
     <section className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-[var(--workspace-editor)]">
       {/* Unified Reader Header — matches EditorPaneHeader single-row h-11 baseline */}
@@ -445,13 +570,13 @@ export const BookReaderPane = ({
 
           <button
             type="button"
-            onClick={() => setSidebarOpen((prev) => !prev)}
+            onClick={toggleSidebar}
             title={t("bookshelf.toc")}
             aria-label={t("bookshelf.toc")}
-            aria-pressed={sidebarOpen}
+            aria-pressed={effectiveSidebarOpen}
             className={cn(
               "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900",
-              sidebarOpen && "bg-[var(--workspace-selection)] text-slate-900",
+              effectiveSidebarOpen && "bg-[var(--workspace-selection)] text-slate-900",
             )}
           >
             <PanelLeft className="h-4 w-4" />
@@ -700,7 +825,11 @@ export const BookReaderPane = ({
             <button
               type="button"
               onClick={() => {
-                setSidebarOpen(true);
+                if (onToggleExternalSidebar && externalSidebarCollapsed) {
+                  onToggleExternalSidebar();
+                } else {
+                  setSidebarOpen(true);
+                }
                 setRequestedSidebarTab({ tab: "notes", nonce: Date.now() });
               }}
               title={preferZh ? "查看引用本书的关联笔记" : "View linked notes citing this book"}
@@ -802,104 +931,94 @@ export const BookReaderPane = ({
 
       {/* Main Reader Body: Optional Left Sidebar + Format Reader */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {sidebarOpen && book ? (
-          <BookSidebarPane
-            book={book}
-            books={books}
-            toc={toc}
-            currentChapterIndex={locationState?.chapterIndex}
-            currentPage={locationState?.pageNumber}
-            annotations={annotations}
-            backlinks={backlinks}
-            requestedTab={requestedSidebarTab}
-            onNavigateToc={(node) => triggerLocalJump(node.location)}
-            onJumpAnnotation={(ann) => triggerLocalJump(ann.anchor)}
-            onJumpLocation={(loc) => triggerLocalJump(loc)}
-            onCiteAnnotation={handleCiteAnnotation}
-            onUpdateAnnotationNote={(ann, note) => handleUpdateAnnotation(ann, { note })}
-            onDeleteAnnotation={handleDeleteAnnotation}
-            onOpenBacklinkMemo={onOpenBacklinkMemo}
-            onOpenBacklinkInSplit={onOpenBacklinkInSplit}
-            onSelectBook={onSelectBook}
-            onBackToShelf={onBackToShelf}
-            onClose={() => setSidebarOpen(false)}
-          />
-        ) : null}
+        {usesExternalSidebar || sidebarPortalTarget ? null : sidebarPane}
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {loading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" />
-              <span>{t("bookshelf.loadingBook")}</span>
-            </div>
+            readerFallback
           ) : loadError || !book || !bytes ? (
             <div className="flex h-full items-center justify-center p-8 text-sm text-rose-600 dark:text-rose-400">
               {loadError ?? t("bookshelf.loadFailed")}
             </div>
-          ) : book.format === "epub" ? (
-            <EpubReaderView
-              key={book.id}
-              bytes={bytes}
-              book={book}
-              preferences={preferences}
-              annotations={annotations}
-              initialLocation={initialLocationRef.current}
-              jumpTarget={effectiveJumpTarget}
-              onJumpConsumed={handleJumpConsumed}
-              searchQuery={searchQuery}
-              searchActiveIndex={searchActiveIndex}
-              onSearchResultCount={setSearchCount}
-              onTocReady={setToc}
-              onLocationChange={handleLocationChange}
-              onCiteToNote={handleCite}
-              onCreateAnnotation={handleCreateAnnotation}
-              onUpdateAnnotation={handleUpdateAnnotation}
-              onDeleteAnnotation={handleDeleteAnnotation}
-            />
-          ) : book.format === "pdf" ? (
-            <PdfBookReaderView
-              key={book.id}
-              bytes={bytes}
-              book={book}
-              preferences={preferences}
-              pdfZoom={pdfZoom}
-              annotations={annotations}
-              initialLocation={initialLocationRef.current}
-              jumpTarget={effectiveJumpTarget}
-              onJumpConsumed={handleJumpConsumed}
-              searchQuery={searchQuery}
-              searchActiveIndex={searchActiveIndex}
-              onSearchResultCount={setSearchCount}
-              onTocReady={setToc}
-              onLocationChange={handleLocationChange}
-              onCiteToNote={handleCite}
-              onCreateAnnotation={handleCreateAnnotation}
-              onUpdateAnnotation={handleUpdateAnnotation}
-              onDeleteAnnotation={handleDeleteAnnotation}
-            />
           ) : (
-            <TxtReaderView
-              key={book.id}
-              bytes={bytes}
-              book={book}
-              preferences={preferences}
-              annotations={annotations}
-              initialLocation={initialLocationRef.current}
-              jumpTarget={effectiveJumpTarget}
-              onJumpConsumed={handleJumpConsumed}
-              searchQuery={searchQuery}
-              searchActiveIndex={searchActiveIndex}
-              onSearchResultCount={setSearchCount}
-              onTocReady={setToc}
-              onLocationChange={handleLocationChange}
-              onCiteToNote={handleCite}
-              onCreateAnnotation={handleCreateAnnotation}
-              onUpdateAnnotation={handleUpdateAnnotation}
-              onDeleteAnnotation={handleDeleteAnnotation}
-            />
+            <Suspense fallback={readerFallback}>
+              {book.format === "epub" ? (
+                <EpubReaderView
+                  key={book.id}
+                  bytes={bytes}
+                  book={book}
+                  preferences={preferences}
+                  annotations={annotations}
+                  initialLocation={initialLocationRef.current}
+                  jumpTarget={effectiveJumpTarget}
+                  onJumpConsumed={handleJumpConsumed}
+                  searchQuery={searchQuery}
+                  searchActiveIndex={searchActiveIndex}
+                  onSearchResultCount={setSearchCount}
+                  onTocReady={setToc}
+                  onLocationChange={handleLocationChange}
+                  onCiteToNote={handleCite}
+                  onCreateAnnotation={handleCreateAnnotation}
+                  onUpdateAnnotation={handleUpdateAnnotation}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  backlinks={backlinks}
+                  onOpenBacklinkInSplit={onOpenBacklinkInSplit}
+                  onRequestUncite={onRequestUncite}
+                />
+              ) : book.format === "pdf" ? (
+                <PdfBookReaderView
+                  key={book.id}
+                  bytes={bytes}
+                  book={book}
+                  preferences={preferences}
+                  pdfZoom={pdfZoom}
+                  annotations={annotations}
+                  initialLocation={initialLocationRef.current}
+                  jumpTarget={effectiveJumpTarget}
+                  onJumpConsumed={handleJumpConsumed}
+                  searchQuery={searchQuery}
+                  searchActiveIndex={searchActiveIndex}
+                  onSearchResultCount={setSearchCount}
+                  onTocReady={setToc}
+                  onLocationChange={handleLocationChange}
+                  onCiteToNote={handleCite}
+                  onCreateAnnotation={handleCreateAnnotation}
+                  onUpdateAnnotation={handleUpdateAnnotation}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  backlinks={backlinks}
+                  onOpenBacklinkInSplit={onOpenBacklinkInSplit}
+                  onRequestUncite={onRequestUncite}
+                />
+              ) : (
+                <TxtReaderView
+                  key={book.id}
+                  bytes={bytes}
+                  book={book}
+                  preferences={preferences}
+                  annotations={annotations}
+                  initialLocation={initialLocationRef.current}
+                  jumpTarget={effectiveJumpTarget}
+                  onJumpConsumed={handleJumpConsumed}
+                  searchQuery={searchQuery}
+                  searchActiveIndex={searchActiveIndex}
+                  onSearchResultCount={setSearchCount}
+                  onTocReady={setToc}
+                  onLocationChange={handleLocationChange}
+                  onCiteToNote={handleCite}
+                  onCreateAnnotation={handleCreateAnnotation}
+                  onUpdateAnnotation={handleUpdateAnnotation}
+                  onDeleteAnnotation={handleDeleteAnnotation}
+                  backlinks={backlinks}
+                  onOpenBacklinkInSplit={onOpenBacklinkInSplit}
+                  onRequestUncite={onRequestUncite}
+                />
+              )}
+            </Suspense>
           )}
         </div>
       </div>
+
+      {sidebarPortalTarget && sidebarPane ? createPortal(sidebarPane, sidebarPortalTarget) : null}
     </section>
   );
 };

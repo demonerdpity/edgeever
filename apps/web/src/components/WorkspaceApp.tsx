@@ -21,6 +21,8 @@ import {
   type StartupNotebookPreference,
 } from "@edgeever/shared";
 import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import { BookUnciteConfirmDialog } from "@/components/bookshelf/BookUnciteConfirmDialog";
+import { useBookUnciteFlow } from "@/hooks/useBookUnciteFlow";
 import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { hasActiveEditorHandle, insertMarkdownIntoActiveEditor } from "@/lib/active-editor-registry";
 import {
@@ -54,15 +56,14 @@ import {
 import { getPersistentDataScopeOrigin } from "@/lib/app-page-path";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import {
-  BOOKSHELF_HOME_TAB_ID,
   closeEditorTab,
   createBookTabId,
   getActiveEditorTabMemoId,
   getEditorTabs,
   openOrActivateBookTab,
-  openOrActivateBookshelfTab,
   openOrActivateEditorTab,
   removeEditorTabsByIds,
+  setActiveWorkspaceTabId,
   updateBookTabTitle,
   useActiveWorkspaceTabId,
   type EditorTab,
@@ -812,6 +813,18 @@ export const WorkspaceApp = ({
     onOpenQuickNoteTab: (memoId: string) => nav.handleOpenQuickNote(memoId),
   };
 
+  // The middle column of the quick-notes view: one scannable row per quick note.
+  const quickNotesSidebar = {
+    memos: queries.memos,
+    totalCount: queries.totalMemoCount,
+    isLoading: queries.memosQuery.isLoading,
+    onOpenMemo: (memoId: string) => nav.handleOpenQuickNote(memoId),
+    onShowBoard: nav.handleOpenQuickNotes,
+    onOpenQuickCapture: handleOpenQuickCapture,
+    onFloat: (memoId: string) => floatQuickNote(memoId),
+    onDelete: (memo: MemoSummary) => { void handleDeleteQuickNote(memo.id); },
+  };
+
   const booksListQuery = useQuery({
     queryKey: ["books", "workspace-list"],
     queryFn: () => api.listBooks(),
@@ -822,7 +835,8 @@ export const WorkspaceApp = ({
   const workspaceBooksRef = useRef(workspaceBooks);
   workspaceBooksRef.current = workspaceBooks;
 
-  // Ensure direct URL entry to ?view=bookshelf populates the unified top tab strip once.
+  // A direct ?view=bookshelf entry only activates that book's tab; the shelf home
+  // itself is a rail destination and never owns a strip tab.
   const initialBookshelfTabSyncedRef = useRef(false);
   useEffect(() => {
     if (initialBookshelfTabSyncedRef.current || memoView !== "bookshelf") return;
@@ -830,9 +844,9 @@ export const WorkspaceApp = ({
     if (selectedBookId) {
       openOrActivateBookTab({ bookId: selectedBookId, title: selectedBookId });
     } else {
-      openOrActivateBookshelfTab(t("bookshelf.navLabel"));
+      setActiveWorkspaceTabId(null);
     }
-  }, [memoView, selectedBookId, t]);
+  }, [memoView, selectedBookId]);
 
   const resolveRecentNoteTab = useCallback(() => {
     const noteTabs = getEditorTabs().filter((tab) => (tab.kind ?? "note") === "note" && !tab.isQuickNote);
@@ -841,7 +855,7 @@ export const WorkspaceApp = ({
 
   const handleOpenBookshelf = useCallback(() => {
     closeBookSplit();
-    openOrActivateBookshelfTab(t("bookshelf.navLabel"));
+    setActiveWorkspaceTabId(null);
     queries.clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("bookshelf");
@@ -856,7 +870,7 @@ export const WorkspaceApp = ({
     selection.setSelectedMemoId(null);
     setMobileNotebookPickerOpen(false);
     setActivePane("editor");
-  }, [clearPendingCreatedMemo, markUserUrlNavigation, queries, selection, t]);
+  }, [clearPendingCreatedMemo, markUserUrlNavigation, queries, selection]);
 
   const handleOpenNotesFromRail = useCallback(() => {
     closeBookSplit();
@@ -946,7 +960,7 @@ export const WorkspaceApp = ({
   const handleCloseWorkspaceTab = useCallback((tab: EditorTab) => {
     const closingTabId = tab.tabId ?? tab.memoId;
     const currentActiveId = memoView === "bookshelf"
-      ? (selectedBookId ? createBookTabId(selectedBookId) : BOOKSHELF_HOME_TAB_ID)
+      ? (selectedBookId ? createBookTabId(selectedBookId) : null)
       : (selection.selectedMemoIdRef.current ?? activeWorkspaceTabId);
     const nextTabId = closeEditorTab(closingTabId, currentActiveId);
     if (nextTabId) {
@@ -959,15 +973,16 @@ export const WorkspaceApp = ({
     if (closingTabId === currentActiveId) {
       const kind = tab.kind ?? "note";
       if (kind === "book") {
-        openOrActivateBookshelfTab(t("bookshelf.navLabel"));
+        // Last book closed: fall back to the shelf home rather than a shelf tab.
         setSelectedBookId(null);
+        setActiveWorkspaceTabId(null);
       } else if (kind === "bookshelf") {
         nav.handleSelectAllMemos();
       } else {
         selection.setSelectedMemoId(null);
       }
     }
-  }, [activeWorkspaceTabId, handleSelectWorkspaceTab, memoView, nav, selectedBookId, selection, t]);
+  }, [activeWorkspaceTabId, handleSelectWorkspaceTab, memoView, nav, selectedBookId, selection]);
 
   const handleCreateNoteForBook = useCallback(async (bookTitle?: string) => {
     const targetNotebookId = queries.defaultMemoNotebookId ?? queries.notebooks[0]?.id ?? null;
@@ -1110,6 +1125,30 @@ export const WorkspaceApp = ({
     openBookSplit(bookId, { memoId: currentMemoId, loc });
   }, [selection.selectedMemoIdRef]);
 
+  const openBookSplitForUncite = useCallback((bookId: string, memoId: string, loc: string | null) => {
+    const matchedBook = workspaceBooksRef.current.find((item) => item.id === bookId);
+    openOrActivateBookTab({
+      bookId,
+      title: matchedBook?.title ?? bookId,
+    });
+    if (!matchedBook) {
+      void api.getBook(bookId)
+        .then(({ book }) => updateBookTabTitle(book.id, book.title))
+        .catch(() => undefined);
+    }
+    setRightView("editor");
+    setActivePane("editor");
+    openBookSplit(bookId, { memoId, loc });
+  }, []);
+
+  const bookUncite = useBookUnciteFlow({
+    repository,
+    queryClient,
+    localDataScope,
+    openBookSplitForUncite,
+    onNotice: showQuickNoteToast,
+  });
+
   const bookshelfHandlers = {
     books: workspaceBooks,
     selectedBookId,
@@ -1135,6 +1174,7 @@ export const WorkspaceApp = ({
     onExitSplit: closeBookSplit,
     onCiteToNote: handleCiteBookToNote,
     onOpenBookLink: handleOpenBookLink,
+    onRequestUncite: bookUncite.requestUncite,
     onOpenNoteFromBook: (memoId: string) => {
       closeBookSplit();
       void nav.handleOpenLinkedMemo(memoId);
@@ -1275,16 +1315,18 @@ export const WorkspaceApp = ({
 
   const hasPluginSidebarViews = plugin.sidebarViews.length > 0;
   const desktopActivityBarVisible = Boolean(runtime.isDesktop && hasPluginSidebarViews && !desktopFocusModeActive);
-  // The quick-notes board, bookshelf views, and book split own the full width.
+  // Quick notes without an open note: the board fills the right pane, and the
+  // mobile bottom nav stays visible for it.
   const quickNotesBoardActive = memoView === "quick" && !selection.selectedMemoId;
+  // Notes, a book, and quick notes all keep the middle column; only the shelf
+  // home and the split reader own the full width.
   const bookshelfViewActive = memoView === "bookshelf";
   const bookSplitActive = Boolean(bookSplit.active && bookSplit.bookId);
   const bookshelfHomeActive = bookshelfViewActive && !selectedBookId && !bookSplitActive;
   const activityRailVisible = runtime.isDesktop;
   const hideSidebarPane = Boolean(
     desktopFocusModeActive
-      || quickNotesBoardActive
-      || bookshelfViewActive
+      || bookshelfHomeActive
       || bookSplitActive
       || (desktopActivityBarVisible && desktopNotebookSidebarCollapsed),
   );
@@ -1409,6 +1451,8 @@ export const WorkspaceApp = ({
               visibleActivePane={visibleActivePane}
               rightView={rightView}
               memoView={memoView}
+              selectedBookId={selectedBookId}
+              quickNotesSidebar={quickNotesSidebar}
               selectedTag={selectedTag}
               selectedSharedNotebookId={selectedSharedNotebookId}
               setSelectedSharedNotebookId={setSelectedSharedNotebookId}
@@ -1612,6 +1656,12 @@ export const WorkspaceApp = ({
           onPromote={handlePromoteQuickNote}
           onCopy={handleCopyQuickNoteMarkdown}
           onDelete={(memoId) => { void handleDeleteQuickNote(memoId); }}
+        />
+        <BookUnciteConfirmDialog
+          request={bookUncite.pendingUncite}
+          isPending={bookUncite.isUnciting}
+          onCancel={bookUncite.cancelUncite}
+          onConfirm={() => void bookUncite.confirmUncite()}
         />
         {promoteQuickNoteId ? (
           <Suspense fallback={null}>

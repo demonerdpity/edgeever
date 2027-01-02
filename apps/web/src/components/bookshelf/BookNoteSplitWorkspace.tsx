@@ -11,6 +11,7 @@ import { BookOpen, Check, ChevronDown, FileText, Loader2, Plus, Search, X } from
 import { useTranslation } from "react-i18next";
 import type {
   BookRecord,
+  BookUnciteRequest,
   MemoDetail,
   MemoSummary,
   Notebook,
@@ -53,6 +54,7 @@ export type BookNoteSplitWorkspaceProps = {
     loc: string;
   }) => void;
   onOpenBookLink: (bookId: string, loc: string | null) => void;
+  onRequestUncite?: (payload: BookUnciteRequest) => void;
   onOpenNoteStandalone?: (memoId: string) => void;
   repository: EdgeEverRepository;
   queryClient: QueryClient;
@@ -97,6 +99,7 @@ export const BookNoteSplitWorkspace = ({
   onExitSplit,
   onCiteToNote,
   onOpenBookLink,
+  onRequestUncite,
   onOpenNoteStandalone,
   repository,
   queryClient,
@@ -335,6 +338,7 @@ export const BookNoteSplitWorkspace = ({
             onSelectMemo(targetMemoId);
             setMobilePane("note");
           }}
+          onRequestUncite={onRequestUncite}
           onSelectBook={onSelectBook}
         />
       </div>
@@ -536,6 +540,7 @@ export const BookNoteSplitWorkspace = ({
                   onOpenAiPrompts={onOpenAiPrompts}
                   onOpenMemo={(targetMemoId) => onSelectMemo(targetMemoId)}
                   onOpenBookLink={onOpenBookLink}
+                  onRequestUnciteBookLink={onRequestUncite}
                   onBackToList={onExitSplit}
                   onSaved={handleSplitMemoSaved}
                   onDeleted={async (deletedId) => {
