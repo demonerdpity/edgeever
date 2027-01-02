@@ -5,6 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./book-types": "./src/book-types.ts",
+    "./book-links": "./src/book-links.ts",
+    "./book-schemas": "./src/book-schemas.ts",
+    "./book-source-parse": "./src/book-source-parse.ts",
     "./table": "./src/table.ts",
     "./client-id": "./src/client-id.ts",
     "./diagram-canvas": "./src/diagram-canvas.ts",

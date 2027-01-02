@@ -38,6 +38,7 @@ type UseWorkspaceRouteSyncParams = {
   startupNotebookTarget: unknown;
   memoView: MemoView;
   selectedMemoId: string | null;
+  selectedBookId: string | null;
   selectedNotebookId: string | null;
   selectedSharedNotebookId: string | null;
   selectedTag: string | null;
@@ -50,6 +51,7 @@ type UseWorkspaceRouteSyncParams = {
   clearPendingCreatedMemo: () => void;
   setCreatedMemoEditId: Dispatch<SetStateAction<string | null>>;
   setMemoView: Dispatch<SetStateAction<MemoView>>;
+  setSelectedBookId: Dispatch<SetStateAction<string | null>>;
   setSelectedNotebookId: Dispatch<SetStateAction<string | null>>;
   setSelectedSharedNotebookId: Dispatch<SetStateAction<string | null>>;
   setSelectedTag: Dispatch<SetStateAction<string | null>>;
@@ -71,6 +73,7 @@ export function useWorkspaceRouteSync({
   startupNotebookTarget,
   memoView,
   selectedMemoId,
+  selectedBookId,
   selectedNotebookId,
   selectedSharedNotebookId,
   selectedTag,
@@ -83,6 +86,7 @@ export function useWorkspaceRouteSync({
   clearPendingCreatedMemo,
   setCreatedMemoEditId,
   setMemoView,
+  setSelectedBookId,
   setSelectedNotebookId,
   setSelectedSharedNotebookId,
   setSelectedTag,
@@ -156,13 +160,25 @@ export function useWorkspaceRouteSync({
     clearPendingCreatedMemo();
     setCreatedMemoEditId(null);
     setRightView("editor");
-    setMobileBottomNavActive(route.memoView === "quick" ? "quick" : "home");
+    setMobileBottomNavActive(
+      route.memoView === "quick"
+        ? "quick"
+        : route.memoView === "bookshelf"
+          ? "bookshelf"
+          : "home",
+    );
     setMemoView(route.memoView);
+    setSelectedBookId(route.memoView === "bookshelf" ? route.bookId : null);
     setSelectedNotebookId(route.memoView === "notebook" && !route.tag ? route.notebookId : null);
     setSelectedSharedNotebookId(route.memoView === "shared" ? route.sharedNotebookId : null);
     setSelectedTag(route.memoView === "notebook" ? route.tag : null);
 
-    if (route.memoId) {
+    if (route.memoView === "bookshelf") {
+      pendingQuickSwitcherMemoIdRef.current = null;
+      setSelectedTableView(null);
+      setSelectedMemoId(null);
+      setActivePane("editor");
+    } else if (route.memoId) {
       pendingQuickSwitcherMemoIdRef.current = route.memoId;
       setSelectedMemoId(route.memoId);
       setSelectedTableView(route.tableViewId ? { memoId: route.memoId, viewId: route.tableViewId } : null);
@@ -186,6 +202,7 @@ export function useWorkspaceRouteSync({
     setMemoView,
     setMobileBottomNavActive,
     setRightView,
+    setSelectedBookId,
     setSelectedMemoId,
     setSelectedNotebookId,
     setSelectedSharedNotebookId,
@@ -223,12 +240,13 @@ export function useWorkspaceRouteSync({
     }
 
     const desiredUrl = buildWorkspaceEditorUrl({
-      memoId: effectiveUrlMemoId,
+      memoId: memoView === "bookshelf" ? null : effectiveUrlMemoId,
       memoView,
+      bookId: memoView === "bookshelf" ? selectedBookId : null,
       notebookId: selectedNotebookId,
       sharedNotebookId: selectedSharedNotebookId,
       tag: selectedTag,
-      tableViewId: effectiveUrlTableViewId,
+      tableViewId: memoView === "bookshelf" ? null : effectiveUrlTableViewId,
     });
 
     if (desiredUrl === route.rawUrl) {
@@ -254,6 +272,7 @@ export function useWorkspaceRouteSync({
     route.isToolRoute,
     route.mobileEditorReturnMemoId,
     route.rawUrl,
+    selectedBookId,
     selectedNotebookId,
     selectedSharedNotebookId,
     selectedTag,

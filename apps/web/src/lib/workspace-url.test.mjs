@@ -41,6 +41,11 @@ describe("workspace URL codec", () => {
     expect(buildWorkspaceEditorUrl({ memoId: "q1", memoView: "quick", notebookId: "nb1" })).toBe(
       "/notes/q1?view=quick",
     );
+    expect(buildWorkspaceEditorUrl({ memoView: "bookshelf" })).toBe("/?view=bookshelf");
+    expect(buildWorkspaceEditorUrl({ memoView: "bookshelf", bookId: "book_1" })).toBe(
+      "/?view=bookshelf&book=book_1",
+    );
+    expect(buildWorkspaceEditorUrl({ memoView: "notebook", bookId: "book_1" })).toBe("/");
     expect(buildWorkspaceEditorUrl({ memoId: "m4", notebookId: "nb1", tag: "work/q4" })).toBe(
       "/notes/m4?tag=work%2Fq4",
     );
@@ -54,10 +59,12 @@ describe("workspace URL codec", () => {
       { memoId: "m1", memoView: "notebook", notebookId: "nb_1", sharedNotebookId: null, tag: null, tableViewId: "v_2" },
       { memoId: "m2", memoView: "trash", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
       { memoId: "m3", memoView: "shared", notebookId: null, sharedNotebookId: "snb_9", tag: null, tableViewId: "v_3" },
-      { memoId: null, memoView: "quick", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
-      { memoId: "q1", memoView: "quick", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
-      { memoId: "m4", memoView: "notebook", notebookId: null, sharedNotebookId: null, tag: "项目/优先级", tableViewId: null },
-      { memoId: null, memoView: "notebook", notebookId: "nb_2", sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: null, memoView: "quick", bookId: null, notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: "q1", memoView: "quick", bookId: null, notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: null, memoView: "bookshelf", bookId: null, notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: null, memoView: "bookshelf", bookId: "book_42", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: "m4", memoView: "notebook", bookId: null, notebookId: null, sharedNotebookId: null, tag: "项目/优先级", tableViewId: null },
+      { memoId: null, memoView: "notebook", bookId: null, notebookId: "nb_2", sharedNotebookId: null, tag: null, tableViewId: null },
     ];
 
     for (const input of cases) {
@@ -67,11 +74,12 @@ describe("workspace URL codec", () => {
       expect({
         memoId: parsed.memoId,
         memoView: parsed.memoView,
+        bookId: parsed.bookId,
         notebookId: parsed.notebookId,
         sharedNotebookId: parsed.sharedNotebookId,
         tag: parsed.tag,
         tableViewId: parsed.tableViewId,
-      }).toEqual({ ...input });
+      }).toEqual({ bookId: null, ...input });
       expect(parsed.rawUrl).toBe(built);
     }
   });
@@ -85,6 +93,18 @@ describe("workspace URL codec", () => {
     expect(resolveWorkspaceRoute("/", "?view=shared").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/", "?view=quick").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/", "?view=quick")).toMatchObject({ memoView: "quick", isTrash: false, isShared: false });
+    expect(resolveWorkspaceRoute("/", "?view=bookshelf").hasExplicitWorkspaceState).toBe(true);
+    expect(resolveWorkspaceRoute("/", "?view=bookshelf")).toMatchObject({
+      memoView: "bookshelf",
+      bookId: null,
+      isTrash: false,
+      isShared: false,
+    });
+    expect(resolveWorkspaceRoute("/", "?view=bookshelf&book=b9")).toMatchObject({
+      memoView: "bookshelf",
+      bookId: "b9",
+      hasExplicitWorkspaceState: true,
+    });
     expect(resolveWorkspaceRoute("/", "?tag=todo").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/assets", "")).toMatchObject({
       isAssets: true,

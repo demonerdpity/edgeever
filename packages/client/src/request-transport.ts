@@ -150,5 +150,5 @@ export const createRequestTransport = (options: EdgeEverClientOptions) => {
     return response.json() as Promise<T>;
   };
 
-  return { getFetch, send, request, throwRequestError };
+  return { getFetch, getBaseUrl, send, request, throwRequestError };
 };

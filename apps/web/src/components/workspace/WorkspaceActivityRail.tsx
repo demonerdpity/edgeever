@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookText, Trash2, UserRound, Zap } from "lucide-react";
+import { BookOpen, BookText, Trash2, UserRound, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { AuthUser } from "@edgeever/shared";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -10,22 +10,26 @@ import { resolveAvatarInitials, resolveSafeAvatarUrl } from "@/lib/avatar";
 export const WORKSPACE_ACTIVITY_RAIL_WIDTH_PX = 44;
 
 /**
- * Desktop-only 44px rail at the far left: one quiet strip for the two primary
- * destinations (notes, quick notes) and the two system ones (profile, trash).
+ * Desktop-only 44px rail at the far left: one quiet strip for the three primary
+ * destinations (notes, bookshelf, quick notes) and the two system ones (profile, trash).
  */
 export const WorkspaceActivityRail = ({
   memoView,
+  splitActive = false,
   user,
   updateNotice = false,
   onOpenNotes,
+  onOpenBookshelf,
   onOpenQuickNotes,
   onOpenSettings,
   onOpenTrash,
 }: {
   memoView: MemoView;
+  splitActive?: boolean;
   user: AuthUser | null;
   updateNotice?: boolean;
   onOpenNotes: () => void;
+  onOpenBookshelf: () => void;
   onOpenQuickNotes: () => void;
   onOpenSettings: () => void;
   onOpenTrash: () => void;
@@ -63,7 +67,8 @@ export const WorkspaceActivityRail = ({
     profileIcon = <UserRound className="h-4 w-4" />;
   }
 
-  const notesActive = memoView === "notebook" || memoView === "shared";
+  const notesActive = !splitActive && (memoView === "notebook" || memoView === "shared");
+  const bookshelfActive = memoView === "bookshelf" && !splitActive;
 
   return (
     <aside
@@ -79,7 +84,13 @@ export const WorkspaceActivityRail = ({
             onClick={onOpenNotes}
           />
           <SidebarRailButton
-            active={memoView === "quick"}
+            active={bookshelfActive}
+            icon={<BookOpen className="h-4 w-4" />}
+            label={t("bookshelf.navLabel")}
+            onClick={onOpenBookshelf}
+          />
+          <SidebarRailButton
+            active={!splitActive && memoView === "quick"}
             icon={<Zap className="h-4 w-4" />}
             label={t("quickNotes.navLabel")}
             onClick={onOpenQuickNotes}

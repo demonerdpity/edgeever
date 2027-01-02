@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { Editor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import "katex/dist/katex.min.css";
-import type { MemoDetail, MemoEditSession } from "@edgeever/shared";
+import { getRichTextAiSelectionReplacement, type MemoDetail, type MemoEditSession } from "@edgeever/shared";
+import { registerEditorHandle } from "@/lib/active-editor-registry";
 import { useNoteProseStylePreference } from "@/lib/note-prose-style-preference";
 import { useMemoReadingStyle } from "@/lib/memo-reading-style";
 import { readAiSpaceShortcutPreference } from "@/lib/ai-space-shortcut-preference";
@@ -52,6 +53,7 @@ import { EditorPaneHeader } from "./editor/EditorPaneHeader";
 import { EditorPaneOverlays } from "./editor/EditorPaneOverlays";
 import {
   focusMobilePlainTextElement,
+  isEditorReady,
   type MobilePlainTextElement,
 } from "./editor/editor-pane-helpers";
 
@@ -134,6 +136,7 @@ const RichEditorPane = ({
   selectionActionBar,
   rowTableLink,
   onOpenMemo,
+  onOpenBookLink,
   companionAvailable = false,
   beforeCompanionApply,
   onCompanionNotesChanged,
@@ -145,7 +148,11 @@ const RichEditorPane = ({
   onRequestMobileNativeEdit,
   onSelectTabMemo,
   onCloseTabMemo,
+  activeWorkspaceTabId,
+  onSelectWorkspaceTab,
+  onCloseWorkspaceTab,
   isActiveTab = true,
+  outlineDefaultCollapsed,
 }: RichEditorPaneProps) => {
   const { t, i18n } = useTranslation();
   const { markdownTheme } = useMarkdownTheme();
@@ -216,6 +223,7 @@ const RichEditorPane = ({
     sharedNotebookName,
     mobileDefaultEditMemoId,
     demoMode,
+    outlineDefaultCollapsed,
     closeNoteReplaceRef,
   });
 
@@ -285,6 +293,7 @@ const RichEditorPane = ({
     onBookmarkUrlPastedRef,
     insertResourceFiles: upload.insertResourceFiles,
     onOpenMemo,
+    onOpenBookLink,
     extensionSetup: extensions,
     setEditorContentVersion,
     setEditorStateVersion,
@@ -336,6 +345,7 @@ const RichEditorPane = ({
     validateTargetForInsert: noteCardSync.validateTargetForInsert,
     retryNoteCard: noteCardSync.retryNoteCard,
     onOpenMemo,
+    onOpenBookLink,
     editorCanvasInteractionVersionRef,
     openNoteLinkPickerRef,
     insertEmbeddedWhiteboardRef: extensions.insertEmbeddedWhiteboardRef,
@@ -665,6 +675,52 @@ const RichEditorPane = ({
     t,
   });
 
+  const activeRegistryMemoId = memo?.id ?? null;
+  useEffect(() => {
+    if (!activeRegistryMemoId || isTrashView || prefs.effectiveReadOnly || !editorIsHydratedForCurrentMemo) {
+      return;
+    }
+    if (!useMarkdownSourceEditor && !isEditorReady(editor)) {
+      return;
+    }
+    return registerEditorHandle({
+      memoId: activeRegistryMemoId,
+      insertMarkdownAtCursor: (markdown) => {
+        if (!markdown) return false;
+        if (useMarkdownSourceEditor) {
+          const current = mdMode.getMarkdownSource();
+          const next = `${current.trimEnd()}${current.trim() ? "\n\n" : ""}${markdown}\n`;
+          if (!mdMode.setMarkdownSource(next)) return false;
+          persistence.markDirty();
+          return true;
+        }
+        if (!isEditorReady(editor) || !editor.isEditable) return false;
+        const isBlockMarkdown = /\n/.test(markdown)
+          || /^\s*(?:>|#{1,6}\s|[-*+]\s|\d+\.\s|```|---)/.test(markdown);
+        const content = getRichTextAiSelectionReplacement(markdown, !isBlockMarkdown);
+        return editor.chain().focus().insertContent(content).run();
+      },
+      focus: () => {
+        if (useMarkdownSourceEditor) {
+          mdMode.markdownSourceEditorRef.current?.focus();
+        } else if (isEditorReady(editor)) {
+          editor.commands.focus();
+        }
+      },
+    });
+  }, [
+    activeRegistryMemoId,
+    editor,
+    editorIsHydratedForCurrentMemo,
+    isTrashView,
+    mdMode.getMarkdownSource,
+    mdMode.markdownSourceEditorRef,
+    mdMode.setMarkdownSource,
+    persistence.markDirty,
+    prefs.effectiveReadOnly,
+    useMarkdownSourceEditor,
+  ]);
+
   if (isSelectionMode) return <EditorPaneEmptyState kind="selection" selectionActionBar={selectionActionBar} />;
   if (isLoading && !memo) return <EditorPaneEmptyState kind="loading" selectionActionBar={selectionActionBar} />;
   if (!memo) return <EditorPaneEmptyState kind="empty" selectionActionBar={selectionActionBar} />;
@@ -879,6 +935,9 @@ const RichEditorPane = ({
           onRetrySave={persistence.mutateSave}
           onSelectTabMemo={onSelectTabMemo}
           onCloseTabMemo={onCloseTabMemo}
+          activeWorkspaceTabId={activeWorkspaceTabId}
+          onSelectWorkspaceTab={onSelectWorkspaceTab}
+          onCloseWorkspaceTab={onCloseWorkspaceTab}
           onPromoteQuickNote={onPromoteQuickNote ? () => onPromoteQuickNote(memo.id) : undefined}
           onFloatQuickNote={onFloatQuickNote ? () => onFloatQuickNote(memo.id) : undefined}
         />

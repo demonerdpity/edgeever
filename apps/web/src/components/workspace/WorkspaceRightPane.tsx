@@ -5,14 +5,22 @@ import { Loader2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type {
   AuthUser,
+  BookRecord,
   CloudInstanceInfo,
+  MemoSummary,
   ResolvedNoteProse,
   StartupNotebookPreference,
 } from "@edgeever/shared";
+import { EditorOpenTabsBar } from "@/components/editor/EditorOpenTabsBar";
 import { EditorRecoveryPane } from "@/components/EditorPaneErrorBoundary";
 import { MemoSelectionActionBar } from "@/components/memo-list/MemoSelectionActionBar";
 import { NoteInSeparateWindowPane } from "@/components/NoteInSeparateWindowPane";
 import { api } from "@/lib/api";
+import {
+  BOOKSHELF_HOME_TAB_ID,
+  createBookTabId,
+  type EditorTab,
+} from "@/lib/editor-tabs-store";
 import { localDb } from "@/lib/local-db";
 import { putLocalMemo } from "@/lib/local-mirror";
 import type { useNoteProse } from "@/hooks/useNoteProse";
@@ -28,7 +36,6 @@ import type { useWorkspaceRuntimeEffects } from "@/hooks/useWorkspaceRuntimeEffe
 import type { useWorkspaceSelection } from "@/hooks/useWorkspaceSelection";
 import type { useWorkspaceSelectionActions } from "@/hooks/useWorkspaceSelectionActions";
 import type { useWorkspaceShortcutsAndBack } from "@/hooks/useWorkspaceShortcutsAndBack";
-import type { MemoSummary } from "@edgeever/shared";
 import type {
   MemoDeleteConfirmation,
   MemoDocumentActionRequest,
@@ -60,6 +67,15 @@ const TemplatesPane = lazyWithRetry(() => import("@/components/TemplatesPane").t
 const AiPromptsPane = lazyWithRetry(() => import("@/components/AiPromptsPane").then((module) => ({ default: module.AiPromptsPane })));
 const ExecutionCenterPane = lazyWithRetry(() =>
   import("@/components/execution/ExecutionCenterPane").then((module) => ({ default: module.ExecutionCenterPane })),
+);
+const BookshelfHomeView = lazyWithRetry(() =>
+  import("@/components/bookshelf/BookshelfHomeView").then((module) => ({ default: module.BookshelfHomeView })),
+);
+const BookReaderPane = lazyWithRetry(() =>
+  import("@/components/bookshelf/BookReaderPane").then((module) => ({ default: module.BookReaderPane })),
+);
+const BookNoteSplitWorkspace = lazyWithRetry(() =>
+  import("@/components/bookshelf/BookNoteSplitWorkspace").then((module) => ({ default: module.BookNoteSplitWorkspace })),
 );
 
 export const PaneLoadingFallback = ({ label = "Loading" }: { label?: string }) => (
@@ -148,6 +164,35 @@ type WorkspaceRightPaneProps = {
     onDelete: (memo: MemoSummary) => void;
     onOpenQuickNoteTab: (memoId: string) => void;
   };
+  bookshelf: {
+    books: BookRecord[];
+    selectedBookId: string | null;
+    splitActive: boolean;
+    splitBookId: string | null;
+    splitMemoId: string | null;
+    splitRatio: number;
+    splitJumpTarget: { loc: string; nonce: number } | null;
+    onConsumeSplitJump: (nonce: number) => void;
+    onOpenBook: (book: BookRecord) => void;
+    onOpenBookInSplit: (book: BookRecord) => void;
+    onEnterSplitForBook: (bookId: string) => void;
+    onBackToShelf: () => void;
+    onSelectSplitBook: (book: BookRecord) => void;
+    onSelectSplitMemo: (memoId: string | null) => void;
+    onCreateNoteForBook: (bookTitle?: string) => Promise<void>;
+    onSplitRatioChange: (ratio: number) => void;
+    onExitSplit: () => void;
+    onCiteToNote: (payload: {
+      book: BookRecord;
+      quote: string;
+      locationLabel: string;
+      loc: string;
+    }) => void;
+    onOpenBookLink: (bookId: string, loc: string | null) => void;
+    activeWorkspaceTabId: string | null;
+    onSelectWorkspaceTab: (tab: EditorTab) => void;
+    onCloseWorkspaceTab: (tab: EditorTab) => void;
+  };
 };
 
 export const WorkspaceRightPane = ({
@@ -218,6 +263,7 @@ export const WorkspaceRightPane = ({
   onRegisterPendingEditorSave,
   onEditorMemoNotebookChanged,
   quickNotes,
+  bookshelf,
 }: WorkspaceRightPaneProps) => {
   const { t } = useTranslation();
 
@@ -302,12 +348,17 @@ export const WorkspaceRightPane = ({
           ? t("workspace.loading.migration")
           : t("workspace.loading.editor");
 
+  const splitAvailableMemos = queries.notebookTreeMemosQuery.data?.pages[0]?.memos ?? queries.memos;
+  const instanceReadOnly = queryClient.getQueryData<{ readOnly?: boolean }>(["auth", "session"])?.readOnly === true;
+
   return (
     <section
       className={cn(
         "edgeever-workspace-editor relative min-h-0 min-w-0 lg:block",
         visibleActivePane === "editor" ? "block" : "hidden",
-        (showMobileSettingsNav || (memoView === "quick" && !selection.selectedMemoId))
+        (showMobileSettingsNav
+          || (memoView === "quick" && !selection.selectedMemoId)
+          || (memoView === "bookshelf" && !bookshelf.selectedBookId && !bookshelf.splitActive))
           && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
       )}
     >
@@ -424,6 +475,91 @@ export const WorkspaceRightPane = ({
               />
             ) : rendererRecoveryMode ? (
               <EditorRecoveryPane />
+            ) : bookshelf.splitActive && bookshelf.splitBookId ? (
+              <BookNoteSplitWorkspace
+                bookId={bookshelf.splitBookId}
+                books={bookshelf.books}
+                memoId={bookshelf.splitMemoId}
+                ratio={bookshelf.splitRatio}
+                jumpTarget={bookshelf.splitJumpTarget}
+                onJumpConsumed={bookshelf.onConsumeSplitJump}
+                onSelectBook={bookshelf.onSelectSplitBook}
+                onSelectMemo={bookshelf.onSelectSplitMemo}
+                onCreateNoteForBook={bookshelf.onCreateNoteForBook}
+                onRatioChange={bookshelf.onSplitRatioChange}
+                onExitSplit={bookshelf.onExitSplit}
+                onCiteToNote={bookshelf.onCiteToNote}
+                onOpenBookLink={bookshelf.onOpenBookLink}
+                repository={repository}
+                queryClient={queryClient}
+                localDataScope={localDataScope}
+                notebooks={queries.notebooks}
+                availableMemos={splitAvailableMemos}
+                noteProse={noteProse}
+                shortcutSettings={prefs.shortcutSettings}
+                desktopFocusWidth={prefs.desktopFocusWidth}
+                setDesktopFocusWidth={prefs.setDesktopFocusWidth}
+                imageCompressionEnabled={prefs.imageCompressionEnabled}
+                pluginHost={plugin.pluginHost}
+                demoMode={demoMode}
+                companionAvailable={authRequired && Boolean(user) && !demoMode}
+                readOnly={instanceReadOnly}
+                onDeleteMemo={(memoId) => {
+                  mutations.deleteMemoMutation.mutate({ memoId, permanent: false });
+                  if (bookshelf.splitMemoId === memoId) bookshelf.onSelectSplitMemo(null);
+                }}
+                onPermanentDeleteMemo={(memoId) => {
+                  setMemoDeleteConfirmation({ kind: "single", memoIds: [memoId], permanent: true });
+                }}
+                onRestoreMemo={async (memoId) => {
+                  await mutations.restoreMemoMutation.mutateAsync(memoId);
+                }}
+                onSaveAsTemplate={mutations.handleSaveAsTemplate}
+                onDuplicateMemo={selectionActions.handleDuplicateMemo}
+                onOpenExecutionCenter={nav.handleOpenExecutionCenter}
+                onOpenAiPrompts={nav.handleOpenAiPrompts}
+                onOpenCompanionNote={nav.handleOpenPluginNote}
+                onSyncRequested={runtime.syncMemosManually}
+                onRunQueuedSync={queuedSync.runQueuedSync}
+                onRefreshWorkspaceFromServer={() => runtime.refreshWorkspaceFromServer("manual")}
+                onRegisterPendingSave={onRegisterPendingEditorSave}
+                onEditorMemoNotebookChanged={onEditorMemoNotebookChanged}
+              />
+            ) : memoView === "bookshelf" ? (
+              <div className="flex h-full min-h-0 flex-col bg-[var(--workspace-editor)]">
+                {runtime.isDesktop ? (
+                  <EditorOpenTabsBar
+                    activeMemoId={null}
+                    activeTabId={
+                      bookshelf.selectedBookId
+                        ? createBookTabId(bookshelf.selectedBookId)
+                        : BOOKSHELF_HOME_TAB_ID
+                    }
+                    onSelectWorkspaceTab={bookshelf.onSelectWorkspaceTab}
+                    onCloseWorkspaceTab={bookshelf.onCloseWorkspaceTab}
+                    showModeControls={false}
+                    borderPosition="bottom"
+                  />
+                ) : null}
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  {bookshelf.selectedBookId ? (
+                    <BookReaderPane
+                      bookId={bookshelf.selectedBookId}
+                      books={bookshelf.books}
+                      inSplitMode={false}
+                      onCiteToNote={bookshelf.onCiteToNote}
+                      onToggleSplitMode={() => bookshelf.onEnterSplitForBook(bookshelf.selectedBookId!)}
+                      onSelectBook={bookshelf.onOpenBook}
+                      onBackToShelf={bookshelf.onBackToShelf}
+                    />
+                  ) : (
+                    <BookshelfHomeView
+                      onOpenBook={bookshelf.onOpenBook}
+                      onOpenBookInSplit={bookshelf.onOpenBookInSplit}
+                    />
+                  )}
+                </div>
+              </div>
             ) : memoView === "quick" && !selection.selectedMemoId ? (
               <QuickNotesBoard
                 memos={queries.memos}
@@ -532,6 +668,10 @@ export const WorkspaceRightPane = ({
                 onPromoteQuickNote={quickNotes.onPromoteId}
                 onFloatQuickNote={quickNotes.onFloat}
                 onOpenLinkedMemo={nav.handleOpenLinkedMemo}
+                onOpenBookLink={bookshelf.onOpenBookLink}
+                activeWorkspaceTabId={bookshelf.activeWorkspaceTabId}
+                onSelectWorkspaceTab={bookshelf.onSelectWorkspaceTab}
+                onCloseWorkspaceTab={bookshelf.onCloseWorkspaceTab}
                 onMarkUserUrlNavigation={markUserUrlNavigation}
                 onSaveTableSnapshot={queries.saveTableSnapshot}
                 onOpenRowPage={openRowPage}

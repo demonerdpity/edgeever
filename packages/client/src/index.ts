@@ -63,6 +63,7 @@ import type {
   TemplateResponse,
   UserResponse,
 } from "./client-types";
+import { createBookEndpoints } from "./book-endpoints";
 import { createConnectorEndpoints } from "./connectors-endpoints";
 import { createPluginCapabilities } from "./plugin-capabilities";
 import { createPluginAndTaskEndpoints } from "./plugins-tasks-endpoints";
@@ -124,6 +125,14 @@ export type {
 } from "./resource-transfer";
 export { ApiRequestError } from "./request-transport";
 export type { ApiResponseDiagnostics, EdgeEverClientRequestContext } from "./request-transport";
+export type {
+  BookAnnotationCreatePayload,
+  BookAnnotationUpdatePayload,
+  BookListQuery,
+  BookSourceCreatePayload,
+  BookSourceUpdatePayload,
+  BookUploadOptions,
+} from "./book-endpoints";
 
 /** The second-step challenge carried by a 401 `mfa_required` login error. */
 export const getMfaChallenge = (error: unknown): MfaChallenge | null => {
@@ -151,6 +160,7 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
   const aiEndpoints = createAiEndpoints(transport, options, pluginCapabilities.pluginAi.status);
   const sharingEndpoints = createSharingEndpoints(transport);
   const connectorEndpoints = createConnectorEndpoints(transport);
+  const { books, bookSources } = createBookEndpoints(transport);
 
   return {
     getInstanceHealth: () => request<InstanceHealth>("/api/health"),
@@ -159,6 +169,10 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
     ...sharingEndpoints,
     ...pluginsAndTasks.endpoints,
     ...connectorEndpoints,
+    ...books,
+    ...bookSources,
+    books,
+    bookSources,
 
     getInstanceRelease: () => request<InstanceRelease>("/api/release"),
 

@@ -5,6 +5,7 @@ import Placeholder from "@tiptap/extension-placeholder";
 import type { TFunction } from "i18next";
 import {
   createEdgeEverDocumentExtensions,
+  parseBookLinkHref,
   parseMemoLinkTarget,
   resolveMemoContentDoc,
   wrapDetailsContentHtml,
@@ -75,6 +76,7 @@ type UseEditorTiptapInstanceParams = {
   onBookmarkUrlPastedRef: MutableRefObject<(memoId: string | null, url: string | null) => void>;
   insertResourceFiles: (files: File[], insertPos?: number) => boolean;
   onOpenMemo?: (memoId: string, options?: { heading?: string | null }) => void;
+  onOpenBookLink?: (bookId: string, loc: string | null) => void;
   extensionSetup: ReturnType<typeof useEditorExtensionSetup>;
   setEditorContentVersion: Dispatch<SetStateAction<number>>;
   setEditorStateVersion: Dispatch<SetStateAction<number>>;
@@ -96,6 +98,7 @@ export function useEditorTiptapInstance({
   onBookmarkUrlPastedRef,
   insertResourceFiles,
   onOpenMemo,
+  onOpenBookLink,
   extensionSetup,
   setEditorContentVersion,
   setEditorStateVersion,
@@ -114,6 +117,8 @@ export function useEditorTiptapInstance({
   } = extensionSetup;
   // Plain-text Tab inserted in the body; Double Tab undoes this one keystroke.
   const plainTextTabRef = useRef<{ at: number; from: number } | null>(null);
+  const onOpenBookLinkRef = useRef(onOpenBookLink);
+  onOpenBookLinkRef.current = onOpenBookLink;
   const editor = useEditor({
     extensions: [
       ...createEdgeEverDocumentExtensions({
@@ -276,6 +281,14 @@ export function useEditorTiptapInstance({
           return true;
         }
 
+        const href = target.getAttribute("href");
+        const bookTarget = parseBookLinkHref(href);
+        if (bookTarget && event.button === 0) {
+          event.preventDefault();
+          onOpenBookLinkRef.current?.(bookTarget.bookId, bookTarget.loc);
+          return true;
+        }
+
         // Read preference/viewport at click time so settings changes apply without remounting the editor.
         const isMobile =
           typeof window !== "undefined" && window.matchMedia(MOBILE_EDITOR_QUERY).matches;
@@ -284,7 +297,6 @@ export function useEditorTiptapInstance({
           return false;
         }
 
-        const href = target.getAttribute("href");
         const memoTarget = parseMemoLinkTarget(href);
         event.preventDefault();
         if (memoTarget) {

@@ -22,6 +22,7 @@ import { getPluginDetailPath } from "@/lib/plugins/plugin-navigation";
 import type { useWorkspacePluginHost } from "./useWorkspacePluginHost";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { rememberWorkspaceNotebook } from "@/lib/startup-notebook-preference";
+import { closeBookSplit } from "@/lib/book-split-store";
 import { cacheMemoDetail } from "@/lib/workspace-memo-cache";
 import { isDesktopViewport } from "@/lib/workspace-shell";
 import { useMemoLinkNavigation } from "./useMemoLinkNavigation";
@@ -148,6 +149,7 @@ export function useWorkspaceNavigation({
   t,
 }: UseWorkspaceNavigationParams) {
   const handleSelectNotebook = (notebookId: string) => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("notebook");
@@ -164,6 +166,7 @@ export function useWorkspaceNavigation({
   };
 
   const handleSelectAllMemos = (remember = true) => {
+    closeBookSplit();
     setStartupNotebookTarget(null);
     if (remember) rememberWorkspaceNotebook(preferenceScope, null);
     // An explicit All notes selection takes precedence over the startup default.
@@ -184,6 +187,7 @@ export function useWorkspaceNavigation({
   };
 
   const handleOpenSharedWithMe = () => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("shared");
@@ -200,6 +204,7 @@ export function useWorkspaceNavigation({
   };
 
   const handleOpenTrash = () => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setRightView("editor");
@@ -217,6 +222,7 @@ export function useWorkspaceNavigation({
 
   /** Always returns to the quick-notes board, even from inside a quick note's editor. */
   const handleOpenQuickNotes = useCallback(() => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("quick");
@@ -252,6 +258,7 @@ export function useWorkspaceNavigation({
 
   /** Opens one quick note in the full editor while staying in the quick-notes view. */
   const handleOpenQuickNote = useCallback((memoId: string) => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("quick");
@@ -286,11 +293,12 @@ export function useWorkspaceNavigation({
   ]);
 
   const handleMobileHome = () => {
+    closeBookSplit();
     setStartupNotebookTarget(null);
     if (memoView === "notebook" && !selectedTag) rememberWorkspaceNotebook(preferenceScope, null);
     clearPendingMemoSelection();
     markUserUrlNavigation();
-    if (memoView === "trash" || memoView === "quick") {
+    if (memoView === "trash" || memoView === "quick" || memoView === "bookshelf") {
       setMemoView("notebook");
     }
     setMobileBottomNavActive("home");
@@ -304,6 +312,7 @@ export function useWorkspaceNavigation({
   };
 
   const handleSelectTag = (tag: string) => {
+    closeBookSplit();
     clearPendingMemoSelection();
     markUserUrlNavigation();
     setMemoView("notebook");
@@ -347,6 +356,7 @@ export function useWorkspaceNavigation({
   ]);
 
   const handleOpenQuickSwitcherMemo = useCallback((memo: MemoSummary) => {
+    closeBookSplit();
     focusDetachedMemo(memo.id);
     pendingQuickSwitcherMemoIdRef.current = memo.id;
     setQuickSwitcherOpen(false);
@@ -388,6 +398,7 @@ export function useWorkspaceNavigation({
     notebookId: string,
     options?: { search?: string; heading?: string | null; exitSidebarView?: boolean },
   ) => {
+    closeBookSplit();
     if (options?.exitSidebarView === true) {
       closePluginSidebarView?.();
     }
@@ -621,6 +632,7 @@ export function useWorkspaceNavigation({
   };
 
   const handleOpenSettings = () => {
+    closeBookSplit();
     clearHiddenMobileSearch();
     navigateToolRoute(WORKSPACE_SETTINGS_PATH);
     setRightView("settings");

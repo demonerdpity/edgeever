@@ -1,10 +1,7 @@
 import type { ReactNode } from "react";
 import type { MemoDetail, Notebook, ResolvedNoteProse } from "@edgeever/shared";
-import type {
-  DesktopFocusWidth,
-  MemoDocumentActionRequest,
-  ShortcutSettings,
-} from "@/lib/app-helpers";
+import type { DesktopFocusWidth, MemoDocumentActionRequest, ShortcutSettings } from "@/lib/app-helpers";
+import type { EditorTab } from "@/lib/editor-tabs-store";
 import type { EdgeEverPluginHost } from "@/lib/plugins/plugin-host";
 import type { EdgeEverRepository } from "@/lib/repository";
 
@@ -57,6 +54,7 @@ export type EditorPaneProps = {
   selectionActionBar?: ReactNode;
   rowTableLink?: { title: string; onOpen: () => void } | null;
   onOpenMemo?: (memoId: string, options?: { heading?: string | null }) => void;
+  onOpenBookLink?: (bookId: string, loc: string | null) => void;
   onOpenAiPrompts?: () => void;
   companionAvailable?: boolean;
   beforeCompanionApply?: () => Promise<void>;
@@ -73,9 +71,15 @@ export type EditorPaneProps = {
   onSelectTabMemo?: (memoId: string) => void;
   /** Closes a note tab; the caller decides whether to switch to the next tab. */
   onCloseTabMemo?: (memoId: string) => void;
+  /** Unified workspace tab handlers (note / bookshelf / book). */
+  activeWorkspaceTabId?: string | null;
+  onSelectWorkspaceTab?: (tab: EditorTab) => void;
+  onCloseWorkspaceTab?: (tab: EditorTab) => void;
   demoMode?: boolean;
   /** `false` for a kept-alive tab slot that is hidden behind another tab. */
   isActiveTab?: boolean;
+  /** When true (e.g. book split view), starts the outline collapsed in local state without writing global storage. */
+  outlineDefaultCollapsed?: boolean;
   readOnly?: boolean;
   sharedOwnerLabel?: string | null;
   sharedNotebookName?: string | null;

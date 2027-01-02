@@ -12,6 +12,7 @@ export const WORKSPACE_ASSETS_PATH = "/assets";
 export const WORKSPACE_TAGS_PATH = "/tags";
 
 const WORKSPACE_VIEW_PARAM = "view";
+const WORKSPACE_BOOK_PARAM = "book";
 const WORKSPACE_NOTEBOOK_PARAM = "notebook";
 const WORKSPACE_SHARED_NOTEBOOK_PARAM = "sharedNotebook";
 const WORKSPACE_TAG_PARAM = "tag";
@@ -20,6 +21,7 @@ const WORKSPACE_TABLE_VIEW_PARAM = "v";
 export type WorkspaceEditorLocation = {
   memoId: string | null;
   memoView: MemoView;
+  bookId: string | null;
   notebookId: string | null;
   sharedNotebookId: string | null;
   tag: string | null;
@@ -43,6 +45,7 @@ export type WorkspaceRouteState = {
   isShared: boolean;
   memoView: MemoView;
   memoId: string | null;
+  bookId: string | null;
   notebookId: string | null;
   sharedNotebookId: string | null;
   tag: string | null;
@@ -104,11 +107,15 @@ export const resolveWorkspaceRoute = (pathname: string, search: string): Workspa
         ? "shared"
         : rawView === "quick"
           ? "quick"
-          : "notebook";
+          : rawView === "bookshelf"
+            ? "bookshelf"
+            : "notebook";
   const isTrash = isEditorRoute && memoView === "trash";
   const isShared = isEditorRoute && memoView === "shared";
 
   const memoId = isEditorRoute ? pathMemoId : null;
+  const bookId =
+    isEditorRoute && memoView === "bookshelf" ? normalizeNonEmpty(params.get(WORKSPACE_BOOK_PARAM)) : null;
   const tag = isEditorRoute && memoView === "notebook" ? normalizeNonEmpty(params.get(WORKSPACE_TAG_PARAM)) : null;
   const notebookId =
     isEditorRoute && memoView === "notebook" && !tag
@@ -144,6 +151,7 @@ export const resolveWorkspaceRoute = (pathname: string, search: string): Workspa
     isShared,
     memoView,
     memoId,
+    bookId,
     notebookId,
     sharedNotebookId,
     tag,
@@ -216,9 +224,13 @@ export const consumeIncomingWorkspaceRouteUrl = (
 export const buildWorkspaceEditorUrl = (location: Partial<WorkspaceEditorLocation>): string => {
   const memoId = normalizeNonEmpty(location.memoId);
   const memoView: MemoView =
-    location.memoView === "trash" || location.memoView === "shared" || location.memoView === "quick"
+    location.memoView === "trash"
+    || location.memoView === "shared"
+    || location.memoView === "quick"
+    || location.memoView === "bookshelf"
       ? location.memoView
       : "notebook";
+  const bookId = memoView === "bookshelf" ? normalizeNonEmpty(location.bookId) : null;
   const tag = memoView === "notebook" ? normalizeNonEmpty(location.tag) : null;
   const notebookId = memoView === "notebook" && !tag ? normalizeNonEmpty(location.notebookId) : null;
   const sharedNotebookId = memoView === "shared" ? normalizeNonEmpty(location.sharedNotebookId) : null;
@@ -231,6 +243,9 @@ export const buildWorkspaceEditorUrl = (location: Partial<WorkspaceEditorLocatio
     params.set(WORKSPACE_VIEW_PARAM, "trash");
   } else if (memoView === "quick") {
     params.set(WORKSPACE_VIEW_PARAM, "quick");
+  } else if (memoView === "bookshelf") {
+    params.set(WORKSPACE_VIEW_PARAM, "bookshelf");
+    if (bookId) params.set(WORKSPACE_BOOK_PARAM, bookId);
   } else if (memoView === "shared") {
     params.set(WORKSPACE_VIEW_PARAM, "shared");
     if (sharedNotebookId) params.set(WORKSPACE_SHARED_NOTEBOOK_PARAM, sharedNotebookId);

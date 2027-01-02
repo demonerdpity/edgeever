@@ -13,7 +13,7 @@ export type DesktopWorkspaceRestoreState = {
 };
 
 const isMemoView = (value: unknown): value is MemoView =>
-  value === "notebook" || value === "quick" || value === "trash" || value === "shared";
+  value === "notebook" || value === "bookshelf" || value === "quick" || value === "trash" || value === "shared";
 
 export const readDesktopWorkspaceRestoreState = (
   storage: Pick<Storage, "getItem"> | null = typeof window === "undefined" ? null : window.sessionStorage,

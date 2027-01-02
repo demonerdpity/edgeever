@@ -294,7 +294,7 @@ export function useWorkspaceQueries({
       listScope ? hiddenNotebookIds : undefined,
       hideRowPages,
     ],
-    enabled: !startupNotebookTarget && (memoView !== "shared" || (sharedWithMeAvailable && isOnline)),
+    enabled: !startupNotebookTarget && memoView !== "bookshelf" && (memoView !== "shared" || (sharedWithMeAvailable && isOnline)),
     queryFn: async ({ pageParam }) => {
       if (memoView === "shared") {
         const result = await api.listSharedWithMeMemos({
@@ -420,7 +420,7 @@ export function useWorkspaceQueries({
     selectedMemoIndex >= 0 && selectedMemoIndex < memos.length - 1 ? memos[selectedMemoIndex + 1]?.id : null;
   // The quick-notes board owns the right pane until a card is opened, so it
   // neither auto-selects nor preloads the newest quick note.
-  const detailMemoId = rendererRecoveryMode
+  const detailMemoId = rendererRecoveryMode || memoView === "bookshelf"
     ? null
     : selectedMemoId ?? (memoView === "quick" ? null : memos[0]?.id ?? null);
 
@@ -434,7 +434,7 @@ export function useWorkspaceQueries({
     pendingCreatedMemoIdRef,
     pendingOpenedMemoIdRef: pendingQuickSwitcherMemoIdRef,
     createdMemoEditId,
-    autoSelectFirst: memoView !== "quick",
+    autoSelectFirst: memoView !== "quick" && memoView !== "bookshelf",
   });
 
   useEffect(() => {

@@ -34,6 +34,20 @@ describe("desktop workspace restore", () => {
     expect(storage.data[DESKTOP_WORKSPACE_RESTORE_STORAGE_KEY]).toContain("memo_1");
   });
 
+  test("round-trips the bookshelf view", () => {
+    const storage = createStorage();
+    expect(writeDesktopWorkspaceRestoreState({
+      selectedMemoId: null,
+      selectedNotebookId: null,
+      memoView: "bookshelf",
+    }, storage)).toBe(true);
+    expect(readDesktopWorkspaceRestoreState(storage)).toEqual({
+      selectedMemoId: null,
+      selectedNotebookId: null,
+      memoView: "bookshelf",
+    });
+  });
+
   test("keeps renderer refresh snapshots in their account and instance scope", () => {
     const storage = createStorage();
     const snapshot = { selectedMemoId: "memo_1", selectedNotebookId: "nb_1", memoView: "notebook" };

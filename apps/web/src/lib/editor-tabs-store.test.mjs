@@ -1,13 +1,22 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
+  BOOKSHELF_HOME_TAB_ID,
   closeEditorTab,
+  createBookTabId,
   enforceEditorTabsLimit,
+  getActiveEditorTabMemoId,
+  getActiveWorkspaceTabId,
   getEditorTabViewState,
   getEditorTabsSnapshot,
+  isEditorTabActive,
+  openOrActivateBookTab,
+  openOrActivateBookshelfTab,
   openOrActivateEditorTab,
+  removeBookTab,
   removeEditorTabsByIds,
   resetEditorTabsStoreForTests,
   saveEditorTabViewState,
+  updateBookTabTitle,
   updateEditorTabMeta,
 } from "./editor-tabs-store.ts";
 import {
@@ -206,5 +215,63 @@ describe("editor tabs store", () => {
     expect(tabIds()).toEqual(["b", "c", "d"]);
     openTab("e");
     expect(tabIds()).toEqual(["c", "d", "e"]);
+  });
+
+  test("activates existing bookshelf home tab without duplicating it", () => {
+    openTab("a", 10);
+    openOrActivateBookshelfTab("Bookshelf", 10);
+    openTab("b", 10);
+    openOrActivateBookshelfTab("My Bookshelf", 10);
+
+    const snapshot = getEditorTabsSnapshot();
+    expect(snapshot.tabs.map((tab) => tab.tabId)).toEqual(["a", BOOKSHELF_HOME_TAB_ID, "b"]);
+    expect(snapshot.tabs[1]).toMatchObject({
+      kind: "bookshelf",
+      tabId: BOOKSHELF_HOME_TAB_ID,
+      memoId: BOOKSHELF_HOME_TAB_ID,
+      title: "My Bookshelf",
+    });
+    expect(getActiveWorkspaceTabId()).toBe(BOOKSHELF_HOME_TAB_ID);
+    expect(getActiveEditorTabMemoId()).toBeNull();
+    expect(isEditorTabActive("a")).toBe(false);
+    expect(isEditorTabActive("b")).toBe(false);
+  });
+
+  test("opens, deduplicates, updates, evicts, and removes book tabs", () => {
+    openTab("a", 3);
+    openOrActivateBookTab({ bookId: "b1", title: "Dune" }, 3);
+    openTab("c", 3);
+
+    // Re-activating existing book tab updates its title without creating a duplicate.
+    openOrActivateBookTab({ bookId: "b1", title: "Dune (Revised)" }, 3);
+    expect(getEditorTabsSnapshot().tabs.map((tab) => tab.tabId)).toEqual(["a", createBookTabId("b1"), "c"]);
+    expect(getActiveWorkspaceTabId()).toBe(createBookTabId("b1"));
+    expect(getActiveEditorTabMemoId()).toBeNull();
+
+    // Opening a 4th tab evicts the oldest non-active tab ("a").
+    openOrActivateBookTab({ bookId: "b2", title: "Foundation" }, 3);
+    expect(getEditorTabsSnapshot().tabs.map((tab) => tab.tabId)).toEqual([
+      createBookTabId("b1"),
+      "c",
+      createBookTabId("b2"),
+    ]);
+
+    updateBookTabTitle("b2", "Foundation and Empire");
+    expect(getEditorTabsSnapshot().tabs[2]).toMatchObject({
+      kind: "book",
+      bookId: "b2",
+      title: "Foundation and Empire",
+    });
+
+    // Removing the active book tab falls back to the most recently used tab ("b1").
+    removeBookTab("b2");
+    expect(getEditorTabsSnapshot().tabs.map((tab) => tab.tabId)).toEqual([createBookTabId("b1"), "c"]);
+    expect(getActiveWorkspaceTabId()).toBe(createBookTabId("b1"));
+
+    // Closing b1 falls back to note tab "c" and restores getActiveEditorTabMemoId().
+    expect(closeEditorTab(createBookTabId("b1"))).toBe("c");
+    expect(getActiveWorkspaceTabId()).toBe("c");
+    expect(getActiveEditorTabMemoId()).toBe("c");
+    expect(isEditorTabActive("c")).toBe(true);
   });
 });

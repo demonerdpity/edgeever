@@ -1,5 +1,5 @@
 import type { WheelEvent } from "react";
-import { FileCode2, FileText, Palette, X, Zap } from "lucide-react";
+import { BookMarked, BookOpen, FileCode2, FileText, Palette, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { EditorViewMode } from "@/components/EditorToolbar";
 import { MARKDOWN_THEME_PREFERENCES, useMarkdownTheme } from "@/components/ThemeProvider";
@@ -12,15 +12,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { formatShortcutBinding, type ShortcutBinding } from "@/lib/app-helpers";
-import { useEditorTabs } from "@/lib/editor-tabs-store";
+import { useEditorTabs, type EditorTab } from "@/lib/editor-tabs-store";
 import { cn } from "@/lib/utils";
 import { IconTooltip } from "./EditorPaneChrome";
 
 export type EditorOpenTabsBarProps = {
   activeMemoId: string | null;
+  activeTabId?: string | null;
   isActiveTab?: boolean;
   onSelectTab?: (memoId: string) => void;
   onCloseTab?: (memoId: string) => void;
+  onSelectWorkspaceTab?: (tab: EditorTab) => void;
+  onCloseWorkspaceTab?: (tab: EditorTab) => void;
+  showModeControls?: boolean;
+  borderPosition?: "top" | "bottom";
   markdownMode?: boolean;
   viewSwitchDisabled?: boolean;
   editorView?: EditorViewMode;
@@ -48,8 +53,13 @@ export const EditorOpenTabsBar = (props: EditorOpenTabsBarProps) => {
 
 const EditorOpenTabsBarContent = ({
   activeMemoId,
+  activeTabId,
   onSelectTab,
   onCloseTab,
+  onSelectWorkspaceTab,
+  onCloseWorkspaceTab,
+  showModeControls = true,
+  borderPosition = "top",
   markdownMode = false,
   viewSwitchDisabled = false,
   editorView = "rich",
@@ -119,16 +129,21 @@ const EditorOpenTabsBarContent = ({
     </>
   );
 
+  const borderClass = borderPosition === "bottom" ? "border-b" : "border-t";
+  const hasTabHandlers = Boolean((onSelectWorkspaceTab && onCloseWorkspaceTab) || (onSelectTab && onCloseTab));
+
   // Standalone windows (note window, trash, shared read-only) have no tab list. Keep
   // row 2 empty there, but never trap Markdown source mode without a way back.
-  if (!onSelectTab || !onCloseTab || tabs.length === 0) {
-    if (!markdownMode) return null;
+  if (!hasTabHandlers || tabs.length === 0) {
+    if (!markdownMode || !showModeControls) return null;
     return (
-      <div className="flex h-9 shrink-0 items-center justify-end border-t border-[var(--workspace-divider)] bg-transparent px-3">
+      <div className={cn("flex h-9 shrink-0 items-center justify-end border-[var(--workspace-divider)] bg-transparent px-3", borderClass)}>
         <div className="flex shrink-0 items-center gap-1">{modeControls}</div>
       </div>
     );
   }
+
+  const resolvedActiveId = activeTabId !== undefined ? activeTabId : activeMemoId;
 
   const scrollTabsSideways = (event: WheelEvent<HTMLDivElement>) => {
     const strip = event.currentTarget;
@@ -138,7 +153,7 @@ const EditorOpenTabsBarContent = ({
   };
 
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 border-t border-[var(--workspace-divider)] bg-transparent px-3">
+    <div className={cn("flex h-9 shrink-0 items-center gap-2 border-[var(--workspace-divider)] bg-transparent px-3", borderClass)}>
       <div
         role="tablist"
         aria-orientation="horizontal"
@@ -147,10 +162,27 @@ const EditorOpenTabsBarContent = ({
         className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {tabs.map((tab) => {
-          const active = tab.memoId === activeMemoId;
+          const tabKey = tab.tabId ?? tab.memoId;
+          const active = tabKey === resolvedActiveId;
+          const tabLabel = tab.title || (tab.kind === "bookshelf" ? t("bookshelf.navLabel") : t("common.untitledMemo"));
+          const selectTab = () => {
+            if (active) return;
+            if (onSelectWorkspaceTab) {
+              onSelectWorkspaceTab(tab);
+              return;
+            }
+            onSelectTab?.(tab.memoId);
+          };
+          const closeTab = () => {
+            if (onCloseWorkspaceTab) {
+              onCloseWorkspaceTab(tab);
+              return;
+            }
+            onCloseTab?.(tab.memoId);
+          };
           return (
             <div
-              key={tab.memoId}
+              key={tabKey}
               className={cn(
                 "group relative flex h-7 shrink-0 items-center rounded-[6px] transition-colors",
                 active
@@ -162,27 +194,37 @@ const EditorOpenTabsBarContent = ({
                 type="button"
                 role="tab"
                 aria-selected={active}
-                data-editor-tab={tab.memoId}
+                data-editor-tab={tabKey}
                 data-editor-tab-active={active ? "true" : undefined}
-                title={tab.title || undefined}
+                title={tabLabel || undefined}
                 className="flex h-7 min-w-[84px] max-w-[190px] items-center gap-1 rounded-[6px] pl-2.5 pr-6 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
-                onClick={() => {
-                  if (!active) onSelectTab(tab.memoId);
-                }}
+                onClick={selectTab}
                 onMouseDown={(event) => {
                   if (event.button !== 1) return;
                   event.preventDefault();
-                  onCloseTab(tab.memoId);
+                  closeTab();
                 }}
               >
-                {tab.isQuickNote ? (
+                {tab.kind === "bookshelf" ? (
+                  <BookOpen
+                    data-bookshelf-tab="true"
+                    className="h-3 w-3 shrink-0 text-[var(--brand-green)]"
+                    aria-hidden="true"
+                  />
+                ) : tab.kind === "book" ? (
+                  <BookMarked
+                    data-book-tab="true"
+                    className="h-3 w-3 shrink-0 text-amber-700 dark:text-amber-400"
+                    aria-hidden="true"
+                  />
+                ) : tab.isQuickNote ? (
                   <Zap
                     data-quick-note-tab="true"
                     className="h-3 w-3 shrink-0 text-[var(--brand-green)]"
                     aria-hidden="true"
                   />
                 ) : null}
-                <span className="min-w-0 truncate">{tab.title || t("common.untitledMemo")}</span>
+                <span className="min-w-0 truncate">{tabLabel}</span>
               </button>
               <button
                 type="button"
@@ -194,7 +236,7 @@ const EditorOpenTabsBarContent = ({
                 )}
                 onClick={(event) => {
                   event.stopPropagation();
-                  onCloseTab(tab.memoId);
+                  closeTab();
                 }}
                 onMouseDown={(event) => event.stopPropagation()}
               >
@@ -204,7 +246,9 @@ const EditorOpenTabsBarContent = ({
           );
         })}
       </div>
-      <div className="flex shrink-0 items-center gap-1 border-l border-[var(--workspace-divider)] pl-2">{modeControls}</div>
+      {showModeControls ? (
+        <div className="flex shrink-0 items-center gap-1 border-l border-[var(--workspace-divider)] pl-2">{modeControls}</div>
+      ) : null}
     </div>
   );
 };

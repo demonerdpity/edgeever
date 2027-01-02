@@ -18,6 +18,8 @@ import {
   createMemoLinkHref,
   extractDocHeadingAnchors,
   getMemoDisplayTitle,
+  isBookLinkHref,
+  parseBookLinkHref,
   parseMemoLinkHref,
   parseMemoLinkTarget,
   resolveMemoContentDoc,
@@ -92,6 +94,7 @@ type UseEditorLinkInteractionsParams = {
   validateTargetForInsert: (target: MemoSummary) => Promise<NoteLinkResolution>;
   retryNoteCard: (targetMemoId: string) => Promise<void>;
   onOpenMemo?: (memoId: string, options?: { heading?: string | null }) => void;
+  onOpenBookLink?: (bookId: string, loc: string | null) => void;
   editorCanvasInteractionVersionRef: MutableRefObject<number>;
   openNoteLinkPickerRef: MutableRefObject<() => void>;
   insertEmbeddedWhiteboardRef: MutableRefObject<() => void>;
@@ -125,6 +128,7 @@ export function useEditorLinkInteractions({
   validateTargetForInsert,
   retryNoteCard,
   onOpenMemo,
+  onOpenBookLink,
   editorCanvasInteractionVersionRef,
   openNoteLinkPickerRef,
   insertEmbeddedWhiteboardRef,
@@ -465,7 +469,7 @@ export function useEditorLinkInteractions({
     }
 
     const href = link.getAttribute("href");
-    if (parseMemoLinkHref(href) || parseHeadingAnchorHref(href)) {
+    if (parseMemoLinkHref(href) || parseHeadingAnchorHref(href) || isBookLinkHref(href)) {
       clearNoteLinkHint();
       return;
     }
@@ -546,6 +550,16 @@ export function useEditorLinkInteractions({
         onOpenMemo?.(cardMemoId as string, cardHeading ? { heading: cardHeading } : undefined);
         return;
       }
+    }
+
+    const navigableLink = getEditorNavigableLinkFromEventTarget(event.target);
+    const bookTarget = parseBookLinkHref(navigableLink?.getAttribute("href"));
+    if (bookTarget && event.button === 0) {
+      event.preventDefault();
+      event.stopPropagation();
+      setNoteLinkHintPosition(null);
+      onOpenBookLink?.(bookTarget.bookId, bookTarget.loc);
+      return;
     }
 
     const noteLink = getNoteLinkFromEventTarget(event.target);
@@ -641,6 +655,7 @@ export function useEditorLinkInteractions({
     effectiveReadOnly,
     isMobileViewport,
     noteReferenceCardLabels,
+    onOpenBookLink,
     onOpenMemo,
     retryNoteCard,
     showEditorLinkOpenHint,

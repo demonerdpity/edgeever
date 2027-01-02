@@ -89,7 +89,7 @@ export {
 } from "./app-preferences";
 
 export type Pane = "notebooks" | "memos" | "editor";
-export type MemoView = "notebook" | "quick" | "trash" | "shared";
+export type MemoView = "notebook" | "bookshelf" | "quick" | "trash" | "shared";
 export type { MemoFilterMode, MemoSortMode } from "@edgeever/client";
 export type ShortcutAction =
   | "createMemo"
@@ -126,7 +126,7 @@ export type ShortcutBinding = {
 export type ShortcutSettings = Record<ShortcutAction, ShortcutBinding>;
 /** File-name search from Double Shift, full-text search from the global search shortcut. */
 export type WorkspaceQuickSwitcherMode = "title" | "content";
-export type MobileBottomNavItem = "home" | "quick" | "search" | "templates" | "settings";
+export type MobileBottomNavItem = "home" | "bookshelf" | "quick" | "search" | "templates" | "settings";
 export type MemoContextMenuState = { memo: MemoSummary; x: number; y: number };
 export type MemoDocumentAction =
   | "share"

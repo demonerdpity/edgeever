@@ -37,6 +37,7 @@ type UseEditorPanePreferencesParams = {
   sharedNotebookName: string | null;
   mobileDefaultEditMemoId: string | null;
   demoMode: boolean;
+  outlineDefaultCollapsed?: boolean;
   closeNoteReplaceRef: MutableRefObject<() => void>;
 };
 
@@ -48,6 +49,7 @@ export function useEditorPanePreferences({
   sharedNotebookName,
   mobileDefaultEditMemoId,
   demoMode,
+  outlineDefaultCollapsed,
   closeNoteReplaceRef,
 }: UseEditorPanePreferencesParams) {
   const [aiAssistantOpen, setAiAssistantOpenState] = useState(readAiSidebarOpen);
@@ -66,9 +68,18 @@ export function useEditorPanePreferences({
   const [desktopReadingProtection, setDesktopReadingProtection] = useState(readDesktopReadingProtectionPreference);
   const [mobileToolbarOpen, setMobileToolbarOpen] = useState(false);
   const [desktopToolbarVisible, setDesktopToolbarVisible] = useState(readEditorToolbarVisiblePreference);
-  const [editorOutlineCollapsed, setEditorOutlineCollapsed] = useState(() =>
+  const [persistedOutlineCollapsed, setPersistedOutlineCollapsed] = useState(() =>
     readEditorOutlineCollapsedPreference({ defaultCollapsed: !demoMode }),
   );
+  const [overrideOutlineCollapsed, setOverrideOutlineCollapsed] = useState(true);
+  useEffect(() => {
+    if (outlineDefaultCollapsed) {
+      setOverrideOutlineCollapsed(true);
+    }
+  }, [outlineDefaultCollapsed]);
+  const editorOutlineCollapsed = outlineDefaultCollapsed
+    ? overrideOutlineCollapsed
+    : persistedOutlineCollapsed;
   const [phonePreviewOpen, setPhonePreviewOpen] = useState(readEditorPhonePreviewPreference);
 
   const notebookOptions = useMemo(() => getNotebookMoveOptions(notebooks), [notebooks]);
@@ -104,9 +115,13 @@ export function useEditorPanePreferences({
   }, []);
 
   const handleEditorOutlineCollapsedChange = useCallback((collapsed: boolean) => {
-    setEditorOutlineCollapsed(collapsed);
+    if (outlineDefaultCollapsed) {
+      setOverrideOutlineCollapsed(collapsed);
+      return;
+    }
+    setPersistedOutlineCollapsed(collapsed);
     writeEditorOutlineCollapsedPreference(collapsed);
-  }, []);
+  }, [outlineDefaultCollapsed]);
 
   const handlePhonePreviewChange = useCallback((open: boolean) => {
     setPhonePreviewOpen(open);
@@ -122,12 +137,16 @@ export function useEditorPanePreferences({
   }, []);
 
   const toggleEditorOutline = useCallback(() => {
-    setEditorOutlineCollapsed((collapsed) => {
+    if (outlineDefaultCollapsed) {
+      setOverrideOutlineCollapsed((collapsed) => !collapsed);
+      return;
+    }
+    setPersistedOutlineCollapsed((collapsed) => {
       const nextCollapsed = !collapsed;
       writeEditorOutlineCollapsedPreference(nextCollapsed);
       return nextCollapsed;
     });
-  }, []);
+  }, [outlineDefaultCollapsed]);
 
   useEffect(() => {
     if (!isMobileViewport && mobileDefaultEditRequested && desktopReadingProtection) {

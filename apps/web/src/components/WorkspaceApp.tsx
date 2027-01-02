@@ -7,18 +7,31 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  formatBookQuoteMarkdown,
   getStartupNotebookTarget,
   type AuthUser,
+  type BookRecord,
   type CloudInstanceInfo,
   type MemoDetail,
   type MemoSummary,
   type Notebook,
   type StartupNotebookPreference,
 } from "@edgeever/shared";
-import { getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import { hasActiveEditorHandle, insertMarkdownIntoActiveEditor } from "@/lib/active-editor-registry";
+import {
+  closeBookSplit,
+  consumeBookSplitJump,
+  getBookSplitState,
+  openBookSplit,
+  setBookSplitBookId,
+  setBookSplitMemoId,
+  setBookSplitRatio,
+  useBookSplitState,
+} from "@/lib/book-split-store";
 import type {
   AppNoticeDialogState,
   MemoDeleteConfirmation,
@@ -39,7 +52,20 @@ import {
 } from "@/lib/app-helpers";
 import { getPersistentDataScopeOrigin } from "@/lib/app-page-path";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { removeEditorTabsByIds } from "@/lib/editor-tabs-store";
+import {
+  BOOKSHELF_HOME_TAB_ID,
+  closeEditorTab,
+  createBookTabId,
+  getActiveEditorTabMemoId,
+  getEditorTabs,
+  openOrActivateBookTab,
+  openOrActivateBookshelfTab,
+  openOrActivateEditorTab,
+  removeEditorTabsByIds,
+  updateBookTabTitle,
+  useActiveWorkspaceTabId,
+  type EditorTab,
+} from "@/lib/editor-tabs-store";
 import { floatQuickNote, unfloatQuickNote } from "@/lib/floating-quick-notes-store";
 import { cacheMemoDetail } from "@/lib/workspace-memo-cache";
 import {
@@ -163,11 +189,18 @@ export const WorkspaceApp = ({
       : getStartupNotebookTarget(startupNotebookState.preference, startupNotebookState.recent)
   );
   const [activePane, setActivePane] = useState<Pane>(() => (
-    (route.isToolRoute || Boolean(route.memoId)) && !isInitialMobileEditorReturn ? "editor" : "memos"
+    (route.isToolRoute || Boolean(route.memoId) || route.memoView === "bookshelf") && !isInitialMobileEditorReturn
+      ? "editor"
+      : "memos"
   ));
   const [memoView, setMemoView] = useState<MemoView>(() => (
     hasInitialUrlWorkspaceState ? route.memoView : desktopWorkspaceRestore?.memoView ?? "notebook"
   ));
+  const [selectedBookId, setSelectedBookId] = useState<string | null>(() => (
+    hasInitialUrlWorkspaceState && route.memoView === "bookshelf" ? route.bookId : null
+  ));
+  const bookSplit = useBookSplitState();
+  const activeWorkspaceTabId = useActiveWorkspaceTabId();
   const initialSelection = initialWorkspaceSelection(route, isInitialMobileEditorReturn, desktopWorkspaceRestore);
   const selection = useWorkspaceSelection(initialSelection);
   const [selectedTag, setSelectedTag] = useState<string | null>(() => (hasInitialUrlWorkspaceState ? route.tag : null));
@@ -236,7 +269,11 @@ export const WorkspaceApp = ({
       ? "settings"
       : route.isTemplates || route.isAiPrompts
         ? "templates"
-        : "home"
+        : hasInitialUrlWorkspaceState && route.memoView === "bookshelf"
+          ? "bookshelf"
+          : hasInitialUrlWorkspaceState && route.memoView === "quick"
+            ? "quick"
+            : "home"
   );
   const prefs = useWorkspacePreferences(preferenceScope);
   const tagPins = usePinnedTags(preferenceScope, localDataScope);
@@ -428,6 +465,7 @@ export const WorkspaceApp = ({
     startupNotebookTarget,
     memoView,
     selectedMemoId: selection.selectedMemoId,
+    selectedBookId,
     selectedNotebookId: selection.selectedNotebookId,
     selectedSharedNotebookId,
     selectedTag,
@@ -440,6 +478,7 @@ export const WorkspaceApp = ({
     clearPendingCreatedMemo,
     setCreatedMemoEditId,
     setMemoView,
+    setSelectedBookId,
     setSelectedNotebookId: selection.setSelectedNotebookId,
     setSelectedSharedNotebookId,
     setSelectedTag,
@@ -758,6 +797,309 @@ export const WorkspaceApp = ({
     onOpenQuickNoteTab: (memoId: string) => nav.handleOpenQuickNote(memoId),
   };
 
+  const booksListQuery = useQuery({
+    queryKey: ["books", "workspace-list"],
+    queryFn: () => api.listBooks(),
+    enabled: memoView === "bookshelf" || bookSplit.active,
+    staleTime: 30_000,
+  });
+  const workspaceBooks = useMemo(() => booksListQuery.data?.books ?? [], [booksListQuery.data?.books]);
+  const workspaceBooksRef = useRef(workspaceBooks);
+  workspaceBooksRef.current = workspaceBooks;
+
+  // Ensure direct URL entry to ?view=bookshelf populates the unified top tab strip once.
+  const initialBookshelfTabSyncedRef = useRef(false);
+  useEffect(() => {
+    if (initialBookshelfTabSyncedRef.current || memoView !== "bookshelf") return;
+    initialBookshelfTabSyncedRef.current = true;
+    if (selectedBookId) {
+      openOrActivateBookTab({ bookId: selectedBookId, title: selectedBookId });
+    } else {
+      openOrActivateBookshelfTab(t("bookshelf.navLabel"));
+    }
+  }, [memoView, selectedBookId, t]);
+
+  const resolveRecentNoteTab = useCallback(() => {
+    const noteTabs = getEditorTabs().filter((tab) => (tab.kind ?? "note") === "note" && !tab.isQuickNote);
+    return noteTabs.sort((a, b) => b.lastAccessedAt - a.lastAccessedAt)[0] ?? null;
+  }, []);
+
+  const handleOpenBookshelf = useCallback(() => {
+    closeBookSplit();
+    openOrActivateBookshelfTab(t("bookshelf.navLabel"));
+    queries.clearPendingMemoSelection();
+    markUserUrlNavigation();
+    setMemoView("bookshelf");
+    setSelectedBookId(null);
+    setSelectedTag(null);
+    setSelectedSharedNotebookId(null);
+    setRightView("editor");
+    setMobileBottomNavActive("bookshelf");
+    selection.clearMemoSelection();
+    clearPendingCreatedMemo();
+    setCreatedMemoEditId(null);
+    selection.setSelectedMemoId(null);
+    setMobileNotebookPickerOpen(false);
+    setActivePane("editor");
+  }, [clearPendingCreatedMemo, markUserUrlNavigation, queries, selection, t]);
+
+  const handleOpenNotesFromRail = useCallback(() => {
+    closeBookSplit();
+    const recentNoteTab = resolveRecentNoteTab();
+    if (recentNoteTab) {
+      openOrActivateEditorTab({
+        memoId: recentNoteTab.memoId,
+        title: recentNoteTab.title,
+        notebookId: recentNoteTab.notebookId,
+        isQuickNote: false,
+      });
+      nav.handleOpenPluginNote(recentNoteTab.memoId, recentNoteTab.notebookId ?? "");
+      return;
+    }
+    selection.setSelectedMemoId(null);
+    nav.handleSelectAllMemos();
+  }, [nav, resolveRecentNoteTab, selection]);
+
+  const handleOpenBook = useCallback((book: BookRecord) => {
+    closeBookSplit();
+    openOrActivateBookTab({ bookId: book.id, title: book.title });
+    queries.clearPendingMemoSelection();
+    markUserUrlNavigation();
+    setMemoView("bookshelf");
+    setSelectedBookId(book.id);
+    setRightView("editor");
+    setMobileBottomNavActive("bookshelf");
+    setActivePane("editor");
+  }, [markUserUrlNavigation, queries]);
+
+  const resolvePreferredSplitMemoId = useCallback((): string | null => {
+    const currentSplit = getBookSplitState();
+    if (currentSplit.memoId) return currentSplit.memoId;
+    if (selection.selectedMemoIdRef.current) return selection.selectedMemoIdRef.current;
+    return resolveRecentNoteTab()?.memoId ?? null;
+  }, [resolveRecentNoteTab, selection.selectedMemoIdRef]);
+
+  const handleOpenBookInSplit = useCallback((book: BookRecord) => {
+    openOrActivateBookTab({ bookId: book.id, title: book.title });
+    setRightView("editor");
+    setActivePane("editor");
+    openBookSplit(book.id, { memoId: resolvePreferredSplitMemoId() });
+  }, [resolvePreferredSplitMemoId]);
+
+  const handleEnterSplitForBook = useCallback((bookId: string) => {
+    const matched = workspaceBooks.find((item) => item.id === bookId);
+    if (matched) openOrActivateBookTab({ bookId: matched.id, title: matched.title });
+    setRightView("editor");
+    setActivePane("editor");
+    openBookSplit(bookId, { memoId: resolvePreferredSplitMemoId() });
+  }, [resolvePreferredSplitMemoId, workspaceBooks]);
+
+  const handleSelectWorkspaceTab = useCallback((tab: EditorTab) => {
+    const kind = tab.kind ?? "note";
+    if (kind === "bookshelf") {
+      handleOpenBookshelf();
+      return;
+    }
+    if (kind === "book") {
+      const targetBookId = tab.bookId ?? tab.tabId?.replace(/^book:/, "") ?? "";
+      if (!targetBookId) return;
+      closeBookSplit();
+      openOrActivateBookTab({ bookId: targetBookId, title: tab.title });
+      queries.clearPendingMemoSelection();
+      markUserUrlNavigation();
+      setMemoView("bookshelf");
+      setSelectedBookId(targetBookId);
+      setRightView("editor");
+      setMobileBottomNavActive("bookshelf");
+      setActivePane("editor");
+      return;
+    }
+    closeBookSplit();
+    openOrActivateEditorTab({
+      memoId: tab.memoId,
+      title: tab.title,
+      notebookId: tab.notebookId,
+      isQuickNote: Boolean(tab.isQuickNote),
+    });
+    if (tab.isQuickNote) {
+      nav.handleOpenQuickNote(tab.memoId);
+    } else {
+      nav.handleOpenPluginNote(tab.memoId, tab.notebookId ?? "");
+    }
+  }, [handleOpenBookshelf, markUserUrlNavigation, nav, queries]);
+
+  const handleCloseWorkspaceTab = useCallback((tab: EditorTab) => {
+    const closingTabId = tab.tabId ?? tab.memoId;
+    const currentActiveId = memoView === "bookshelf"
+      ? (selectedBookId ? createBookTabId(selectedBookId) : BOOKSHELF_HOME_TAB_ID)
+      : (selection.selectedMemoIdRef.current ?? activeWorkspaceTabId);
+    const nextTabId = closeEditorTab(closingTabId, currentActiveId);
+    if (nextTabId) {
+      const nextTab = getEditorTabs().find((item) => (item.tabId ?? item.memoId) === nextTabId);
+      if (nextTab) {
+        handleSelectWorkspaceTab(nextTab);
+        return;
+      }
+    }
+    if (closingTabId === currentActiveId) {
+      if (tab.kind === "book") {
+        setSelectedBookId(null);
+      } else if (tab.kind === "bookshelf") {
+        nav.handleSelectAllMemos();
+      }
+    }
+  }, [activeWorkspaceTabId, handleSelectWorkspaceTab, memoView, nav, selectedBookId, selection.selectedMemoIdRef]);
+
+  const handleCreateNoteForBook = useCallback(async (bookTitle?: string) => {
+    const targetNotebookId = queries.defaultMemoNotebookId ?? queries.notebooks[0]?.id ?? null;
+    if (!targetNotebookId) return;
+    const { memo } = await repository.createMemo({
+      notebookId: targetNotebookId,
+      title: bookTitle?.trim() || "",
+      contentMarkdown: "",
+      tags: [],
+    });
+    cacheMemoDetail(queryClient, memo, "notebook");
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["memos"] }),
+      queryClient.invalidateQueries({ queryKey: ["notebooks"] }),
+    ]);
+    setBookSplitMemoId(memo.id);
+  }, [queries.defaultMemoNotebookId, queries.notebooks, queryClient, repository]);
+
+  const handleCiteBookToNote = useCallback((payload: {
+    book: BookRecord;
+    quote: string;
+    locationLabel: string;
+    loc: string;
+  }) => {
+    void (async () => {
+      const markdown = formatBookQuoteMarkdown({
+        quote: payload.quote,
+        bookId: payload.book.id,
+        bookTitle: payload.book.title,
+        locationLabel: payload.locationLabel,
+        loc: payload.loc,
+      });
+
+      const currentSplit = getBookSplitState();
+      if (currentSplit.active && currentSplit.memoId && hasActiveEditorHandle(currentSplit.memoId)) {
+        if (insertMarkdownIntoActiveEditor(markdown, currentSplit.memoId)) {
+          showQuickNoteToast(t("bookshelf.citedSuccess"));
+          return;
+        }
+      }
+
+      let targetMemoId = currentSplit.active ? currentSplit.memoId : null;
+      if (!targetMemoId) targetMemoId = selection.selectedMemoIdRef.current;
+      if (!targetMemoId) targetMemoId = resolveRecentNoteTab()?.memoId ?? null;
+
+      if (!targetMemoId) {
+        const targetNotebookId = queries.defaultMemoNotebookId ?? queries.notebooks[0]?.id ?? null;
+        if (!targetNotebookId) return;
+        try {
+          const { memo } = await repository.createMemo({
+            notebookId: targetNotebookId,
+            title: payload.book.title,
+            contentMarkdown: "",
+            tags: [],
+          });
+          cacheMemoDetail(queryClient, memo, "notebook");
+          await Promise.all([
+            queryClient.invalidateQueries({ queryKey: ["memos"] }),
+            queryClient.invalidateQueries({ queryKey: ["notebooks"] }),
+          ]);
+          targetMemoId = memo.id;
+        } catch (error) {
+          console.error("Failed to create note for book citation", error);
+          return;
+        }
+      }
+
+      openOrActivateBookTab({ bookId: payload.book.id, title: payload.book.title });
+      setRightView("editor");
+      setActivePane("editor");
+      openBookSplit(payload.book.id, { memoId: targetMemoId });
+
+      const alreadyInSplitWithMemo = currentSplit.active && currentSplit.memoId === targetMemoId;
+      const deadline = Date.now() + 2500;
+      const pollInsert = () => {
+        if (hasActiveEditorHandle(targetMemoId)) {
+          if (insertMarkdownIntoActiveEditor(markdown, targetMemoId)) {
+            showQuickNoteToast(
+              alreadyInSplitWithMemo ? t("bookshelf.citedSuccess") : t("bookshelf.noActiveNoteHint"),
+            );
+            return;
+          }
+        }
+        if (Date.now() < deadline) {
+          window.setTimeout(pollInsert, 50);
+        }
+      };
+      pollInsert();
+    })();
+  }, [
+    queries.defaultMemoNotebookId,
+    queries.notebooks,
+    queryClient,
+    repository,
+    resolveRecentNoteTab,
+    selection.selectedMemoIdRef,
+    showQuickNoteToast,
+    t,
+  ]);
+
+  const handleOpenBookLink = useCallback((bookId: string, loc: string | null) => {
+    if (!bookId) return;
+    const currentSplit = getBookSplitState();
+    const currentMemoId = currentSplit.active
+      ? currentSplit.memoId
+      : (selection.selectedMemoIdRef.current ?? getActiveEditorTabMemoId());
+    const matchedBook = workspaceBooksRef.current.find((item) => item.id === bookId);
+    openOrActivateBookTab({
+      bookId,
+      title: matchedBook?.title ?? bookId,
+    });
+    if (!matchedBook) {
+      void api.getBook(bookId)
+        .then(({ book }) => updateBookTabTitle(book.id, book.title))
+        .catch(() => undefined);
+    }
+    setRightView("editor");
+    setActivePane("editor");
+    openBookSplit(bookId, { memoId: currentMemoId, loc });
+  }, [selection.selectedMemoIdRef]);
+
+  const bookshelfHandlers = {
+    books: workspaceBooks,
+    selectedBookId,
+    splitActive: Boolean(bookSplit.active && bookSplit.bookId),
+    splitBookId: bookSplit.bookId,
+    splitMemoId: bookSplit.memoId,
+    splitRatio: bookSplit.ratio,
+    splitJumpTarget: bookSplit.pendingJump && bookSplit.pendingJump.bookId === bookSplit.bookId && bookSplit.pendingJump.loc
+      ? { loc: bookSplit.pendingJump.loc, nonce: bookSplit.pendingJump.nonce }
+      : null,
+    onConsumeSplitJump: consumeBookSplitJump,
+    onOpenBook: handleOpenBook,
+    onOpenBookInSplit: handleOpenBookInSplit,
+    onEnterSplitForBook: handleEnterSplitForBook,
+    onBackToShelf: handleOpenBookshelf,
+    onSelectSplitBook: (book: BookRecord) => {
+      openOrActivateBookTab({ bookId: book.id, title: book.title });
+      setBookSplitBookId(book.id);
+    },
+    onSelectSplitMemo: setBookSplitMemoId,
+    onCreateNoteForBook: handleCreateNoteForBook,
+    onSplitRatioChange: setBookSplitRatio,
+    onExitSplit: closeBookSplit,
+    onCiteToNote: handleCiteBookToNote,
+    onOpenBookLink: handleOpenBookLink,
+    activeWorkspaceTabId,
+    onSelectWorkspaceTab: handleSelectWorkspaceTab,
+    onCloseWorkspaceTab: handleCloseWorkspaceTab,
+  };
+
   const shortcuts = useWorkspaceShortcutsAndBack({
     isDesktop: runtime.isDesktop,
     desktopFocusModeActive,
@@ -878,12 +1220,17 @@ export const WorkspaceApp = ({
 
   const hasPluginSidebarViews = plugin.sidebarViews.length > 0;
   const desktopActivityBarVisible = Boolean(runtime.isDesktop && hasPluginSidebarViews && !desktopFocusModeActive);
-  // The quick-notes board owns the full width until a quick note is opened.
+  // The quick-notes board, bookshelf views, and book split own the full width.
   const quickNotesBoardActive = memoView === "quick" && !selection.selectedMemoId;
+  const bookshelfViewActive = memoView === "bookshelf";
+  const bookSplitActive = Boolean(bookSplit.active && bookSplit.bookId);
+  const bookshelfHomeActive = bookshelfViewActive && !selectedBookId && !bookSplitActive;
   const activityRailVisible = runtime.isDesktop;
   const hideSidebarPane = Boolean(
     desktopFocusModeActive
       || quickNotesBoardActive
+      || bookshelfViewActive
+      || bookSplitActive
       || (desktopActivityBarVisible && desktopNotebookSidebarCollapsed),
   );
   const hideMemoListForPluginSidebar = Boolean(
@@ -940,13 +1287,11 @@ export const WorkspaceApp = ({
         />
         <WorkspaceActivityRail
           memoView={memoView}
+          splitActive={bookSplitActive}
           user={user}
           updateNotice={deployedUpdateUnseen}
-          onOpenNotes={() => {
-            // Leaving the quick view drops a quick note it was showing.
-            selection.setSelectedMemoId(null);
-            nav.handleSelectAllMemos();
-          }}
+          onOpenNotes={handleOpenNotesFromRail}
+          onOpenBookshelf={handleOpenBookshelf}
           onOpenQuickNotes={nav.handleOpenQuickNotes}
           onOpenSettings={nav.handleOpenSettings}
           onOpenTrash={nav.handleOpenTrash}
@@ -1120,6 +1465,7 @@ export const WorkspaceApp = ({
               onRegisterPendingEditorSave={registerPendingEditorSave}
               onEditorMemoNotebookChanged={handleEditorMemoNotebookChanged}
               quickNotes={quickNotesHandlers}
+              bookshelf={bookshelfHandlers}
             />
           </main>
         </div>
@@ -1238,13 +1584,14 @@ export const WorkspaceApp = ({
             </div>
           </div>
         ) : null}
-        {(visibleActivePane !== "editor" || showMobileSettingsNav || quickNotesBoardActive) && !memoSelectionModeActive && (
+        {(visibleActivePane !== "editor" || showMobileSettingsNav || quickNotesBoardActive || bookshelfHomeActive) && !memoSelectionModeActive && (
           <MobileBottomNav
             activeItem={mobileBottomNavActive}
             canCreateMemo={queries.canCreateMemo && memoView === "notebook"}
             isCreating={mutations.createMemoMutation.isPending}
             onCreateMemo={mutations.handleCreateMemo}
             onHome={nav.handleMobileHome}
+            onOpenBookshelf={handleOpenBookshelf}
             onOpenQuickNotes={nav.handleOpenQuickNotes}
             onOpenSettings={nav.handleOpenSettings}
           />

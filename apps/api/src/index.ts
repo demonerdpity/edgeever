@@ -93,6 +93,8 @@ import { registerPluginCapabilityRoutes } from "./plugin-capability-routes";
 import { registerCompanionRoutes } from "./companion-routes";
 import { registerAiPromptRoutes } from "./ai-prompt-routes";
 import { registerResourceRoutes } from "./resource-routes";
+import { registerBookRoutes } from "./book-routes";
+import { registerBookSourceRoutes } from "./book-source-routes";
 import { registerPublicPublishImageRoutes, registerPublishImageRoutes } from "./publish-image-routes";
 import {
   abortResourceUpload,
@@ -219,7 +221,7 @@ app.use(
   applyApiCors(
     ["Content-Type", "Authorization", "x-edgeever-import-context"],
     ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    ["X-EdgeEver-Community-Registry-Signature"],
+    ["X-EdgeEver-Community-Registry-Signature", "Content-Range", "Accept-Ranges", "ETag", "Content-Length"],
   ),
 );
 
@@ -536,6 +538,9 @@ registerResourceRoutes(app, {
   abortResourceUpload: (...args) => abortResourceUpload(...args),
   replaceResourceContent: (...args) => replaceResourceContent(...args),
 });
+
+registerBookRoutes(app);
+registerBookSourceRoutes(app);
 
 app.post("/api/v1/demo/reset", async (c) => {
   const demoResetEnabled = isDemoMode(c.env) || isLocalDemoSeedEnabled(c.env);

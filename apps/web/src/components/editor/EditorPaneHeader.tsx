@@ -45,6 +45,7 @@ import {
   type ShortcutSettings,
 } from "@/lib/app-helpers";
 import type { DesktopFocusWidthLayout } from "@/lib/editor-reading-gutter";
+import type { EditorTab } from "@/lib/editor-tabs-store";
 import { isLocalMemoId } from "@/lib/local-mirror";
 import { updateMemoReadingStyle } from "@/lib/memo-reading-style";
 import { statusSettleMotion } from "@/lib/motion";
@@ -233,6 +234,9 @@ export type EditorPaneHeaderProps = {
   /** Open-notes bar handlers; absent in note windows and read-only views. */
   onSelectTabMemo?: (memoId: string) => void;
   onCloseTabMemo?: (memoId: string) => void;
+  activeWorkspaceTabId?: string | null;
+  onSelectWorkspaceTab?: (tab: EditorTab) => void;
+  onCloseWorkspaceTab?: (tab: EditorTab) => void;
   /** Quick-note rows offer a one-click promotion and a floating reference card. */
   onPromoteQuickNote?: () => void;
   onFloatQuickNote?: () => void;
@@ -384,6 +388,9 @@ export const EditorPaneHeader = ({
   onRetrySave,
   onSelectTabMemo,
   onCloseTabMemo,
+  activeWorkspaceTabId,
+  onSelectWorkspaceTab,
+  onCloseWorkspaceTab,
   onPromoteQuickNote,
   onFloatQuickNote,
 }: EditorPaneHeaderProps) => {
@@ -917,9 +924,12 @@ export const EditorPaneHeader = ({
       {!isMobileViewport && (
         <EditorOpenTabsBar
           activeMemoId={memo.id}
+          activeTabId={activeWorkspaceTabId}
           isActiveTab={isActiveTab}
           onSelectTab={onSelectTabMemo}
           onCloseTab={onCloseTabMemo}
+          onSelectWorkspaceTab={onSelectWorkspaceTab}
+          onCloseWorkspaceTab={onCloseWorkspaceTab}
           markdownMode={useMarkdownSourceEditor}
           viewSwitchDisabled={readOnly}
           editorView={editorView}

@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Globe, Home, MoreHorizontal, Plus, Search, UserRound, X, Zap } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, Globe, Home, MoreHorizontal, Plus, Search, UserRound, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ClipboardCopyNotice } from "@/components/ClipboardCopyNotice";
@@ -52,7 +52,7 @@ const MobileBottomNavButton = ({
 }) => (
   <button
     className={cn(
-      "relative mx-auto flex h-12 w-20 flex-col items-center justify-center gap-0.5 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/25",
+      "relative mx-auto flex h-12 w-full max-w-20 flex-col items-center justify-center gap-0.5 rounded-md text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900/25",
       active
         ? "font-bold text-slate-950 [&_svg]:text-slate-950"
         : "text-slate-500 hover:bg-slate-100 hover:text-slate-950"
@@ -77,6 +77,7 @@ export const MobileBottomNav = ({
   isCreating,
   onCreateMemo,
   onHome,
+  onOpenBookshelf,
   onOpenQuickNotes,
   onOpenSettings,
 }: {
@@ -85,6 +86,7 @@ export const MobileBottomNav = ({
   isCreating: boolean;
   onCreateMemo: (kind?: NoteCreateKind) => void;
   onHome: () => void;
+  onOpenBookshelf: () => void;
   onOpenQuickNotes: () => void;
   onOpenSettings: () => void;
 }) => {
@@ -94,11 +96,17 @@ export const MobileBottomNav = ({
 
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-card/95 px-5 pb-[max(0.125rem,env(safe-area-inset-bottom))] pt-0 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-card/95 px-2 pb-[max(0.125rem,env(safe-area-inset-bottom))] pt-0 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden"
       aria-label={t("nav.mobileMain")}
     >
-      <div className="relative grid h-mobile-bottom-nav grid-cols-4 items-center">
+      <div className="relative grid h-mobile-bottom-nav grid-cols-5 items-center">
         <MobileBottomNavButton active={activeItem === "home"} icon={<Home className="h-5 w-5" />} label={t("nav.home")} onClick={onHome} />
+        <MobileBottomNavButton
+          active={activeItem === "bookshelf"}
+          icon={<BookOpen className="h-5 w-5" />}
+          label={t("bookshelf.navLabel")}
+          onClick={onOpenBookshelf}
+        />
         <MobileBottomNavButton
           active={activeItem === "quick"}
           icon={<Zap className="h-5 w-5" />}

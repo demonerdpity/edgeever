@@ -1,5 +1,6 @@
 import {
   memo,
+  useCallback,
   useEffect,
   useRef,
   type ComponentProps,
@@ -38,6 +39,7 @@ import {
   setActiveEditorTabMemoId,
   updateEditorTabMeta,
   useEditorTabs,
+  type EditorTab,
 } from "@/lib/editor-tabs-store";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 import { putLocalMemo } from "@/lib/local-mirror";
@@ -113,6 +115,8 @@ const StableKeptAliveEditorPane = memo(
       && a.outlineToggleToken === b.outlineToggleToken
       && a.titleFocusToken === b.titleFocusToken
       && a.bodyFocusToken === b.bodyFocusToken
+      && a.onOpenBookLink === b.onOpenBookLink
+      && a.outlineDefaultCollapsed === b.outlineDefaultCollapsed
     );
   },
 );
@@ -205,6 +209,11 @@ export type WorkspaceEditorSurfaceProps = {
   /** Floats a quick note as a sticky reference card. */
   onFloatQuickNote: (memoId: string) => void;
   onOpenLinkedMemo: (memoId: string, options?: { heading?: string | null }) => void | Promise<void>;
+  onOpenBookLink?: (bookId: string, loc: string | null) => void;
+  outlineDefaultCollapsed?: boolean;
+  activeWorkspaceTabId?: string | null;
+  onSelectWorkspaceTab?: (tab: EditorTab) => void;
+  onCloseWorkspaceTab?: (tab: EditorTab) => void;
   onMarkUserUrlNavigation: () => void;
   onSaveTableSnapshot: (memo: MemoDetail, syncPages?: boolean) => Promise<void>;
   onOpenRowPage: (tableId: string, recordId: string) => Promise<void>;
@@ -288,6 +297,11 @@ export const WorkspaceEditorSurface = ({
   onPromoteQuickNote,
   onFloatQuickNote,
   onOpenLinkedMemo,
+  onOpenBookLink,
+  outlineDefaultCollapsed,
+  activeWorkspaceTabId,
+  onSelectWorkspaceTab,
+  onCloseWorkspaceTab,
   onMarkUserUrlNavigation,
   onSaveTableSnapshot,
   onOpenRowPage,
@@ -331,6 +345,7 @@ export const WorkspaceEditorSurface = ({
   // Kept-alive tab slots each need their own note snapshot, because every slot
   // owns a live editor instance that must not be re-hydrated on tab switch.
   const editorTabs = useEditorTabs();
+  const noteTabs = editorTabs.filter((tab) => (tab.kind ?? "note") === "note");
   const cachedTabMemosRef = useRef(new Map<string, MemoDetail>());
   if (openRichEditorMemo) {
     const previous = cachedTabMemosRef.current.get(openRichEditorMemo.id);
@@ -351,7 +366,7 @@ export const WorkspaceEditorSurface = ({
 
   // Closing a tab, or the LRU cap evicting it, drops the slot and frees its memory.
   useEffect(() => {
-    const liveMemoIds = new Set(editorTabs.map((tab) => tab.memoId));
+    const liveMemoIds = new Set(noteTabs.map((tab) => tab.memoId));
     if (openRichEditorMemoId) liveMemoIds.add(openRichEditorMemoId);
     for (const memoId of cachedTabMemosRef.current.keys()) {
       if (!liveMemoIds.has(memoId)) cachedTabMemosRef.current.delete(memoId);
@@ -363,10 +378,10 @@ export const WorkspaceEditorSurface = ({
   // is loading, otherwise every switch would tear the other slots down.
   const tabSlots = tabbedView
     ? [
-        ...editorTabs
+        ...noteTabs
           .map((tab) => cachedTabMemosRef.current.get(tab.memoId))
           .filter((memo): memo is MemoDetail => Boolean(memo)),
-        ...(openRichEditorMemo && !editorTabs.some((tab) => tab.memoId === openRichEditorMemo.id)
+        ...(openRichEditorMemo && !noteTabs.some((tab) => tab.memoId === openRichEditorMemo.id)
           ? [openRichEditorMemo]
           : []),
       ]
@@ -421,11 +436,15 @@ export const WorkspaceEditorSurface = ({
   prevGlobalTokensRef.current = currentGlobalTokens;
 
   useEffect(() => {
-    setActiveEditorTabMemoId(tabbedView ? activeTabMemoId : null);
+    if (tabbedView) {
+      setActiveEditorTabMemoId(activeTabMemoId);
+    } else if (memoView !== "bookshelf") {
+      setActiveEditorTabMemoId(null);
+    }
     return () => {
       // No-op per switch; leaving the tabbed views clears above.
     };
-  }, [tabbedView, activeTabMemoId]);
+  }, [tabbedView, activeTabMemoId, memoView]);
 
   const openRichEditorMemoIsQuickNote = Boolean(openRichEditorMemo?.isQuickNote);
 
@@ -476,6 +495,35 @@ export const WorkspaceEditorSurface = ({
     const nextMemoId = closeEditorTab(memoId, activeTabMemoId);
     if (nextMemoId) activateTabMemoSynchronously(nextMemoId);
   };
+
+  const tabHandlersRef = useRef({
+    handleSelectTabMemo,
+    handleCloseTabMemo,
+    onSelectWorkspaceTab,
+    onCloseWorkspaceTab,
+  });
+  tabHandlersRef.current = {
+    handleSelectTabMemo,
+    handleCloseTabMemo,
+    onSelectWorkspaceTab,
+    onCloseWorkspaceTab,
+  };
+
+  const stableSelectWorkspaceTab = useCallback((tab: EditorTab) => {
+    if ((tab.kind ?? "note") === "note") {
+      tabHandlersRef.current.handleSelectTabMemo(tab.memoId);
+      return;
+    }
+    tabHandlersRef.current.onSelectWorkspaceTab?.(tab);
+  }, []);
+
+  const stableCloseWorkspaceTab = useCallback((tab: EditorTab) => {
+    if (tabHandlersRef.current.onCloseWorkspaceTab) {
+      tabHandlersRef.current.onCloseWorkspaceTab(tab);
+      return;
+    }
+    tabHandlersRef.current.handleCloseTabMemo(tab.memoId);
+  }, []);
 
   const beforeCompanionApply = async () => {
     const { assertCompanionChangesSynced } = await import("@/lib/companion-actions");
@@ -604,6 +652,8 @@ export const WorkspaceEditorSurface = ({
     shortcutSettings,
     onSyncRequested: onSyncMemosManually,
     onOpenMemo: onOpenLinkedMemo,
+    onOpenBookLink,
+    outlineDefaultCollapsed,
     imageCompressionEnabled,
     selectionActionBar: memoSelectionActionBar,
     onBackToList: onBackToListFromRichEditor,
@@ -624,6 +674,9 @@ export const WorkspaceEditorSurface = ({
     // Only the notebook and quick views have a tab strip; trash/shared panes stay bar-free.
     onSelectTabMemo: tabbedView ? handleSelectTabMemo : undefined,
     onCloseTabMemo: tabbedView ? handleCloseTabMemo : undefined,
+    activeWorkspaceTabId: tabbedView ? (activeWorkspaceTabId ?? activeTabMemoId) : undefined,
+    onSelectWorkspaceTab: tabbedView ? stableSelectWorkspaceTab : undefined,
+    onCloseWorkspaceTab: tabbedView ? stableCloseWorkspaceTab : undefined,
     onPromoteQuickNote,
     onFloatQuickNote,
   };
@@ -780,6 +833,7 @@ export const WorkspaceEditorSurface = ({
                 isActive={isActive}
                 paneProps={{
                   ...sharedEditorPaneProps,
+                  activeWorkspaceTabId: slotMemo.id,
                   pluginNavigationRequest: slotPluginNav,
                   memo: slotMemo,
                   isLoading: isActive && isMemoLoading && !cachedTabMemosRef.current.has(slotMemo.id),
