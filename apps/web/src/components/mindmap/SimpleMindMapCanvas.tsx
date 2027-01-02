@@ -4,8 +4,6 @@ import MindMap from "simple-mind-map";
 import Drag from "simple-mind-map/src/plugins/Drag.js";
 // @ts-expect-error -- simple-mind-map plugin has no type declarations.
 import Export from "simple-mind-map/src/plugins/Export.js";
-// @ts-expect-error -- simple-mind-map plugin has no type declarations.
-import ExportXMind from "simple-mind-map/src/plugins/ExportXMind.js";
 // @ts-expect-error -- simple-mind-map xmind parser has no type declarations.
 import xmindParser from "simple-mind-map/src/parse/xmind.js";
 import {
@@ -80,6 +78,11 @@ type MindMapInstance = {
     textEdit?: {
       isShowTextEdit?: () => boolean;
       hideEditTextBox?: () => void;
+      show?: (params: {
+        node: unknown;
+        isFromKeyDown?: boolean;
+        isInserting?: boolean;
+      }) => void;
     };
   };
   view: {
@@ -101,7 +104,6 @@ const ensureMindMapPlugins = () => {
   if (pluginsRegistered) return;
   MindMap.usePlugin(Drag);
   MindMap.usePlugin(Export);
-  MindMap.usePlugin(ExportXMind);
   pluginsRegistered = true;
 };
 
@@ -149,7 +151,7 @@ const buildMindMapThemeConfig = (isDark: boolean): Record<string, unknown> =>
         },
         node: {
           shape: "rectangle",
-          fillColor: "transparent",
+          fillColor: "#1c1e21",
           color: "#e4e2dc",
           fontFamily: FONT_FAMILY,
           fontSize: 13,
@@ -251,7 +253,7 @@ const decodeBase64Utf8 = (base64: string): string => {
 const decodeDataUrlToText = (dataUrl: string): string => {
   const trimmed = dataUrl.trim();
   if (trimmed.startsWith("<svg") || trimmed.startsWith("<?xml")) return trimmed;
-  const base64Prefix = /^data:image\/svg\+xml;base64,/i;
+  const base64Prefix = /^data:image\/svg\+xml(?:;charset=[^;,]+)?;base64,/i;
   if (base64Prefix.test(trimmed)) {
     return decodeBase64Utf8(trimmed.replace(base64Prefix, ""));
   }
@@ -344,6 +346,7 @@ export type SimpleMindMapCanvasProps = {
   readOnly?: boolean;
   className?: string;
   onDirtyChange?: (dirty: boolean) => void;
+  onSceneChange?: (sceneJson: string) => void;
   onSaveRequested?: () => void;
   onStatusMessage?: (message: string, isError?: boolean) => void;
 };
@@ -356,6 +359,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       readOnly = false,
       className,
       onDirtyChange,
+      onSceneChange,
       onSaveRequested,
       onStatusMessage,
     },
@@ -375,6 +379,8 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
 
     const onDirtyChangeRef = useRef(onDirtyChange);
     onDirtyChangeRef.current = onDirtyChange;
+    const onSceneChangeRef = useRef(onSceneChange);
+    onSceneChangeRef.current = onSceneChange;
     const onSaveRequestedRef = useRef(onSaveRequested);
     onSaveRequestedRef.current = onSaveRequested;
     const onStatusMessageRef = useRef(onStatusMessage);
@@ -430,6 +436,9 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       };
     }, [initialSceneJson, t]);
 
+    const getNormalizedSceneRef = useRef(getNormalizedScene);
+    getNormalizedSceneRef.current = getNormalizedScene;
+
     const captureSnapshot = useCallback(async (): Promise<MindMapSnapshot> => {
       const instance = mindMapRef.current;
       if (!instance) {
@@ -483,6 +492,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
           window.requestAnimationFrame(() => {
             instance.view.fit();
           });
+          onSceneChangeRef.current?.(JSON.stringify(getNormalizedSceneRef.current()));
           onDirtyChangeRef.current?.(true);
           onStatusMessageRef.current?.(t("mindmap.importSuccess"), false);
         } catch {
@@ -590,6 +600,12 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
           return;
         }
         if (suppressDirtyRef.current) return;
+        onSceneChangeRef.current?.(JSON.stringify(getNormalizedSceneRef.current()));
+        onDirtyChangeRef.current?.(true);
+      };
+
+      const handleTextEditChange = () => {
+        if (!initializedRef.current || suppressDirtyRef.current) return;
         onDirtyChangeRef.current?.(true);
       };
 
@@ -609,6 +625,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
         if (isSupportedLayout(args[0])) {
           setLayout(args[0]);
           if (initializedRef.current && !suppressDirtyRef.current) {
+            onSceneChangeRef.current?.(JSON.stringify(getNormalizedSceneRef.current()));
             onDirtyChangeRef.current?.(true);
           }
         }
@@ -623,6 +640,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       };
 
       instance.on("data_change", handleDataChange);
+      instance.on("node_text_edit_change", handleTextEditChange);
       instance.on("node_active", handleNodeActive);
       instance.on("back_forward", handleBackForward);
       instance.on("layout_change", handleLayoutChange);
@@ -664,6 +682,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
         resizeObserver?.disconnect();
         document.removeEventListener("keyup", handleDocumentKeyUp);
         instance.off("data_change", handleDataChange);
+        instance.off("node_text_edit_change", handleTextEditChange);
         instance.off("node_active", handleNodeActive);
         instance.off("back_forward", handleBackForward);
         instance.off("layout_change", handleLayoutChange);
@@ -750,18 +769,21 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         event.stopPropagation();
+        event.nativeEvent.stopPropagation();
         onSaveRequestedRef.current?.();
         return;
       }
 
       if (isTextControl) return;
 
+      const instance = mindMapRef.current;
+      const isEditingText = Boolean(instance?.renderer?.textEdit?.isShowTextEdit?.());
+
       if (event.key === "Tab" || event.key === "Enter") {
-        const instance = mindMapRef.current;
-        const isEditingText = Boolean(instance?.renderer?.textEdit?.isShowTextEdit?.());
         if (!isEditingText && instance && !readOnlyRef.current) {
           event.preventDefault();
           event.stopPropagation();
+          event.nativeEvent.stopPropagation();
           if (event.key === "Tab") {
             instance.execCommand(event.shiftKey ? "INSERT_PARENT_NODE" : "INSERT_CHILD_NODE");
           } else {
@@ -770,12 +792,39 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
           return;
         }
         event.stopPropagation();
+        return;
+      }
+
+      if (
+        !isEditingText
+        && instance
+        && !readOnlyRef.current
+        && !event.ctrlKey
+        && !event.metaKey
+        && !event.altKey
+      ) {
+        const activeNodes = instance.renderer?.activeNodeList;
+        const activeNode = activeNodes && activeNodes.length === 1 ? activeNodes[0] : null;
+        const isIme = event.key === "Process" || event.keyCode === 229;
+        const isPrintableChar = event.key.length === 1 && event.key !== " ";
+        if (activeNode && (isPrintableChar || isIme)) {
+          event.stopPropagation();
+          event.nativeEvent.stopPropagation();
+          if (isIme) {
+            event.preventDefault();
+          }
+          instance.renderer?.textEdit?.show?.({
+            node: activeNode,
+            isFromKeyDown: true,
+          });
+        }
       }
     };
 
     const handleContainerKeyUp = (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (event.key === "Tab" || event.key === "Enter") {
         event.stopPropagation();
+        event.nativeEvent.stopPropagation();
       }
     };
 
@@ -786,6 +835,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
       window.requestAnimationFrame(() => {
         mindMapRef.current?.view.fit();
       });
+      onSceneChangeRef.current?.(JSON.stringify(getNormalizedSceneRef.current()));
       onDirtyChangeRef.current?.(true);
     };
 

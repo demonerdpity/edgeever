@@ -67,6 +67,7 @@ import {
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { getNotebookMoveOptions } from "@/lib/app-helpers";
+import { isLocalMemoId } from "@/lib/local-mirror";
 import type { EdgeEverRepository } from "@/lib/repository";
 import {
   advanceStructuredMemoSyncBase,
@@ -236,6 +237,8 @@ function MindMapEditorSession({
   );
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sceneDirty, setSceneDirty] = useState(false);
+  const [sceneChangeSeq, setSceneChangeSeq] = useState(0);
+  const [memoIdVersion, setMemoIdVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -245,6 +248,9 @@ function MindMapEditorSession({
   const [previewScale, setPreviewScale] = useState(1);
 
   const canvasRef = useRef<SimpleMindMapCanvasHandle | null>(null);
+  const latestSceneJsonRef = useRef<string | null>(null);
+  const sceneChangeSeqRef = useRef(sceneChangeSeq);
+  sceneChangeSeqRef.current = sceneChangeSeq;
   const currentMemoRef = useRef(memo);
   const documentRef = useRef(document);
   documentRef.current = document;
@@ -293,7 +299,8 @@ function MindMapEditorSession({
 
   const flushDraft = useCallback(() => {
     if (!editableRef.current || !dirtyRef.current) return;
-    const currentScene = canvasRef.current?.getSceneJson();
+    const currentScene =
+      (mountedRef.current ? canvasRef.current?.getSceneJson() : null) ?? latestSceneJsonRef.current;
     if (!currentScene) return;
     writeMindMapDraft(currentMemoRef.current.id, {
       sceneJson: currentScene,
@@ -315,18 +322,19 @@ function MindMapEditorSession({
 
       if (!doc?.sceneResourceId && !doc?.previewResourceId) {
         if (matchingDraft) {
+          latestSceneJsonRef.current = matchingDraft.sceneJson;
           setSceneJson(matchingDraft.sceneJson);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
           setSceneDirty(true);
         } else {
-          setSceneJson(
-            JSON.stringify(
-              createDefaultMindMapScene(
-                currentMemoRef.current.title || t("mindmap.rootPlaceholder"),
-              ),
+          const fallbackJson = JSON.stringify(
+            createDefaultMindMapScene(
+              currentMemoRef.current.title || t("mindmap.rootPlaceholder"),
             ),
           );
+          latestSceneJsonRef.current = fallbackJson;
+          setSceneJson(fallbackJson);
         }
         setLoading(false);
         return;
@@ -352,24 +360,27 @@ function MindMapEditorSession({
         }
 
         if (matchingDraft) {
+          latestSceneJsonRef.current = matchingDraft.sceneJson;
           setSceneJson(matchingDraft.sceneJson);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
           setSceneDirty(true);
         } else {
           if (draft) clearMindMapDraft(currentMemoRef.current.id);
-          setSceneJson(
+          const resolvedScene =
             sceneText
-              || JSON.stringify(
-                createDefaultMindMapScene(
-                  currentMemoRef.current.title || t("mindmap.rootPlaceholder"),
-                ),
+            || JSON.stringify(
+              createDefaultMindMapScene(
+                currentMemoRef.current.title || t("mindmap.rootPlaceholder"),
               ),
-          );
+            );
+          latestSceneJsonRef.current = resolvedScene;
+          setSceneJson(resolvedScene);
         }
       } catch (caught) {
         if (!mountedRef.current) return;
         if (matchingDraft) {
+          latestSceneJsonRef.current = matchingDraft.sceneJson;
           setSceneJson(matchingDraft.sceneJson);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
@@ -410,6 +421,9 @@ function MindMapEditorSession({
       currentMemoRef.current = { ...currentMemoRef.current, id: nextId };
       if (editSessionRef.current?.memoId && mappings.has(editSessionRef.current.memoId)) {
         editSessionRef.current = null;
+      }
+      if (mountedRef.current) {
+        setMemoIdVersion((value) => value + 1);
       }
     };
     window.addEventListener(MEMO_SYNC_ACKNOWLEDGED_EVENT, handleSyncAck);
@@ -456,8 +470,24 @@ function MindMapEditorSession({
     const hasMetaChange =
       rawTitle !== (baseMemo.title ?? "") || rawTags !== baseMemo.tags.join(", ");
     const hasSceneChange = sceneDirtyRef.current;
+    const saveSeq = sceneChangeSeqRef.current;
 
     if (!hasMetaChange && !hasSceneChange) return true;
+
+    if (
+      hasSceneChange
+      && canvasRef.current
+      && ((typeof navigator !== "undefined" && navigator.onLine === false) || isLocalMemoId(baseMemo.id))
+    ) {
+      flushDraft();
+      if (isLocalMemoId(baseMemo.id) && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+        notifySyncQueueChanged();
+      }
+      if (mountedRef.current) {
+        setError(t("whiteboard.offline"));
+      }
+      return false;
+    }
 
     savingRef.current = true;
     setSaving(true);
@@ -471,6 +501,7 @@ function MindMapEditorSession({
 
       if (hasSceneChange && canvasRef.current) {
         const snapshot = await canvasRef.current.captureSnapshot();
+        latestSceneJsonRef.current = snapshot.sceneJson;
         const sceneFile = new File([snapshot.sceneJson], MINDMAP_SCENE_FILENAME, {
           type: "application/json",
         });
@@ -515,11 +546,30 @@ function MindMapEditorSession({
       const merged = retainNewerStructuredMemoSyncBase(result.memo, currentMemoRef.current);
       currentMemoRef.current = merged;
       documentRef.current = nextDoc;
-      clearMindMapDraft(merged.id);
+      const nextNormalizedTitle = merged.title ?? "";
+      const nextNormalizedTags = merged.tags.join(", ");
+      if (titleRef.current === rawTitle && titleRef.current !== nextNormalizedTitle) {
+        titleRef.current = nextNormalizedTitle;
+        if (mountedRef.current) setTitle(nextNormalizedTitle);
+      }
+      if (tagsTextRef.current === rawTags && tagsTextRef.current !== nextNormalizedTags) {
+        tagsTextRef.current = nextNormalizedTags;
+        if (mountedRef.current) setTagsText(nextNormalizedTags);
+      }
+      const sceneStillMatches = sceneChangeSeqRef.current === saveSeq;
+      const metaStillMatches =
+        titleRef.current === nextNormalizedTitle && tagsTextRef.current === nextNormalizedTags;
+      if (sceneStillMatches && metaStillMatches) {
+        clearMindMapDraft(merged.id);
+      }
+      if (sceneStillMatches) {
+        sceneDirtyRef.current = false;
+      }
       if (mountedRef.current) {
         setDocument(nextDoc);
-        setSceneDirty(false);
-        sceneDirtyRef.current = false;
+        if (sceneStillMatches) {
+          setSceneDirty(false);
+        }
       }
       await onSavedRef.current(merged);
       onSyncRequestedRef.current?.();
@@ -534,7 +584,7 @@ function MindMapEditorSession({
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
     }
-  }, [ensureEditSession, repository, t]);
+  }, [ensureEditSession, flushDraft, repository, t]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -549,7 +599,18 @@ function MindMapEditorSession({
     if (!editable || !dirty) return;
     const timer = window.setTimeout(flushDraft, 400);
     return () => window.clearTimeout(timer);
-  }, [editable, dirty, sceneDirty, title, tagsText, flushDraft]);
+  }, [editable, dirty, sceneDirty, sceneChangeSeq, title, tagsText, flushDraft]);
+
+  useEffect(() => {
+    if (!editable || !dirty || saving || error || loading || loadError) return;
+    if (isLocalMemoId(currentMemoRef.current.id)) return;
+    const timer = window.setTimeout(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (isLocalMemoId(currentMemoRef.current.id)) return;
+      void saveRef.current();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [editable, dirty, saving, error, loading, loadError, sceneDirty, sceneChangeSeq, title, tagsText, memoIdVersion]);
 
   useEffect(() => {
     if (!dirty && !saving) return;
@@ -782,6 +843,10 @@ function MindMapEditorSession({
             initialSceneJson={sceneJson}
             title={title || t("mindmap.rootPlaceholder")}
             readOnly={!editable}
+            onSceneChange={(nextSceneJson) => {
+              latestSceneJsonRef.current = nextSceneJson;
+              setSceneChangeSeq((seq) => seq + 1);
+            }}
             onDirtyChange={(nextDirty) => {
               if (nextDirty) {
                 setError(null);

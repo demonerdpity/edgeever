@@ -7,6 +7,7 @@ import { emptySyncQueueSummary, type SyncQueueSummary } from "@/lib/sync-queue";
 import { MEMO_ID_REMAPPED_EVENT, NOTEBOOK_ID_REMAPPED_EVENT, notifyMemoIdRemapped, notifyMemoSyncAcknowledged, notifyNotebookIdRemapped } from "@/lib/sync-events";
 import { getLocalMemo, observeLocalMemoIdMappings, putLocalMemo, putSyncedMemoUpdate, syncLocalMirror } from "@/lib/local-mirror";
 import { remapMemoIdsInLists } from "@/lib/memo-list-cache";
+import { remapFloatingQuickNoteId } from "@/lib/floating-quick-notes-store";
 import { remapMemoReadingStyle } from "@/lib/memo-reading-style";
 import { remapDesktopMarkdownAssociationMemoId } from "@/lib/desktop-markdown-associations";
 import {
@@ -15,6 +16,27 @@ import {
   remapPendingWhiteboardSave,
 } from "@/lib/whiteboard-save";
 import { preserveRemappedMemoDetailQueries, resolveSyncedMemoId } from "@/lib/workspace-refresh";
+
+const DRAWIO_DRAFT_PREFIX = "edgeever:drawio-draft:";
+const MINDMAP_DRAFT_PREFIX = "edgeever:mindmap-draft:";
+
+const migrateLocalStorageDraft = (
+  storage: Storage | null,
+  prefix: string,
+  temporaryId: string,
+  remoteId: string,
+) => {
+  if (!storage || !temporaryId || !remoteId || temporaryId === remoteId) return;
+  try {
+    const oldKey = `${prefix}${temporaryId}`;
+    const value = storage.getItem(oldKey);
+    if (value === null) return;
+    storage.setItem(`${prefix}${remoteId}`, value);
+    storage.removeItem(oldKey);
+  } catch {
+    // Ignore storage failures in restricted contexts.
+  }
+};
 
 type UseWorkspaceQueuedSyncOptions = {
   isOnline: boolean;
@@ -52,6 +74,9 @@ export const useWorkspaceQueuedSync = ({
       remapDesktopMarkdownAssociationMemoId(localDataScope, temporaryId, remoteId);
       migrateWhiteboardDraft(whiteboardStorage, temporaryId, remoteId);
       remapPendingWhiteboardSave(temporaryId, remoteId);
+      migrateLocalStorageDraft(whiteboardStorage, DRAWIO_DRAFT_PREFIX, temporaryId, remoteId);
+      migrateLocalStorageDraft(whiteboardStorage, MINDMAP_DRAFT_PREFIX, temporaryId, remoteId);
+      remapFloatingQuickNoteId(temporaryId, remoteId);
     }
 
     // Seed the durable-id query before changing the selection. The desktop

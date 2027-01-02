@@ -1,4 +1,25 @@
-import { buildTableDocumentMarkdown, createExcerpt, diagramFallbackMarkdown, docToText, emptyDoc, markdownToDoc, parseDiagramDocument, parseTableDocument, serializeDiagramDocument, type MemoDetail, type TiptapDoc } from "@edgeever/shared";
+import {
+  buildTableDocumentMarkdown,
+  createExcerpt,
+  diagramFallbackMarkdown,
+  docToText,
+  drawioFallbackMarkdown,
+  emptyDoc,
+  markdownToDoc,
+  mindMapFallbackMarkdown,
+  parseDiagramDocument,
+  parseDrawioDocument,
+  parseMindMapDocument,
+  parseTableDocument,
+  parseWhiteboardDocument,
+  serializeDiagramDocument,
+  serializeDrawioDocument,
+  serializeMindMapDocument,
+  serializeWhiteboardDocument,
+  whiteboardFallbackMarkdown,
+  type MemoDetail,
+  type TiptapDoc,
+} from "@edgeever/shared";
 import { auditStatement } from "./audit";
 import type { AppContext, AuditActor } from "./api-context";
 import { AppError } from "./app-error";
@@ -188,13 +209,60 @@ export const duplicateMemoRecord = async (
           )),
         }
       : diagram;
+    const whiteboard = !table && !diagram ? parseWhiteboardDocument(source.content_markdown) : null;
+    const remappedWhiteboard = whiteboard && idReplacements.size > 0
+      ? {
+          ...whiteboard,
+          ...(whiteboard.sceneResourceId
+            ? { sceneResourceId: idReplacements.get(whiteboard.sceneResourceId) ?? whiteboard.sceneResourceId }
+            : {}),
+          ...(whiteboard.previewResourceId
+            ? { previewResourceId: idReplacements.get(whiteboard.previewResourceId) ?? whiteboard.previewResourceId }
+            : {}),
+        }
+      : whiteboard;
+    const drawio = !table && !diagram && !whiteboard ? parseDrawioDocument(source.content_markdown) : null;
+    const remappedDrawio = drawio && idReplacements.size > 0
+      ? {
+          ...drawio,
+          ...(drawio.svgResourceId
+            ? { svgResourceId: idReplacements.get(drawio.svgResourceId) ?? drawio.svgResourceId }
+            : {}),
+        }
+      : drawio;
+    const mindmap = !table && !diagram && !whiteboard && !drawio ? parseMindMapDocument(source.content_markdown) : null;
+    const remappedMindMap = mindmap && idReplacements.size > 0
+      ? {
+          ...mindmap,
+          ...(mindmap.sceneResourceId
+            ? { sceneResourceId: idReplacements.get(mindmap.sceneResourceId) ?? mindmap.sceneResourceId }
+            : {}),
+          ...(mindmap.previewResourceId
+            ? { previewResourceId: idReplacements.get(mindmap.previewResourceId) ?? mindmap.previewResourceId }
+            : {}),
+        }
+      : mindmap;
     const contentMarkdown = projected?.markdown
-      ?? (remappedDiagram ? serializeDiagramDocument(remappedDiagram) : replaceResourceIds(source.content_markdown, idReplacements));
+      ?? (remappedDiagram
+        ? serializeDiagramDocument(remappedDiagram)
+        : remappedWhiteboard
+          ? serializeWhiteboardDocument(remappedWhiteboard)
+          : remappedDrawio
+            ? serializeDrawioDocument(remappedDrawio)
+            : remappedMindMap
+              ? serializeMindMapDocument(remappedMindMap)
+              : replaceResourceIds(source.content_markdown, idReplacements));
     const contentJson = projected
       ? markdownToDoc(projected.fallback)
       : remappedDiagram
         ? markdownToDoc(diagramFallbackMarkdown(remappedDiagram))
-        : parseDoc(replaceResourceIds(source.content_json, idReplacements));
+        : remappedWhiteboard
+          ? markdownToDoc(whiteboardFallbackMarkdown(remappedWhiteboard))
+          : remappedDrawio
+            ? markdownToDoc(drawioFallbackMarkdown(remappedDrawio))
+            : remappedMindMap
+              ? markdownToDoc(mindMapFallbackMarkdown(remappedMindMap))
+              : parseDoc(replaceResourceIds(source.content_json, idReplacements));
     const contentText = docToText(contentJson);
     const title = input.title?.trim() || source.title;
     const tags = parseJsonArray(source.tags_json);

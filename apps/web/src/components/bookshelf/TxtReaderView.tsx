@@ -90,6 +90,8 @@ interface HighlightSpan {
 
 const COLUMN_GAP = 48;
 const FLASH_DURATION_MS = 1800;
+const WHEEL_TURN_THROTTLE_MS = 260;
+const WHEEL_TURN_DELTA_THRESHOLD = 12;
 
 const parseTxtAnchor = (raw: string | null | undefined): TxtAnchor | null => {
   if (!raw) return null;
@@ -210,6 +212,7 @@ export const TxtReaderView = ({
   const pendingPageModeRef = useRef<"first" | "last" | number | null>(null);
   const restoredBookRef = useRef<string | null>(null);
   const lastConsumedJumpRef = useRef<number | null>(null);
+  const lastWheelTurnRef = useRef(0);
 
   const isPaginated = preferences.layoutMode !== "scroll";
   const isSpread = preferences.layoutMode === "spread" && viewportSize.width >= 760;
@@ -315,6 +318,8 @@ export const TxtReaderView = ({
 
     const anchor = parseTxtAnchor(jumpTarget.loc);
     if (anchor) {
+      pendingScrollRatioRef.current = null;
+      pendingPageModeRef.current = null;
       const clamped = Math.min(parsed.chapters.length - 1, Math.max(0, anchor.chapterIndex));
       setChapterIndex(clamped);
       const targetChapter = parsed.chapters[clamped];
@@ -555,7 +560,13 @@ export const TxtReaderView = ({
     if (!isPaginated) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.getAttribute("role") === "separator")
+      ) {
         return;
       }
       if (event.key === "ArrowLeft") {
@@ -568,6 +579,25 @@ export const TxtReaderView = ({
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [goNextPage, goPrevPage, isPaginated]);
+
+  // Throttled wheel page turning in paginated/spread modes.
+  useEffect(() => {
+    if (!isPaginated) return;
+    const host = paginatedHostRef.current;
+    if (!host) return;
+    const handleWheel = (event: WheelEvent) => {
+      const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (Math.abs(delta) < WHEEL_TURN_DELTA_THRESHOLD) return;
+      event.preventDefault();
+      const now = Date.now();
+      if (now - lastWheelTurnRef.current < WHEEL_TURN_THROTTLE_MS) return;
+      lastWheelTurnRef.current = now;
+      if (delta > 0) goNextPage();
+      else goPrevPage();
+    };
+    host.addEventListener("wheel", handleWheel, { passive: false });
+    return () => host.removeEventListener("wheel", handleWheel);
   }, [goNextPage, goPrevPage, isPaginated]);
 
   const handleMouseUp = () => {
@@ -727,7 +757,7 @@ export const TxtReaderView = ({
 
   const chapterBody = (
     <>
-      <h1 className="mb-6 text-[1.35em] font-semibold leading-snug text-slate-900 dark:text-slate-100">
+      <h1 className="mb-6 text-[1.35em] font-semibold leading-snug text-slate-900">
         {currentChapter.title}
       </h1>
       {paragraphRanges.map((para) => (
@@ -743,7 +773,7 @@ export const TxtReaderView = ({
   );
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-editor)] text-slate-800 dark:text-slate-200">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-editor)] text-slate-800">
       <style>{`
         .edgeever-txt-flash {
           animation: edgeever-txt-flash-pulse 1.8s ease-out;
@@ -792,12 +822,12 @@ export const TxtReaderView = ({
             </div>
           </div>
 
-          <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] px-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] px-4 text-xs text-slate-500">
             <button
               type="button"
               onClick={goPrevPage}
               disabled={pageIndex === 0 && !hasPrevChapter}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{t("bookshelf.prevPage")}</span>
@@ -812,7 +842,7 @@ export const TxtReaderView = ({
               type="button"
               onClick={goNextPage}
               disabled={pageIndex + 1 >= pageCount && !hasNextChapter}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
             >
               <span>{t("bookshelf.nextPage")}</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -833,12 +863,12 @@ export const TxtReaderView = ({
               {chapterBody}
             </div>
 
-            <footer className="mt-12 flex items-center justify-between border-t border-[var(--workspace-divider)] pt-6 text-xs text-slate-500 dark:text-slate-400">
+            <footer className="mt-12 flex items-center justify-between border-t border-[var(--workspace-divider)] pt-6 text-xs text-slate-500">
               <button
                 type="button"
                 disabled={!hasPrevChapter}
                 onClick={() => goToChapter(chapterIndex - 1, "first")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>{t("bookshelf.prevChapter")}</span>
@@ -850,7 +880,7 @@ export const TxtReaderView = ({
                 type="button"
                 disabled={!hasNextChapter}
                 onClick={() => goToChapter(chapterIndex + 1, "first")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
               >
                 <span>{t("bookshelf.nextChapter")}</span>
                 <ChevronRight className="h-3.5 w-3.5" />

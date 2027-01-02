@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Check,
   ChevronDown,
@@ -7,12 +7,14 @@ import {
   Copy,
   ExternalLink,
   FolderInput,
+  RefreshCw,
   Trash2,
   X,
   Zap,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { DEFAULT_MEMO_TITLE } from "@edgeever/shared";
+import { DEFAULT_MEMO_TITLE, type MemoDetail } from "@edgeever/shared";
+import { ApiRequestError } from "@/lib/api";
 import {
   bringFloatingQuickNoteToFront,
   clampFloatingQuickNotePosition,
@@ -24,8 +26,11 @@ import {
   useFloatingQuickNotes,
   type FloatingQuickNoteWindow,
 } from "@/lib/floating-quick-notes-store";
+import { getLocalMemo, isLocalMemoId } from "@/lib/local-mirror";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { cn } from "@/lib/utils";
+import { memoDetailQueryKey } from "@/lib/workspace-memo-cache";
+import { deriveQuickNoteTitle } from "./PromoteQuickNoteDialog";
 
 const LAYER_BASE_Z_INDEX = 40;
 const HEADER_ACTION_CLASS_NAME =
@@ -81,61 +86,58 @@ const buildQuickNoteBodyBlocks = (markdown: string): QuickNoteBodyBlock[] => {
   return blocks;
 };
 
-const QuickNoteBody = ({ markdown }: { markdown: string }) => {
-  const blocks = useMemo(() => buildQuickNoteBodyBlocks(markdown), [markdown]);
-
-  return (
-    <div className="space-y-1.5">
-      {blocks.map((block, index) => {
-        if (block.type === "image") {
-          return (
-            <img
-              key={index}
-              src={block.src}
-              alt={block.alt}
-              loading="lazy"
-              className="max-h-48 w-auto max-w-full rounded-md border border-[var(--workspace-divider)] object-contain"
-            />
-          );
-        }
-        if (block.type === "code") {
-          return (
-            <pre
-              key={index}
-              className="overflow-x-auto rounded-md bg-[var(--workspace-sidebar)] p-2 font-mono text-[11px] leading-relaxed text-slate-700"
-            >
-              {block.text}
-            </pre>
-          );
-        }
-        if (block.type === "heading") {
-          return (
-            <p key={index} className="text-[13px] font-semibold leading-5 text-slate-900">
-              {block.text}
-            </p>
-          );
-        }
-        if (block.type === "list") {
-          return (
-            <p key={index} className="flex gap-1.5">
-              <span className="shrink-0 text-slate-400" aria-hidden="true">•</span>
-              <span className="min-w-0 break-words">{block.text}</span>
-            </p>
-          );
-        }
+const QuickNoteBody = ({ blocks }: { blocks: QuickNoteBodyBlock[] }) => (
+  <div className="space-y-1.5">
+    {blocks.map((block, index) => {
+      if (block.type === "image") {
         return (
-          <p key={index} className="whitespace-pre-wrap break-words">
+          <img
+            key={index}
+            src={block.src}
+            alt={block.alt}
+            loading="lazy"
+            className="max-h-48 w-auto max-w-full rounded-md border border-[var(--workspace-divider)] object-contain"
+          />
+        );
+      }
+      if (block.type === "code") {
+        return (
+          <pre
+            key={index}
+            className="overflow-x-auto rounded-md bg-[var(--workspace-sidebar)] p-2 font-mono text-[11px] leading-relaxed text-slate-700"
+          >
+            {block.text}
+          </pre>
+        );
+      }
+      if (block.type === "heading") {
+        return (
+          <p key={index} className="text-[13px] font-semibold leading-5 text-slate-900">
             {block.text}
           </p>
         );
-      })}
-    </div>
-  );
-};
+      }
+      if (block.type === "list") {
+        return (
+          <p key={index} className="flex gap-1.5">
+            <span className="shrink-0 text-slate-400" aria-hidden="true">•</span>
+            <span className="min-w-0 break-words">{block.text}</span>
+          </p>
+        );
+      }
+      return (
+        <p key={index} className="whitespace-pre-wrap break-words">
+          {block.text}
+        </p>
+      );
+    })}
+  </div>
+);
 
 const FloatingQuickNoteCard = ({
   floater,
   repository,
+  localDataScope,
   onOpenFull,
   onPromote,
   onCopy,
@@ -143,12 +145,15 @@ const FloatingQuickNoteCard = ({
 }: {
   floater: FloatingQuickNoteWindow;
   repository: EdgeEverRepository;
+  localDataScope?: string;
   onOpenFull: (memoId: string) => void;
   onPromote: (memoId: string) => void;
-  onCopy: (memoId: string) => void;
+  onCopy: (memoId: string) => Promise<boolean> | boolean | void;
   onDelete: (memoId: string) => void;
 }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+  const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
   const [dragSize, setDragSize] = useState<{ width: number; height: number } | null>(null);
@@ -167,16 +172,37 @@ const FloatingQuickNoteCard = ({
     originHeight: number;
   } | null>(null);
 
+  const isLocalTemp = isLocalMemoId(floater.memoId);
+  const readCachedDetail = () =>
+    queryClient.getQueryData<{ memo: MemoDetail }>(memoDetailQueryKey(floater.memoId, "quick"))
+    ?? queryClient.getQueryData<{ memo: MemoDetail }>(memoDetailQueryKey(floater.memoId, "notebook"));
+
   const memoQuery = useQuery({
     queryKey: ["quick-note-float", floater.memoId],
-    queryFn: () => repository.getMemo(floater.memoId),
+    queryFn: async () => {
+      if (isLocalTemp) {
+        const cached = readCachedDetail();
+        if (cached) return cached;
+        if (localDataScope) {
+          const local = await getLocalMemo(localDataScope, floater.memoId);
+          if (local) return { memo: local };
+        }
+      }
+      return repository.getMemo(floater.memoId);
+    },
+    initialData: readCachedDetail,
+    staleTime: isLocalTemp ? Infinity : 0,
     networkMode: "offlineFirst",
     retry: false,
   });
   const memo = memoQuery.data?.memo ?? null;
 
-  // A note that was permanently deleted (or moved to the trash) must not linger.
-  const memoGone = Boolean(memo?.isDeleted) || memoQuery.isError;
+  // Only remove the card when the server explicitly confirms 404 or the note is deleted;
+  // transient 5xx / offline errors keep the card alive with a retry button.
+  const isNotFoundError = memoQuery.isError
+    && memoQuery.error instanceof ApiRequestError
+    && memoQuery.error.status === 404;
+  const memoGone = Boolean(memo?.isDeleted) || isNotFoundError;
   useEffect(() => {
     if (memoGone) unfloatQuickNote(floater.memoId);
   }, [floater.memoId, memoGone]);
@@ -256,12 +282,34 @@ const FloatingQuickNoteCard = ({
   };
 
   const handleCopy = async () => {
-    onCopy(floater.memoId);
-    setCopied(true);
+    const copiedOk = await onCopy(floater.memoId);
+    if (copiedOk) setCopied(true);
   };
 
   const customTitle = memo?.title?.trim();
   const title = customTitle && customTitle !== DEFAULT_MEMO_TITLE ? customTitle : t("quickNotes.untitledPreview");
+  const bodyBlocks = useMemo(
+    () => buildQuickNoteBodyBlocks(memo?.contentMarkdown ?? ""),
+    [memo?.contentMarkdown],
+  );
+  const firstBodyLine = bodyBlocks[0] && bodyBlocks[0].type !== "image"
+    ? bodyBlocks[0].text.trim()
+    : "";
+  const titleMatchesBodyStart = Boolean(
+    customTitle
+    && firstBodyLine
+    && (
+      firstBodyLine === customTitle
+      || firstBodyLine.startsWith(customTitle)
+      || deriveQuickNoteTitle(firstBodyLine) === deriveQuickNoteTitle(customTitle)
+    ),
+  );
+  const showBodyTitle = Boolean(
+    customTitle
+    && customTitle !== DEFAULT_MEMO_TITLE
+    && bodyBlocks.length > 1
+    && !titleMatchesBodyStart,
+  );
   const position = dragPosition ?? { x: floater.x, y: floater.y };
   const size = dragSize ?? { width: floater.width, height: floater.height };
 
@@ -363,11 +411,11 @@ const FloatingQuickNoteCard = ({
             <p className="text-xs text-slate-400">{t("common.loading")}</p>
           ) : memo ? (
             <>
-              {customTitle && customTitle !== DEFAULT_MEMO_TITLE ? (
+              {showBodyTitle ? (
                 <p className="mb-1 text-[13px] font-semibold leading-5 text-slate-900">{customTitle}</p>
               ) : null}
-              {memo.contentMarkdown.trim() ? (
-                <QuickNoteBody markdown={memo.contentMarkdown} />
+              {bodyBlocks.length > 0 ? (
+                <QuickNoteBody blocks={bodyBlocks} />
               ) : (
                 <p className="text-xs text-slate-400">{t("quickNotes.untitledPreview")}</p>
               )}
@@ -384,6 +432,18 @@ const FloatingQuickNoteCard = ({
                 </div>
               ) : null}
             </>
+          ) : memoQuery.isError && !memoGone ? (
+            <div className="flex flex-col items-start gap-2 py-2 text-xs text-slate-500">
+              <p>{isZh ? "加载失败，请检查网络后重试。" : "Failed to load. Check your connection and retry."}</p>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--workspace-divider)] px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-[var(--workspace-hover)]"
+                onClick={() => { void memoQuery.refetch(); }}
+              >
+                <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                {t("common.refresh")}
+              </button>
+            </div>
           ) : null}
         </div>
       )}
@@ -412,27 +472,30 @@ const FloatingQuickNoteCard = ({
  */
 export const FloatingQuickNotesLayer = ({
   repository,
+  localDataScope,
   onOpenFull,
   onPromote,
   onCopy,
   onDelete,
 }: {
   repository: EdgeEverRepository;
+  localDataScope?: string;
   onOpenFull: (memoId: string) => void;
   onPromote: (memoId: string) => void;
-  onCopy: (memoId: string) => void;
+  onCopy: (memoId: string) => Promise<boolean> | boolean | void;
   onDelete: (memoId: string) => void;
 }) => {
   const floatingWindows = useFloatingQuickNotes();
   if (floatingWindows.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-40" data-floating-quick-notes-layer="true">
+    <div className="pointer-events-none fixed inset-0 z-40 hidden lg:block" data-floating-quick-notes-layer="true">
       {floatingWindows.map((floater) => (
         <FloatingQuickNoteCard
           key={floater.memoId}
           floater={floater}
           repository={repository}
+          localDataScope={localDataScope}
           onOpenFull={onOpenFull}
           onPromote={onPromote}
           onCopy={onCopy}

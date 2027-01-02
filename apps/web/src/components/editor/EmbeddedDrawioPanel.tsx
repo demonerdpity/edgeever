@@ -1,4 +1,5 @@
 import {
+  decompressDrawioXmlAsync,
   DEFAULT_DRAWIO_XML,
   extractDrawioXmlFromSvg,
 } from "@edgeever/shared";
@@ -18,11 +19,18 @@ export type EmbeddedDrawioPanelProps = {
   onSaveRequested?: () => void;
 };
 
-const isDrawioXmlEmpty = (xml: string): boolean => {
-  const cellMatches = xml.match(/<mxCell\b/gi);
-  if (!cellMatches) return true;
+const hasDrawioXmlCells = (decompressedXml: string): boolean => {
+  const cellMatches = decompressedXml.match(/<mxCell\b/gi);
   // Default empty mxGraphModel always contains root cells id="0" and id="1".
-  return cellMatches.length <= 2;
+  return Boolean(cellMatches && cellMatches.length > 2);
+};
+
+const hasSvgVisualElements = (svgText: string): boolean => {
+  if (!svgText) return false;
+  const body = svgText
+    .replace(/<defs\b[^>]*>[\s\S]*?<\/defs>/gi, "")
+    .replace(/<defs\b[^>]*\/>/gi, "");
+  return /<(?:path|rect|ellipse|circle|polygon|polyline|line|image|text|foreignObject)\b/i.test(body);
 };
 
 export const EmbeddedDrawioPanel = forwardRef<
@@ -45,10 +53,15 @@ export const EmbeddedDrawioPanel = forwardRef<
           return { svgText: "", texts: [], isEmpty: true };
         }
         const exported = await handle.exportXmlSvg();
+        const decompressedXml = await decompressDrawioXmlAsync(exported.xml);
+        const hasContent =
+          hasDrawioXmlCells(decompressedXml)
+          || exported.texts.length > 0
+          || hasSvgVisualElements(exported.svgText);
         return {
           svgText: exported.svgText,
           texts: exported.texts,
-          isEmpty: isDrawioXmlEmpty(exported.xml) && exported.texts.length === 0,
+          isEmpty: !hasContent,
         };
       },
     }),

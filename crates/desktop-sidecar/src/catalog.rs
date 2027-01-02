@@ -475,17 +475,46 @@ pub(crate) fn delete_template(database: &Connection, params: &Value) -> Result<V
     Ok(json!({ "ok": true }))
 }
 
+const INTERNAL_CANVAS_RESOURCE_FILTER: &str = "
+    AND NOT (
+        instr(COALESCE(mc.content_markdown, ''), '<!-- edgeever-whiteboard-v1:') > 0
+        AND COALESCE(r.filename, '') IN ('whiteboard.excalidraw', 'whiteboard-preview.png')
+    )
+    AND NOT (
+        instr(COALESCE(mc.content_markdown, ''), '<!-- edgeever-drawio-v1:') > 0
+        AND COALESCE(r.filename, '') = 'diagram.drawio.svg'
+    )
+    AND NOT (
+        instr(COALESCE(mc.content_markdown, ''), '<!-- edgeever-mindmap-v1:') > 0
+        AND COALESCE(r.filename, '') IN ('mindmap.edgeever.json', 'mindmap-preview.svg')
+    )
+    AND NOT (
+        instr(COALESCE(mc.content_json, ''), '\"edgeeverEmbeddedCanvas\"') > 0
+        AND COALESCE(r.filename, '') IN (
+            'embedded-canvas.excalidraw',
+            'embedded-canvas-preview.png',
+            'embedded-diagram.drawio.svg',
+            'embedded-mindmap.json',
+            'embedded-mindmap-preview.svg'
+        )
+    )
+";
+
 pub(crate) fn list_resources(database: &Connection, params: &Value) -> Result<Value, String> {
     let limit = params
         .get("limit")
         .and_then(Value::as_i64)
         .unwrap_or(500)
         .clamp(1, 500);
-    let mut statement = database.prepare(
+    let list_sql = format!(
         "SELECT r.id, r.memo_id, r.original_memo_id, r.kind, r.mime_type, r.filename, r.byte_size, r.sha256, r.width, r.height, r.created_at, r.updated_at, r.source_modified_at, m.title, m.excerpt, m.is_deleted
-           FROM resources r INNER JOIN memos m ON m.id = r.memo_id
-          WHERE r.is_deleted = 0 ORDER BY r.created_at DESC LIMIT ?1",
-    ).map_err(|e| e.to_string())?;
+           FROM resources r
+           INNER JOIN memos m ON m.id = r.memo_id
+           LEFT JOIN memo_contents mc ON mc.memo_id = m.id
+          WHERE r.is_deleted = 0 {INTERNAL_CANVAS_RESOURCE_FILTER}
+          ORDER BY r.created_at DESC LIMIT ?1"
+    );
+    let mut statement = database.prepare(&list_sql).map_err(|e| e.to_string())?;
     let rows = statement.query_map([limit], |row| Ok(json!({
         "id": row.get::<_, String>("id")?, "memoId": row.get::<_, String>("memo_id")?, "originalMemoId": row.get::<_, Option<String>>("original_memo_id")?,
         "kind": row.get::<_, String>("kind")?, "mimeType": row.get::<_, Option<String>>("mime_type")?, "filename": row.get::<_, Option<String>>("filename")?,
@@ -494,7 +523,14 @@ pub(crate) fn list_resources(database: &Connection, params: &Value) -> Result<Va
         "memoTitle": row.get::<_, Option<String>>("title")?, "memoExcerpt": row.get::<_, Option<String>>("excerpt")?, "memoDeleted": row.get::<_, i64>("is_deleted")? != 0
     }))).map_err(|e| e.to_string())?;
     let resources: Result<Vec<_>, _> = rows.collect();
-    let stats = database.query_row("SELECT COUNT(*), COALESCE(SUM(byte_size), 0), COALESCE(SUM(CASE WHEN kind = 'image' THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN kind = 'attachment' THEN 1 ELSE 0 END), 0) FROM resources WHERE is_deleted = 0", [], |row| Ok(json!({ "totalCount": row.get::<_, i64>(0)?, "totalBytes": row.get::<_, i64>(1)?, "imageCount": row.get::<_, i64>(2)?, "attachmentCount": row.get::<_, i64>(3)? }))).map_err(|e| e.to_string())?;
+    let stats_sql = format!(
+        "SELECT COUNT(*), COALESCE(SUM(r.byte_size), 0), COALESCE(SUM(CASE WHEN r.kind = 'image' THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN r.kind = 'attachment' THEN 1 ELSE 0 END), 0)
+           FROM resources r
+           INNER JOIN memos m ON m.id = r.memo_id
+           LEFT JOIN memo_contents mc ON mc.memo_id = m.id
+          WHERE r.is_deleted = 0 {INTERNAL_CANVAS_RESOURCE_FILTER}"
+    );
+    let stats = database.query_row(&stats_sql, [], |row| Ok(json!({ "totalCount": row.get::<_, i64>(0)?, "totalBytes": row.get::<_, i64>(1)?, "imageCount": row.get::<_, i64>(2)?, "attachmentCount": row.get::<_, i64>(3)? }))).map_err(|e| e.to_string())?;
     Ok(json!({ "resources": resources.map_err(|e| e.to_string())?, "summary": stats }))
 }
 
@@ -737,6 +773,84 @@ mod appearance_tests {
             notebook_value(&database, id, false).unwrap()["isBold"],
             false
         );
+        drop(database);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn list_resources_excludes_internal_canvas_and_diagram_resources() {
+        let root = std::env::temp_dir().join(now_id("edgeever-resource-filter-test"));
+        let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+        let database = crate::database::open_database(&root, &migrations).unwrap();
+        let nb = create_notebook(&database, &json!({"name": "Work"})).unwrap();
+        let nb_id = nb["id"].as_str().unwrap();
+
+        let insert_memo = |id: &str, markdown: &str, content_json: &str| {
+            database
+                .execute(
+                    "INSERT INTO memos (id, notebook_id, title, excerpt, tags_json, created_at, updated_at) VALUES (?1, ?2, ?1, '', '[]', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')",
+                    rusqlite::params![id, nb_id],
+                )
+                .unwrap();
+            database
+                .execute(
+                    "INSERT INTO memo_contents (memo_id, content_json, content_markdown, content_text, content_hash, revision, updated_at) VALUES (?1, ?2, ?3, '', 'hash', 1, '2026-01-01T00:00:00Z')",
+                    rusqlite::params![id, content_json, markdown],
+                )
+                .unwrap();
+        };
+
+        insert_memo("m_wb", "<!-- edgeever-whiteboard-v1:abc -->", "{}");
+        insert_memo("m_drawio", "<!-- edgeever-drawio-v1:abc -->", "{}");
+        insert_memo("m_mm", "<!-- edgeever-mindmap-v1:abc -->", "{}");
+        insert_memo(
+            "m_emb",
+            "hello",
+            r#"{"type":"doc","content":[{"type":"edgeeverEmbeddedCanvas","attrs":{"kind":"drawio"}}]}"#,
+        );
+        insert_memo("m_plain", "plain note", r#"{"type":"doc","content":[]}"#);
+
+        for (res_id, memo_id, kind, filename) in [
+            ("r_wb_scene", "m_wb", "attachment", "whiteboard.excalidraw"),
+            ("r_wb_prev", "m_wb", "image", "whiteboard-preview.png"),
+            ("r_drawio", "m_drawio", "image", "diagram.drawio.svg"),
+            ("r_mm_scene", "m_mm", "attachment", "mindmap.edgeever.json"),
+            ("r_mm_prev", "m_mm", "image", "mindmap-preview.svg"),
+            ("r_emb_wb", "m_emb", "attachment", "embedded-canvas.excalidraw"),
+            ("r_emb_drawio", "m_emb", "image", "embedded-diagram.drawio.svg"),
+            ("r_emb_mm", "m_emb", "attachment", "embedded-mindmap.json"),
+            ("r_emb_mm_prev", "m_emb", "image", "embedded-mindmap-preview.svg"),
+            ("r_user_img", "m_emb", "image", "photo.png"),
+            ("r_user_same_name", "m_plain", "image", "diagram.drawio.svg"),
+        ] {
+            cache_resource(
+                &database,
+                &json!({
+                    "resource": {
+                        "id": res_id,
+                        "memoId": memo_id,
+                        "kind": kind,
+                        "filename": filename,
+                        "byteSize": 100
+                    }
+                }),
+            )
+            .unwrap();
+        }
+
+        let listed = list_resources(&database, &json!({})).unwrap();
+        let ids: Vec<&str> = listed["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|item| item["id"].as_str())
+            .collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&"r_user_img"));
+        assert!(ids.contains(&"r_user_same_name"));
+        assert_eq!(listed["summary"]["totalCount"], 2);
+        assert_eq!(listed["summary"]["totalBytes"], 200);
+
         drop(database);
         std::fs::remove_dir_all(root).unwrap();
     }

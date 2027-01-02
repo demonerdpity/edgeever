@@ -80,6 +80,8 @@ export type EditorPaneProps = {
   isActiveTab?: boolean;
   /** When true (e.g. book split view), starts the outline collapsed in local state without writing global storage. */
   outlineDefaultCollapsed?: boolean;
+  /** When true (e.g. right column of book split view), renders a compact single-row metadata bar without duplicate title/focus-mode chrome. */
+  embeddedInSplit?: boolean;
   readOnly?: boolean;
   sharedOwnerLabel?: string | null;
   sharedNotebookName?: string | null;

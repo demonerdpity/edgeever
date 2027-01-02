@@ -38,14 +38,14 @@ export const OFFLINE_PRECONFIG_JS = `/**
  * Disables cloud storage integrations and outbound telemetry/network requests.
  */
 window.DRAWIO_PUBLIC_BUILD = true;
-window.EXPORT_URL = null;
-window.SAVE_URL = null;
-window.OPEN_URL = null;
-window.PROXY_URL = null;
-window.PLANT_URL = null;
+window.EXPORT_URL = "";
+window.SAVE_URL = "";
+window.OPEN_URL = "";
+window.PROXY_URL = "";
+window.PLANT_URL = "";
 window.DRAWIO_BASE_URL = ".";
 window.DRAWIO_VIEWER_URL = null;
-window.DRAWIO_LIGHTBOX_URL = null;
+window.DRAWIO_LIGHTBOX_URL = "";
 window.DRAW_MATH_URL = "math4/es5";
 window.DRAWIO_CONFIG = window.DRAWIO_CONFIG || {};
 window.urlParams = window.urlParams || {};

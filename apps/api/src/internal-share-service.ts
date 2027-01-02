@@ -639,6 +639,8 @@ export const listSharedWithMeMemos = async (
     SELECT m.id, m.notebook_id, n.name AS notebook_name, m.title, m.excerpt, m.tags_json,
            m.is_pinned, m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at,
            mc.revision, mc.content_text, mc.content_markdown,
+           (instr(mc.content_markdown, '<!-- edgeever-drawio-v1:') > 0) AS is_drawio,
+           (instr(mc.content_markdown, '<!-- edgeever-mindmap-v1:') > 0) AS is_mindmap,
            CASE WHEN mc.shared_table_revision IS NOT NULL THEN (
              SELECT row_count FROM ee_table_heads h
              WHERE h.workspace_id = m.workspace_id AND h.table_id = m.id
@@ -756,6 +758,8 @@ export const getSharedWithMeMemoDetail = async (
     `SELECT m.id, m.workspace_id, m.notebook_id, n.name AS notebook_name, m.title, m.excerpt, m.tags_json,
             m.is_pinned, m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at,
             c.revision, c.content_json, c.content_markdown, c.content_text, c.content_hash,
+            (instr(c.content_markdown, '<!-- edgeever-drawio-v1:') > 0) AS is_drawio,
+            (instr(c.content_markdown, '<!-- edgeever-mindmap-v1:') > 0) AS is_mindmap,
             c.shared_table_revision, c.stored_shared_table_revision,
             m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id,
             u.id AS owner_user_id, u.username AS owner_username, u.display_name AS owner_display_name,

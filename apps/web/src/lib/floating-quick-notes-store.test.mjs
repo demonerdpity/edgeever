@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import {
   FLOATING_QUICK_NOTES_STORAGE_KEY,
+  FLOATING_QUICK_NOTE_COLLAPSED_HEIGHT_PX,
   bringFloatingQuickNoteToFront,
   floatQuickNote,
   getFloatingQuickNotes,
@@ -13,12 +14,20 @@ import {
 
 const originalWindow = globalThis.window;
 let sessionValues;
+let resizeListeners;
 
 const installWindow = ({ width = 1440, height = 900 } = {}) => {
   sessionValues = new Map();
+  resizeListeners = new Set();
   globalThis.window = {
     innerWidth: width,
     innerHeight: height,
+    addEventListener: (type, listener) => {
+      if (type === "resize") resizeListeners.add(listener);
+    },
+    removeEventListener: (type, listener) => {
+      if (type === "resize") resizeListeners.delete(listener);
+    },
     sessionStorage: {
       getItem: (key) => sessionValues.get(key) ?? null,
       setItem: (key, value) => sessionValues.set(key, String(value)),
@@ -149,9 +158,37 @@ describe("floating quick notes store", () => {
     expect(restored[0]).toMatchObject({
       memoId: "q1",
       x: 1440 - 320 - 8,
-      y: 900 - 280 - 8,
+      y: 900 - FLOATING_QUICK_NOTE_COLLAPSED_HEIGHT_PX - 8,
       collapsed: true,
       zIndex: 3,
+    });
+  });
+
+  test("clamps collapsed cards using collapsed height and re-clamps when expanded", () => {
+    floatQuickNote("q1");
+    toggleCollapseFloatingQuickNote("q1");
+
+    moveFloatingQuickNote("q1", 100, 5000);
+    expect(windowFor("q1").y).toBe(900 - FLOATING_QUICK_NOTE_COLLAPSED_HEIGHT_PX - 8);
+
+    toggleCollapseFloatingQuickNote("q1");
+    expect(windowFor("q1").collapsed).toBe(false);
+    expect(windowFor("q1").y).toBe(900 - 280 - 8);
+  });
+
+  test("re-clamps floating cards inside the viewport after throttled window resize", async () => {
+    floatQuickNote("q1");
+    moveFloatingQuickNote("q1", 1100, 600);
+    expect([windowFor("q1").x, windowFor("q1").y]).toEqual([1100, 600]);
+
+    globalThis.window.innerWidth = 900;
+    globalThis.window.innerHeight = 500;
+    for (const listener of resizeListeners) listener();
+    await new Promise((resolve) => setTimeout(resolve, 130));
+
+    expect(windowFor("q1")).toMatchObject({
+      x: 900 - 320 - 8,
+      y: 500 - 280 - 8,
     });
   });
 });

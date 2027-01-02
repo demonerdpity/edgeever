@@ -135,45 +135,53 @@ const DIAGRAM_SLASH_META: Record<(typeof DIAGRAM_TEMPLATES)[number]["id"], { com
   "d2-architecture": { command: "d2", keywords: ["d2", "architecture", "diagram", "架构图", "部署图", "图表"] },
 };
 
-export const createSlashCommandItems = (labels: SlashCommandLabels): SlashCommandItem[] => [
-  { id: "ai", command: "ai", group: "suggested", icon: Bot, label: labels.items.ai, keywords: ["assistant", "人工智能", "智能", "写作"] },
-  { id: "paragraph", command: "text", group: "basic", icon: Pilcrow, label: labels.items.paragraph, keywords: ["paragraph", "正文", "文本"] },
-  { id: "heading-1", command: "h1", group: "basic", icon: Heading1, label: labels.items["heading-1"], keywords: ["heading", "标题"] },
-  { id: "heading-2", command: "h2", group: "basic", icon: Heading2, label: labels.items["heading-2"], keywords: ["heading", "标题"] },
-  { id: "heading-3", command: "h3", group: "basic", icon: Heading3, label: labels.items["heading-3"], keywords: ["heading", "标题"] },
-  { id: "heading-4", command: "h4", group: "basic", icon: Heading4, label: labels.items["heading-4"], keywords: ["heading", "标题"] },
-  { id: "heading-5", command: "h5", group: "basic", icon: Heading5, label: labels.items["heading-5"], keywords: ["heading", "标题"] },
-  { id: "heading-6", command: "h6", group: "basic", icon: Heading6, label: labels.items["heading-6"], keywords: ["heading", "标题"] },
-  { id: "current-date", command: "date", group: "basic", icon: CalendarDays, label: labels.items["current-date"], keywords: ["today", "日期", "今天"] },
-  { id: "current-time", command: "time", group: "basic", icon: Clock3, label: labels.items["current-time"], keywords: ["now", "时间", "现在"] },
-  { id: "current-date-time", command: "datetime", group: "basic", icon: CalendarClock, label: labels.items["current-date-time"], keywords: ["timestamp", "日期时间", "时间戳"] },
-  { id: "bullet-list", command: "bullet", group: "basic", icon: List, label: labels.items["bullet-list"], keywords: ["list", "无序", "列表"] },
-  { id: "ordered-list", command: "numbered", group: "basic", icon: ListOrdered, label: labels.items["ordered-list"], keywords: ["ordered", "list", "有序", "编号"] },
-  { id: "task-list", command: "task", group: "basic", icon: ListTodo, label: labels.items["task-list"], keywords: ["todo", "check", "任务", "待办"] },
-  { id: "blockquote", command: "quote", group: "basic", icon: Quote, label: labels.items.blockquote, keywords: ["引用"] },
-  { id: "code-block", command: "code", group: "basic", icon: Braces, label: labels.items["code-block"], keywords: ["代码"] },
-  { id: "divider", command: "divider", group: "insert", icon: BetweenHorizontalStart, label: labels.items.divider, keywords: ["rule", "分割", "分隔"] },
-  { id: "fold", command: "fold", group: "insert", icon: ChevronsDownUp, label: labels.items.fold, keywords: ["collapse", "spoiler", "折叠", "折りたたみ"] },
-  { id: "table", command: "table", group: "insert", icon: Table, label: labels.items.table, keywords: ["表格"] },
-  { id: "inline-math", command: "math", group: "insert", icon: Sigma, label: labels.items["inline-math"], keywords: ["latex", "formula", "katex", "公式", "数学", "数式"] },
-  { id: "block-math", command: "equation", group: "insert", icon: Sigma, label: labels.items["block-math"], keywords: ["latex", "formula", "display", "katex", "块级公式", "独立公式", "数式"] },
-  { id: "attachment", command: "upload", group: "insert", icon: FileUp, label: labels.items.attachment, keywords: ["file", "attachment", "文件", "上传", "附件"] },
-  { id: "voice-recording", command: "record", group: "insert", icon: Mic, label: labels.items["voice-recording"], keywords: ["audio", "voice", "mic", "microphone", "record", "语音", "录音", "麦克风"] },
-  { id: "note-link", command: "note", group: "insert", icon: Link, label: labels.items["note-link"], keywords: ["link", "memo", "card", "reference", "笔记", "引用", "卡片"] },
-  { id: "external-link", command: "link", group: "insert", icon: Link, label: labels.items["external-link"], keywords: ["url", "web", "链接", "网址"] },
-  { id: "bookmark-card", command: "bookmark", group: "insert", icon: Bookmark, label: labels.items["bookmark-card"], keywords: ["url", "web", "card", "bookmark", "书签", "卡片", "链接卡片"] },
-  { id: "embedded-whiteboard", command: "draw", group: "insert", icon: PenTool, label: labels.items["embedded-whiteboard"], keywords: ["whiteboard", "draw", "sketch", "canvas", "excalidraw", "手写", "绘图", "画板", "涂鸦", "草图"] },
-  { id: "embedded-drawio", command: "drawio", group: "insert", icon: Shapes, label: labels.items["embedded-drawio"], keywords: ["drawio", "draw.io", "diagram", "flowchart", "architecture", "uml", "工程图", "流程图", "架构图", "图表"] },
-  { id: "embedded-mindmap", command: "xmind", group: "insert", icon: BrainCircuit, label: labels.items["embedded-mindmap"], keywords: ["mindmap", "xmind", "mind-map", "思维导图", "脑图", "导图"] },
-  ...DIAGRAM_TEMPLATES.map((template) => ({
-    id: template.id,
-    command: DIAGRAM_SLASH_META[template.id].command,
-    group: "insert" as const,
-    icon: ChartNoAxesCombined,
-    label: labels.items[template.id],
-    keywords: DIAGRAM_SLASH_META[template.id].keywords,
-  })),
-];
+export const createSlashCommandItems = (
+  labels: SlashCommandLabels,
+  disabledIds?: ReadonlySet<SlashCommandId>,
+): SlashCommandItem[] => {
+  const items: SlashCommandItem[] = [
+    { id: "ai", command: "ai", group: "suggested", icon: Bot, label: labels.items.ai, keywords: ["assistant", "人工智能", "智能", "写作"] },
+    { id: "paragraph", command: "text", group: "basic", icon: Pilcrow, label: labels.items.paragraph, keywords: ["paragraph", "正文", "文本"] },
+    { id: "heading-1", command: "h1", group: "basic", icon: Heading1, label: labels.items["heading-1"], keywords: ["heading", "标题"] },
+    { id: "heading-2", command: "h2", group: "basic", icon: Heading2, label: labels.items["heading-2"], keywords: ["heading", "标题"] },
+    { id: "heading-3", command: "h3", group: "basic", icon: Heading3, label: labels.items["heading-3"], keywords: ["heading", "标题"] },
+    { id: "heading-4", command: "h4", group: "basic", icon: Heading4, label: labels.items["heading-4"], keywords: ["heading", "标题"] },
+    { id: "heading-5", command: "h5", group: "basic", icon: Heading5, label: labels.items["heading-5"], keywords: ["heading", "标题"] },
+    { id: "heading-6", command: "h6", group: "basic", icon: Heading6, label: labels.items["heading-6"], keywords: ["heading", "标题"] },
+    { id: "current-date", command: "date", group: "basic", icon: CalendarDays, label: labels.items["current-date"], keywords: ["today", "日期", "今天"] },
+    { id: "current-time", command: "time", group: "basic", icon: Clock3, label: labels.items["current-time"], keywords: ["now", "时间", "现在"] },
+    { id: "current-date-time", command: "datetime", group: "basic", icon: CalendarClock, label: labels.items["current-date-time"], keywords: ["timestamp", "日期时间", "时间戳"] },
+    { id: "bullet-list", command: "bullet", group: "basic", icon: List, label: labels.items["bullet-list"], keywords: ["list", "无序", "列表"] },
+    { id: "ordered-list", command: "numbered", group: "basic", icon: ListOrdered, label: labels.items["ordered-list"], keywords: ["ordered", "list", "有序", "编号"] },
+    { id: "task-list", command: "task", group: "basic", icon: ListTodo, label: labels.items["task-list"], keywords: ["todo", "check", "任务", "待办"] },
+    { id: "blockquote", command: "quote", group: "basic", icon: Quote, label: labels.items.blockquote, keywords: ["引用"] },
+    { id: "code-block", command: "code", group: "basic", icon: Braces, label: labels.items["code-block"], keywords: ["代码"] },
+    { id: "divider", command: "divider", group: "insert", icon: BetweenHorizontalStart, label: labels.items.divider, keywords: ["rule", "分割", "分隔"] },
+    { id: "fold", command: "fold", group: "insert", icon: ChevronsDownUp, label: labels.items.fold, keywords: ["collapse", "spoiler", "折叠", "折りたたみ"] },
+    { id: "table", command: "table", group: "insert", icon: Table, label: labels.items.table, keywords: ["表格"] },
+    { id: "inline-math", command: "math", group: "insert", icon: Sigma, label: labels.items["inline-math"], keywords: ["latex", "formula", "katex", "公式", "数学", "数式"] },
+    { id: "block-math", command: "equation", group: "insert", icon: Sigma, label: labels.items["block-math"], keywords: ["latex", "formula", "display", "katex", "块级公式", "独立公式", "数式"] },
+    { id: "attachment", command: "upload", group: "insert", icon: FileUp, label: labels.items.attachment, keywords: ["file", "attachment", "文件", "上传", "附件"] },
+    { id: "voice-recording", command: "record", group: "insert", icon: Mic, label: labels.items["voice-recording"], keywords: ["audio", "voice", "mic", "microphone", "record", "语音", "录音", "麦克风"] },
+    { id: "note-link", command: "note", group: "insert", icon: Link, label: labels.items["note-link"], keywords: ["link", "memo", "card", "reference", "笔记", "引用", "卡片"] },
+    { id: "external-link", command: "link", group: "insert", icon: Link, label: labels.items["external-link"], keywords: ["url", "web", "链接", "网址"] },
+    { id: "bookmark-card", command: "bookmark", group: "insert", icon: Bookmark, label: labels.items["bookmark-card"], keywords: ["url", "web", "card", "bookmark", "书签", "卡片", "链接卡片"] },
+    { id: "embedded-whiteboard", command: "draw", group: "insert", icon: PenTool, label: labels.items["embedded-whiteboard"], keywords: ["whiteboard", "draw", "sketch", "canvas", "excalidraw", "手写", "绘图", "画板", "涂鸦", "草图"] },
+    { id: "embedded-drawio", command: "drawio", group: "insert", icon: Shapes, label: labels.items["embedded-drawio"], keywords: ["drawio", "draw.io", "diagram", "flowchart", "architecture", "uml", "工程图", "流程图", "架构图", "图表"] },
+    { id: "embedded-mindmap", command: "xmind", group: "insert", icon: BrainCircuit, label: labels.items["embedded-mindmap"], keywords: ["mindmap", "xmind", "mind-map", "思维导图", "脑图", "导图"] },
+    ...DIAGRAM_TEMPLATES.map((template) => ({
+      id: template.id,
+      command: DIAGRAM_SLASH_META[template.id].command,
+      group: "insert" as const,
+      icon: ChartNoAxesCombined,
+      label: labels.items[template.id],
+      keywords: DIAGRAM_SLASH_META[template.id].keywords,
+    })),
+  ];
+  return disabledIds && disabledIds.size > 0
+    ? items.filter((item) => !disabledIds.has(item.id))
+    : items;
+};
 
 const getSearchableValues = (item: SlashCommandItem) => [item.command, item.label, item.id, ...item.keywords];
 
@@ -201,6 +209,7 @@ export const searchSlashCommandItems = async (items: SlashCommandItem[], query: 
 
 type SlashCommandMenuProps = SuggestionProps<SlashCommandItem, SlashCommandItem> & {
   labels: SlashCommandLabels;
+  disabledIds?: ReadonlySet<SlashCommandId>;
 };
 
 export type SlashCommandMenuHandle = CommandSuggestionMenuHandle;
@@ -208,12 +217,12 @@ export type SlashCommandMenuHandle = CommandSuggestionMenuHandle;
 const GROUP_ORDER: SlashCommandGroup[] = ["suggested", "basic", "insert"];
 
 export const SlashCommandMenu = forwardRef<SlashCommandMenuHandle, SlashCommandMenuProps>(
-  ({ command, editor, items, labels, range }, ref) => {
+  ({ command, disabledIds, editor, items, labels, range }, ref) => {
     const containerRef = useRef<HTMLDivElement>(null);
     const searchInputRef = useRef<HTMLInputElement>(null);
     const [localQuery, setLocalQuery] = useState("");
     const [pinyinResult, setPinyinResult] = useState<{ query: string; items: SlashCommandItem[] } | null>(null);
-    const allItems = useMemo(() => createSlashCommandItems(labels), [labels]);
+    const allItems = useMemo(() => createSlashCommandItems(labels, disabledIds), [disabledIds, labels]);
     const trimmedLocalQuery = localQuery.trim();
     const literalLocalItems = useMemo(
       () => (trimmedLocalQuery ? filterSlashCommandItems(allItems, localQuery) : null),
@@ -455,9 +464,11 @@ const runSlashCommand = ({
 export const createSlashCommandExtension = ({
   actions,
   getLabels,
+  disabledIds,
 }: {
   actions: SlashCommandActions;
   getLabels: () => SlashCommandLabels;
+  disabledIds?: ReadonlySet<SlashCommandId>;
 }) => Extension.create({
   name: "edgeeverSlashCommand",
   addProseMirrorPlugins() {
@@ -474,10 +485,11 @@ export const createSlashCommandExtension = ({
         return this.editor.isEditable && position.parent.type.name === "paragraph";
       },
       // No `initialItems`: they would stay selectable while pinyin loads, so Enter could run an unrelated command.
-      items: ({ query }) => searchSlashCommandItems(createSlashCommandItems(getLabels()), query),
+      items: ({ query }) => searchSlashCommandItems(createSlashCommandItems(getLabels(), disabledIds), query),
       command: ({ editor, range, props }) => runSlashCommand({ actions, editor, item: props, range }),
       render: createSuggestionPopupRenderer(SlashCommandMenu, () => ({
         labels: getLabels(),
+        disabledIds,
       })),
     })];
   },

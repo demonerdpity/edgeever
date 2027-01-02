@@ -4,6 +4,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { createSelfHostedStorageAdapter } from "./self-hosted-storage-adapter.ts";
 import {
+  chapterBlock,
   fetchBookSourceText,
   importLegadoSources,
   isCloudMetadataHost,
@@ -240,12 +241,21 @@ describe("book source network policy", () => {
       },
     };
 
-    for (const url of ["http://169.254.169.254/latest/meta-data/", "http://[fd00:ec2::254]/latest/meta-data/"]) {
+    for (const url of [
+      "http://169.254.169.254/latest/meta-data/",
+      "http://100.100.100.200/latest/meta-data/",
+      "http://[::ffff:169.254.169.254]/latest/meta-data/",
+      "http://[::ffff:100.100.100.200]/latest/meta-data/",
+      "http://[fd00:ec2::254]/latest/meta-data/",
+    ]) {
       await expect(fetchBookSourceText(environment, { allowPrivateNetwork: true }, url))
         .rejects.toMatchObject({ code: "book_source_blocked_url", status: 403 });
     }
 
     expect(isCloudMetadataHost("169.254.169.254")).toBe(true);
+    expect(isCloudMetadataHost("100.100.100.200")).toBe(true);
+    expect(isCloudMetadataHost("::ffff:169.254.169.254")).toBe(true);
+    expect(isCloudMetadataHost("[::ffff:a9fe:a9fe]")).toBe(true);
     expect(isCloudMetadataHost("[fd00:ec2::254]")).toBe(true);
     expect(isCloudMetadataHost("library.example.com")).toBe(false);
   });
@@ -312,5 +322,12 @@ describe("web book extraction", () => {
       title: "Getting Started",
       text: "Hello world.\n\nSecond paragraph.",
     });
+  });
+
+  test("preserves chapter headings matching txt-parser format without numeric prefix", () => {
+    expect(chapterBlock(0, "第一章 初遇", "正文内容")).toBe("第一章 初遇\n\n正文内容");
+    expect(chapterBlock(1, "Chapter 2 Arrival", "Body text")).toBe("Chapter 2 Arrival\n\nBody text");
+    expect(chapterBlock(2, "序章", "引子正文")).toBe("序章\n\n引子正文");
+    expect(chapterBlock(0, "Getting Started", "Hello")).toBe("1. Getting Started\n\nHello");
   });
 });

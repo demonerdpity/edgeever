@@ -98,6 +98,8 @@ interface SearchHit {
 
 const COLUMN_GAP = 48;
 const FLASH_DURATION_MS = 1800;
+const WHEEL_TURN_THROTTLE_MS = 260;
+const WHEEL_TURN_DELTA_THRESHOLD = 12;
 
 const parseEpubAnchor = (raw: string | null | undefined): EpubAnchor | null => {
   if (!raw) return null;
@@ -327,6 +329,7 @@ export const EpubReaderView = ({
   const pendingFragmentRef = useRef<string | null>(null);
   const restoredBookRef = useRef<string | null>(null);
   const lastConsumedJumpRef = useRef<number | null>(null);
+  const lastWheelTurnRef = useRef(0);
 
   const isPaginated = preferences.layoutMode !== "scroll";
   const isSpread = preferences.layoutMode === "spread" && viewportSize.width >= 760;
@@ -473,6 +476,9 @@ export const EpubReaderView = ({
 
     const anchor = parseEpubAnchor(jumpTarget.loc);
     if (anchor) {
+      pendingScrollRatioRef.current = null;
+      pendingPageModeRef.current = null;
+      pendingFragmentRef.current = null;
       const clamped = Math.min(parsed.chapters.length - 1, Math.max(0, anchor.chapterIndex));
       setChapterIndex(clamped);
       if (anchor.fragment) {
@@ -652,6 +658,18 @@ export const EpubReaderView = ({
 
     recomputePagination();
 
+    // Recompute pagination once chapter images finish loading.
+    const images = Array.from(contentEl.querySelectorAll("img"));
+    const handleImageLoad = () => {
+      recomputePagination();
+    };
+    for (const img of images) {
+      if (!img.complete) {
+        img.addEventListener("load", handleImageLoad);
+        img.addEventListener("error", handleImageLoad);
+      }
+    }
+
     // Handle pending fragment or scroll ratio or flash target.
     const frame = window.requestAnimationFrame(() => {
       recomputePagination();
@@ -693,7 +711,13 @@ export const EpubReaderView = ({
       }
     });
 
-    return () => window.cancelAnimationFrame(frame);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      for (const img of images) {
+        img.removeEventListener("load", handleImageLoad);
+        img.removeEventListener("error", handleImageLoad);
+      }
+    };
   }, [
     activeSearchHit,
     chapterAnnotations,
@@ -809,7 +833,13 @@ export const EpubReaderView = ({
       }
       if (!isPaginated) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.getAttribute("role") === "separator")
+      ) {
         return;
       }
       if (event.key === "ArrowLeft") {
@@ -823,6 +853,25 @@ export const EpubReaderView = ({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [footnotePopover, goNextPage, goPrevPage, isPaginated, lightboxImage]);
+
+  // Throttled wheel page turning in paginated/spread modes.
+  useEffect(() => {
+    if (!isPaginated) return;
+    const host = paginatedHostRef.current;
+    if (!host) return;
+    const handleWheel = (event: WheelEvent) => {
+      const delta = Math.abs(event.deltaY) >= Math.abs(event.deltaX) ? event.deltaY : event.deltaX;
+      if (Math.abs(delta) < WHEEL_TURN_DELTA_THRESHOLD) return;
+      event.preventDefault();
+      const now = Date.now();
+      if (now - lastWheelTurnRef.current < WHEEL_TURN_THROTTLE_MS) return;
+      lastWheelTurnRef.current = now;
+      if (delta > 0) goNextPage();
+      else goPrevPage();
+    };
+    host.addEventListener("wheel", handleWheel, { passive: false });
+    return () => host.removeEventListener("wheel", handleWheel);
+  }, [goNextPage, goPrevPage, isPaginated, parsed]);
 
   const handleContentClick = (event: React.MouseEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement | null;
@@ -959,7 +1008,7 @@ export const EpubReaderView = ({
 
   if (!parsed || !currentChapter) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-slate-500">
         <Loader2 className="h-4 w-4 animate-spin" />
         <span>{t("bookshelf.loadingBook")}</span>
       </div>
@@ -970,12 +1019,13 @@ export const EpubReaderView = ({
     fontSize: `${preferences.fontSize}px`,
     lineHeight: preferences.lineHeight,
   };
+  const paginatedColumnHeight = Math.max(240, viewportSize.height - 48);
 
   const hasPrevChapter = chapterIndex > 0;
   const hasNextChapter = chapterIndex + 1 < parsed.chapters.length;
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-editor)] text-slate-800 dark:text-slate-200">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-editor)] text-slate-800">
       <style>{`
         .edgeever-epub-content {
           color: inherit;
@@ -1014,6 +1064,10 @@ export const EpubReaderView = ({
           border-radius: 6px;
           cursor: zoom-in;
           break-inside: avoid;
+        }
+        .edgeever-epub-content--paginated img {
+          max-height: calc(var(--epub-column-height, 70vh) - 2rem);
+          object-fit: contain;
         }
         .edgeever-epub-content figure {
           margin: 1.1em 0;
@@ -1101,10 +1155,11 @@ export const EpubReaderView = ({
                 ref={contentRef}
                 onClick={handleContentClick}
                 onMouseUp={handleContentMouseUp}
-                className="edgeever-epub-content transition-transform duration-200 ease-out"
+                className="edgeever-epub-content edgeever-epub-content--paginated transition-transform duration-200 ease-out"
                 style={{
                   ...chapterStyle,
-                  height: `${Math.max(240, viewportSize.height - 48)}px`,
+                  ["--epub-column-height" as string]: `${paginatedColumnHeight}px`,
+                  height: `${paginatedColumnHeight}px`,
                   columnWidth: `${columnWidth}px`,
                   columnGap: `${COLUMN_GAP}px`,
                   columnFill: "auto",
@@ -1114,12 +1169,12 @@ export const EpubReaderView = ({
             </div>
           </div>
 
-          <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] px-4 text-xs text-slate-500 dark:text-slate-400">
+          <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] px-4 text-xs text-slate-500">
             <button
               type="button"
               onClick={goPrevPage}
               disabled={pageIndex === 0 && !hasPrevChapter}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
               <span>{t("bookshelf.prevPage")}</span>
@@ -1134,7 +1189,7 @@ export const EpubReaderView = ({
               type="button"
               onClick={goNextPage}
               disabled={pageIndex + 1 >= pageCount && !hasNextChapter}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+              className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
             >
               <span>{t("bookshelf.nextPage")}</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -1159,12 +1214,12 @@ export const EpubReaderView = ({
               style={chapterStyle}
             />
 
-            <footer className="mt-12 flex items-center justify-between border-t border-[var(--workspace-divider)] pt-6 text-xs text-slate-500 dark:text-slate-400">
+            <footer className="mt-12 flex items-center justify-between border-t border-[var(--workspace-divider)] pt-6 text-xs text-slate-500">
               <button
                 type="button"
                 disabled={!hasPrevChapter}
                 onClick={() => goToChapter(chapterIndex - 1, "first")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 <span>{t("bookshelf.prevChapter")}</span>
@@ -1176,7 +1231,7 @@ export const EpubReaderView = ({
                 type="button"
                 disabled={!hasNextChapter}
                 onClick={() => goToChapter(chapterIndex + 1, "first")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--workspace-divider)] px-3 py-1.5 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
               >
                 <span>{t("bookshelf.nextChapter")}</span>
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -1211,17 +1266,17 @@ export const EpubReaderView = ({
                   Math.max(12, window.innerHeight - 180),
                 ),
               }}
-              className="fixed z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-3 text-xs leading-relaxed text-slate-700 shadow-lg dark:text-slate-200"
+              className="fixed z-50 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-3 text-xs leading-relaxed text-slate-700 shadow-lg"
             >
               <div className="mb-1 flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-500 dark:text-slate-400">
+                <span className="font-medium text-slate-500">
                   {t("bookshelf.footnote")}
                 </span>
                 <button
                   type="button"
                   onClick={() => setFootnotePopover(null)}
                   aria-label={t("common.close")}
-                  className="flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-[var(--workspace-hover)] hover:text-slate-800 dark:hover:text-slate-100"
+                  className="flex h-5 w-5 items-center justify-center rounded text-slate-400 hover:bg-[var(--workspace-hover)] hover:text-slate-800"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

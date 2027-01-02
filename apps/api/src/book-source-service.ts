@@ -7,6 +7,7 @@ import type {
   BookSourceRecord,
 } from "@edgeever/shared";
 import {
+  WEBBOOK_MAX_CHAPTERS,
   buildLegadoSearchUrl,
   extractWebBookChapter,
   extractWebBookChapters,
@@ -211,10 +212,30 @@ type Fetcher = (input: string, init: RequestInit) => Promise<Response>;
 export type BookSourceEnvironment = BookStorageEnvironment & { publicNetworkFetch?: Fetcher };
 
 /** Cloud instance metadata must never be reachable, even for private sources. */
-const CLOUD_METADATA_HOSTS = new Set(["169.254.169.254", "metadata.google.internal", "metadata", "instance-data"]);
+const CLOUD_METADATA_HOSTS = new Set([
+  "169.254.169.254",
+  "100.100.100.200",
+  "metadata.google.internal",
+  "metadata",
+  "instance-data",
+]);
+
+const decodeIpv4MappedIpv6 = (host: string): string | null => {
+  const match = /^(?:::ffff:|0:0:0:0:0:ffff:)(.+)$/i.exec(host);
+  if (!match) return null;
+  const tail = match[1];
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(tail)) return tail;
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(tail);
+  if (!hex) return null;
+  const hi = Number.parseInt(hex[1], 16);
+  const lo = Number.parseInt(hex[2], 16);
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+};
 
 export const isCloudMetadataHost = (hostname: string) => {
   const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const mappedIpv4 = decodeIpv4MappedIpv6(host);
+  if (mappedIpv4 && CLOUD_METADATA_HOSTS.has(mappedIpv4)) return true;
   return CLOUD_METADATA_HOSTS.has(host) || host === "fd00:ec2::254" || host.startsWith("fd00:ec2:");
 };
 
@@ -397,10 +418,18 @@ export const getBookSourceImage = async (env: BookSourceEnvironment, source: Sou
 };
 
 const CHAPTER_LIMIT = 300;
+const WEBBOOK_CHAPTER_LIMIT = WEBBOOK_MAX_CHAPTERS;
 const MAX_BOOK_TEXT_BYTES = 20 * 1024 * 1024;
+const CHAPTER_HEADING_PATTERN =
+  /^(?:第[零一二三四五六七八九十百千万两0-9]{1,8}[章节回卷集部篇][^\n]{0,40}|(?:Chapter|Part)\s+[0-9IVXLC]+[^\n]{0,50}|(?:序章|楔子|引子|前言|序言|后记|尾声|番外[^\n]{0,30}))$/i;
 
-const chapterBlock = (index: number, title: string, body: string) =>
-  `${index + 1}. ${title}\n\n${body}`.trim();
+export const chapterBlock = (index: number, title: string, body: string) => {
+  const trimmedTitle = title.trim();
+  const heading = CHAPTER_HEADING_PATTERN.test(trimmedTitle)
+    ? trimmedTitle
+    : `${index + 1}. ${trimmedTitle}`;
+  return `${heading}\n\n${body}`.trim();
+};
 
 const assembleBookText = (title: string, sourceUrl: string, chapters: string[]) =>
   `${title}\n\nSource: ${sourceUrl}\n\n${chapters.join("\n\n")}\n`;
@@ -494,7 +523,7 @@ export const scrapeWebBook = async (
 ) => {
   const policy: SourcePolicy = { allowPrivateNetwork: input.allowPrivateNetwork === true };
   const toc = await fetchBookSourceText(env, policy, input.url);
-  const chapters = extractWebBookChapters(toc.text, toc.url);
+  const chapters = extractWebBookChapters(toc.text, toc.url, WEBBOOK_CHAPTER_LIMIT).slice(0, WEBBOOK_CHAPTER_LIMIT);
   if (!chapters.length) {
     throw new AppError("book_source_empty_toc", "No chapter links were found on that page.", 422);
   }

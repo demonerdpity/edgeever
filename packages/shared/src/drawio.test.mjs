@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
+import { deflateRawSync } from "node:zlib";
 import {
   createEmptyDrawioDocument,
+  decompressDrawioXmlAsync,
   DEFAULT_DRAWIO_XML,
   DRAWIO_MARKER,
   DRAWIO_SVG_FILENAME,
   EMBEDDED_DRAWIO_SVG_FILENAME,
   extractDrawioTextsFromXml,
+  extractDrawioTextsFromXmlAsync,
   extractDrawioXmlFromSvg,
   getDrawioSummary,
   hasDrawioDocumentMarker,
@@ -112,5 +115,29 @@ describe("draw.io shared protocol and xmlsvg interop", () => {
       "Billing & Payments",
     ]);
     expect(extractDrawioTextsFromXml(DEFAULT_DRAWIO_XML)).toEqual([]);
+  });
+
+  test("decompresses deflate-raw base64 <diagram> payloads and extracts texts", async () => {
+    const innerModel = `<mxGraphModel dx="1000" dy="600"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="2" value="订单服务 &amp; 网关" vertex="1" parent="1"/><UserObject id="3" label="&lt;div&gt;支付中心&lt;br/&gt;v2&lt;/div&gt;"><mxCell vertex="1" parent="1"/></UserObject></root></mxGraphModel>`;
+    const compressedPayload = deflateRawSync(
+      Buffer.from(encodeURIComponent(innerModel), "utf8"),
+    ).toString("base64");
+    const compressedXml = `<mxfile host="EdgeEver"><diagram id="page-1" name="Page-1">${compressedPayload}</diagram></mxfile>`;
+
+    // Sync extractor sees no <mxCell> directly on compressed payload.
+    expect(extractDrawioTextsFromXml(compressedXml)).toEqual([]);
+
+    const decompressed = await decompressDrawioXmlAsync(compressedXml);
+    expect(decompressed).toContain('<mxCell id="2"');
+    expect(decompressed).toContain('value="订单服务 &amp; 网关"');
+
+    const texts = await extractDrawioTextsFromXmlAsync(compressedXml);
+    expect(texts).toEqual(["订单服务 & 网关", "支付中心 v2"]);
+
+    // Uncompressed XML and invalid base64 payloads remain safe.
+    expect(await decompressDrawioXmlAsync(DEFAULT_DRAWIO_XML)).toBe(DEFAULT_DRAWIO_XML);
+    const corrupted = `<mxfile><diagram id="bad">!!!not-compressed!!!</diagram></mxfile>`;
+    expect(await decompressDrawioXmlAsync(corrupted)).toBe(corrupted);
+    expect(await extractDrawioTextsFromXmlAsync(corrupted)).toEqual([]);
   });
 });

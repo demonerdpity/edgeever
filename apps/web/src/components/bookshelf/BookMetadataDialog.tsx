@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AuthenticatedImage } from "./AuthenticatedImage";
 
 export type BookMetadataDialogProps = {
   book: BookRecord | null;
@@ -171,7 +172,7 @@ export const BookMetadataDialog = ({
               </span>
               <div className="relative aspect-[2/3] w-28 overflow-hidden rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-sidebar)] shadow-sm">
                 {activeCoverSrc ? (
-                  <img
+                  <AuthenticatedImage
                     src={activeCoverSrc}
                     alt={trimmedTitle || book?.title || ""}
                     className="h-full w-full object-cover"

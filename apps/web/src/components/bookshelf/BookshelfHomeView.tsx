@@ -48,6 +48,7 @@ import {
 import { api } from "@/lib/api";
 import { removeBookTab } from "@/lib/editor-tabs-store";
 import { cn } from "@/lib/utils";
+import { AuthenticatedImage } from "./AuthenticatedImage";
 import { BookMetadataDialog } from "./BookMetadataDialog";
 import { BookSourcesDialog } from "./BookSourcesDialog";
 
@@ -176,7 +177,7 @@ const BookCoverThumb = ({
       )}
     >
       {coverSrc ? (
-        <img
+        <AuthenticatedImage
           src={coverSrc}
           alt={book.title}
           loading="lazy"

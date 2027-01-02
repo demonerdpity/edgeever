@@ -35,6 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isDesktopResourceRuntime, toDesktopResourceUrl } from "@/lib/desktop-resources";
+import { isLocalMemoId } from "@/lib/local-mirror";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { validateWhiteboardSceneBlob } from "@/lib/whiteboard-save";
 import type { EmbeddedDrawioPanelHandle } from "./EmbeddedDrawioPanel";
@@ -51,10 +52,32 @@ const EXPANDED_CANVAS_HEIGHT = 600;
 const isMobilePreviewViewport = () =>
   typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
 
-let autoOpenNextEmptyCanvas = false;
+type PendingAutoOpenRequest = {
+  kind: EmbeddedCanvasKind | null;
+  expiresAt: number;
+};
 
-export const requestAutoEditNextEmbeddedCanvas = () => {
-  autoOpenNextEmptyCanvas = true;
+const AUTO_OPEN_REQUEST_TTL_MS = 2_000;
+let pendingAutoOpenRequest: PendingAutoOpenRequest | null = null;
+
+export const requestAutoEditNextEmbeddedCanvas = (kind?: EmbeddedCanvasKind) => {
+  pendingAutoOpenRequest = {
+    kind: kind ?? null,
+    expiresAt: Date.now() + AUTO_OPEN_REQUEST_TTL_MS,
+  };
+};
+
+const consumeAutoOpenRequest = (kind: EmbeddedCanvasKind): boolean => {
+  if (!pendingAutoOpenRequest) return false;
+  if (Date.now() > pendingAutoOpenRequest.expiresAt) {
+    pendingAutoOpenRequest = null;
+    return false;
+  }
+  if (pendingAutoOpenRequest.kind && pendingAutoOpenRequest.kind !== kind) {
+    return false;
+  }
+  pendingAutoOpenRequest = null;
+  return true;
 };
 
 const kindIcon = (kind: EmbeddedCanvasKind) => {
@@ -116,20 +139,30 @@ export const EmbeddedCanvasCard = ({
   const canEditModalDiagram = editable && isModalDiagram && Boolean(repository);
   const canEditCurrent = canEditWhiteboard || canEditModalDiagram;
 
-  const [editing, setEditing] = useState(() => {
-    if (autoOpenNextEmptyCanvas && canEditCurrent && !attributes.resourceId && !attributes.previewResourceId) {
-      autoOpenNextEmptyCanvas = false;
-      return true;
+  const hasCheckedAutoOpenRef = useRef(false);
+  const [editing, setEditing] = useState(false);
+
+  useEffect(() => {
+    if (hasCheckedAutoOpenRef.current) return;
+    hasCheckedAutoOpenRef.current = true;
+    if (
+      canEditCurrent
+      && !attributes.resourceId
+      && !attributes.previewResourceId
+      && consumeAutoOpenRequest(attributes.kind)
+    ) {
+      setEditing(true);
     }
-    return false;
-  });
+    // Intentionally evaluated once per mounted embedded canvas node instance.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState(attributes.title);
   const [canvasHeight, setCanvasHeight] = useState<number>(attributes.height ?? DEFAULT_CANVAS_HEIGHT);
   const [loadingScene, setLoadingScene] = useState(false);
   const [sceneLoaded, setSceneLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [sceneDirty, setSceneDirty] = useState(false);
+  const sceneDirtyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedSceneBlob, setLoadedSceneBlob] = useState<Blob | null>(null);
   const [loadedSvgText, setLoadedSvgText] = useState<string | null>(null);
@@ -201,10 +234,14 @@ export const EmbeddedCanvasCard = ({
 
   const effectivePreviewSrc = localPreviewObjectUrl || directPreviewSrc;
 
+  const updateSceneDirty = useCallback((nextDirty: boolean) => {
+    sceneDirtyRef.current = nextDirty;
+  }, []);
+
   const beginEdit = useCallback(async () => {
     if (!canEditCurrent || !repository) return;
     setError(null);
-    setSceneDirty(false);
+    updateSceneDirty(false);
     setDraftTitle(attributes.title);
     setCanvasHeight(attributes.height ?? DEFAULT_CANVAS_HEIGHT);
     if (!attributes.resourceId) {
@@ -252,6 +289,7 @@ export const EmbeddedCanvasCard = ({
     isWhiteboard,
     repository,
     t,
+    updateSceneDirty,
   ]);
 
   useEffect(() => {
@@ -262,7 +300,7 @@ export const EmbeddedCanvasCard = ({
 
   const resetEditState = () => {
     setEditing(false);
-    setSceneDirty(false);
+    updateSceneDirty(false);
     setSceneLoaded(false);
     setLoadedSceneBlob(null);
     setLoadedSvgText(null);
@@ -300,7 +338,7 @@ export const EmbeddedCanvasCard = ({
           resetEditState();
           return;
         }
-        if (!sceneDirty && attributes.resourceId) {
+        if (!sceneDirtyRef.current && attributes.resourceId) {
           updateAttributes({
             title: trimmedTitle,
           } satisfies Partial<EmbeddedCanvasAttributes>);
@@ -310,6 +348,9 @@ export const EmbeddedCanvasCard = ({
         }
         if (!memoId) {
           throw new Error(t("embeddedCanvas.missingNote"));
+        }
+        if ((typeof navigator !== "undefined" && navigator.onLine === false) || isLocalMemoId(memoId)) {
+          throw new Error(t("whiteboard.offline"));
         }
         const svgFile = new File([snapshot.svgText], EMBEDDED_DRAWIO_SVG_FILENAME, {
           type: "image/svg+xml",
@@ -334,6 +375,16 @@ export const EmbeddedCanvasCard = ({
           resetEditState();
           return;
         }
+        if (!sceneDirtyRef.current) {
+          if (trimmedTitle !== attributes.title) {
+            updateAttributes({
+              title: trimmedTitle,
+            } satisfies Partial<EmbeddedCanvasAttributes>);
+          }
+          committed = true;
+          resetEditState();
+          return;
+        }
         const snapshot = await handle.captureSnapshot();
         if (snapshot.isEmpty) {
           updateAttributes({
@@ -347,16 +398,11 @@ export const EmbeddedCanvasCard = ({
           resetEditState();
           return;
         }
-        if (!sceneDirty && attributes.resourceId) {
-          updateAttributes({
-            title: trimmedTitle,
-          } satisfies Partial<EmbeddedCanvasAttributes>);
-          committed = true;
-          resetEditState();
-          return;
-        }
         if (!memoId) {
           throw new Error(t("embeddedCanvas.missingNote"));
+        }
+        if ((typeof navigator !== "undefined" && navigator.onLine === false) || isLocalMemoId(memoId)) {
+          throw new Error(t("whiteboard.offline"));
         }
         const sceneFile = new File([snapshot.sceneJson], EMBEDDED_MINDMAP_SCENE_FILENAME, {
           type: "application/json",
@@ -405,7 +451,7 @@ export const EmbeddedCanvasCard = ({
         return;
       }
 
-      if (!sceneDirty && attributes.resourceId) {
+      if (!sceneDirtyRef.current && attributes.resourceId) {
         updateAttributes({
           title: trimmedTitle,
           height: canvasHeight,
@@ -418,7 +464,7 @@ export const EmbeddedCanvasCard = ({
       if (!memoId) {
         throw new Error(t("embeddedCanvas.missingNote"));
       }
-      if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      if ((typeof navigator !== "undefined" && navigator.onLine === false) || isLocalMemoId(memoId)) {
         throw new Error(t("whiteboard.offline"));
       }
 
@@ -604,14 +650,14 @@ export const EmbeddedCanvasCard = ({
                     <EmbeddedDrawioPanel
                       ref={drawioHandleRef}
                       initialSvgText={loadedSvgText}
-                      onDirtyChange={setSceneDirty}
+                      onDirtyChange={updateSceneDirty}
                       onSaveRequested={handleModalSaveRequested}
                     />
                   ) : (
                     <EmbeddedMindMapPanel
                       ref={mindMapHandleRef}
                       initialSceneJson={loadedSceneJson}
-                      onDirtyChange={setSceneDirty}
+                      onDirtyChange={updateSceneDirty}
                       onSaveRequested={handleModalSaveRequested}
                     />
                   )}
@@ -847,7 +893,7 @@ export const EmbeddedCanvasCard = ({
               onReady={(handle) => {
                 excalidrawHandleRef.current = handle;
               }}
-              onSceneDirty={() => setSceneDirty(true)}
+              onSceneDirty={() => updateSceneDirty(true)}
             />
           </Suspense>
         ) : effectivePreviewSrc ? (

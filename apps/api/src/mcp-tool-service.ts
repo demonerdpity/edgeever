@@ -1,6 +1,11 @@
 import { CONNECTOR_MCP_TOOL_NAMES, callConnectorMcpTool } from "./mcp-connector-tools";
 import { scheduleSearchBackfillFromContext } from "./memo-search-index";
-import { hasPosterDocumentMarker, hasWhiteboardDocumentMarker } from "@edgeever/shared";
+import {
+  hasDrawioDocumentMarker,
+  hasMindMapDocumentMarker,
+  hasPosterDocumentMarker,
+  hasWhiteboardDocumentMarker,
+} from "@edgeever/shared";
 import {
   getTableSummary,
   hasDiagramDocumentMarker,
@@ -169,11 +174,13 @@ const includeAllMemoFormats = (format: unknown) => {
 };
 
 const projectMcpMemo = (memo: MemoSummary | MemoDetail) => {
-  if (!("contentMarkdown" in memo) || memo.poster || memo.whiteboard
+  if (!("contentMarkdown" in memo) || memo.poster || memo.whiteboard || memo.drawio || memo.mindmap
     || hasDiagramDocumentMarker(memo.contentMarkdown)
     || hasTableDocumentMarker(memo.contentMarkdown)
     || hasInfographicDocumentMarker(memo.contentMarkdown)
-    || hasWhiteboardDocumentMarker(memo.contentMarkdown)) {
+    || hasWhiteboardDocumentMarker(memo.contentMarkdown)
+    || hasDrawioDocumentMarker(memo.contentMarkdown)
+    || hasMindMapDocumentMarker(memo.contentMarkdown)) {
     return memo;
   }
   const { contentJson, contentText, ...markdownMemo } = memo;
@@ -441,6 +448,20 @@ export const callMcpTool = async (
           throw new AppError(
             "whiteboard_update_required",
             "Whiteboard content cannot be replaced through update_memo.",
+            400,
+          );
+        }
+        if (existing && hasDrawioDocumentMarker(existing.contentMarkdown)) {
+          throw new AppError(
+            "drawio_update_required",
+            "draw.io diagram content cannot be replaced through update_memo.",
+            400,
+          );
+        }
+        if (existing && hasMindMapDocumentMarker(existing.contentMarkdown)) {
+          throw new AppError(
+            "mindmap_update_required",
+            "Mind map content cannot be replaced through update_memo.",
             400,
           );
         }

@@ -420,7 +420,7 @@ export const BookReaderPane = ({
               onClick={onBackToShelf}
               title={t("bookshelf.back")}
               aria-label={t("bookshelf.back")}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
             >
               <ArrowLeft className="h-4 w-4" />
             </button>
@@ -433,19 +433,19 @@ export const BookReaderPane = ({
             aria-label={t("bookshelf.toc")}
             aria-pressed={sidebarOpen}
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
-              sidebarOpen && "bg-[var(--workspace-selection)] text-slate-900 dark:text-slate-100",
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900",
+              sidebarOpen && "bg-[var(--workspace-selection)] text-slate-900",
             )}
           >
             <PanelLeft className="h-4 w-4" />
           </button>
 
-          <h2 className="min-w-0 truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+          <h2 className="min-w-0 truncate text-sm font-medium text-slate-800">
             {book?.title ?? t("bookshelf.loadingBook")}
           </h2>
 
           {book ? (
-            <span className="shrink-0 rounded-md bg-[var(--workspace-memo-list)] px-1.5 py-0.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+            <span className="shrink-0 rounded-md bg-[var(--workspace-memo-list)] px-1.5 py-0.5 text-[11px] tabular-nums text-slate-500">
               {progressDisplay}%
             </span>
           ) : null}
@@ -460,7 +460,7 @@ export const BookReaderPane = ({
             aria-label={currentBookmark ? t("bookshelf.removeBookmark") : t("bookshelf.addBookmark")}
             aria-pressed={Boolean(currentBookmark)}
             className={cn(
-              "flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-40 dark:text-slate-400 dark:hover:text-slate-100",
+              "flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-40",
               currentBookmark && "text-amber-600 dark:text-amber-400",
             )}
           >
@@ -487,8 +487,8 @@ export const BookReaderPane = ({
             aria-label={t("bookshelf.searchInBook")}
             aria-pressed={searchOpen}
             className={cn(
-              "flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
-              searchOpen && "bg-[var(--workspace-selection)] text-slate-900 dark:text-slate-100",
+              "flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900",
+              searchOpen && "bg-[var(--workspace-selection)] text-slate-900",
             )}
           >
             <Search className="h-4 w-4" />
@@ -501,18 +501,18 @@ export const BookReaderPane = ({
                 type="button"
                 title={t("bookshelf.typography")}
                 aria-label={t("bookshelf.typography")}
-                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+                className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
               >
                 <Type className="h-4 w-4" />
               </button>
             </PopoverTrigger>
             <PopoverContent
               align="end"
-              className="w-72 border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-3 text-xs text-slate-700 dark:text-slate-200"
+              className="w-72 border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-3 text-xs text-slate-700"
             >
               <div className="space-y-3">
                 <div>
-                  <p className="mb-1.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  <p className="mb-1.5 text-[11px] font-medium text-slate-500">
                     {t("bookshelf.typography")}
                   </p>
                   <div className="grid grid-cols-3 gap-1 rounded-lg bg-[var(--workspace-memo-list)] p-1">
@@ -524,8 +524,8 @@ export const BookReaderPane = ({
                         className={cn(
                           "rounded-md px-2 py-1 text-[11px] transition",
                           preferences.layoutMode === opt.mode
-                            ? "bg-[var(--workspace-editor)] font-medium text-slate-900 shadow-xs dark:text-slate-100"
-                            : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
+                            ? "bg-[var(--workspace-editor)] font-medium text-slate-900 shadow-xs"
+                            : "text-slate-500 hover:text-slate-900",
                         )}
                       >
                         {opt.label}
@@ -559,7 +559,7 @@ export const BookReaderPane = ({
                     </div>
 
                     <div className="flex items-center justify-between gap-2 pt-0.5">
-                      <span className="text-slate-500 dark:text-slate-400">
+                      <span className="text-slate-500">
                         {Math.round(pdfZoom * 100)}%
                       </span>
                       <div className="flex items-center gap-1">
@@ -619,7 +619,7 @@ export const BookReaderPane = ({
                           onChange={(event) =>
                             writeBookReaderPreferences({ fontSize: Number(event.target.value) })
                           }
-                          className="h-1.5 flex-1 accent-slate-700 dark:accent-slate-300"
+                          className="h-1.5 flex-1 accent-slate-700"
                         />
                         <button
                           type="button"
@@ -650,7 +650,7 @@ export const BookReaderPane = ({
                         onChange={(event) =>
                           writeBookReaderPreferences({ lineHeight: Number(event.target.value) })
                         }
-                        className="h-1.5 w-full accent-slate-700 dark:accent-slate-300"
+                        className="h-1.5 w-full accent-slate-700"
                       />
                     </div>
 
@@ -670,7 +670,7 @@ export const BookReaderPane = ({
                         onChange={(event) =>
                           writeBookReaderPreferences({ contentWidth: Number(event.target.value) })
                         }
-                        className="h-1.5 w-full accent-slate-700 dark:accent-slate-300"
+                        className="h-1.5 w-full accent-slate-700"
                       />
                     </div>
                   </div>
@@ -689,7 +689,7 @@ export const BookReaderPane = ({
               "inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs transition",
               inSplitMode
                 ? "bg-amber-500/15 font-medium text-amber-900 hover:bg-amber-500/25 dark:bg-amber-400/20 dark:text-amber-200"
-                : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100",
+                : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900",
             )}
           >
             <Columns2 className="h-3.5 w-3.5 shrink-0" />
@@ -723,7 +723,7 @@ export const BookReaderPane = ({
               }
             }}
             placeholder={t("bookshelf.searchInBook")}
-            className="h-6 min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100"
+            className="h-6 min-w-0 flex-1 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
           />
           {searchQuery.trim() ? (
             <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
@@ -787,7 +787,7 @@ export const BookReaderPane = ({
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {loading ? (
-            <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+            <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>{t("bookshelf.loadingBook")}</span>
             </div>

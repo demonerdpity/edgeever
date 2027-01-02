@@ -561,18 +561,32 @@ export const WorkspaceRightPane = ({
                 </div>
               </div>
             ) : memoView === "quick" && !selection.selectedMemoId ? (
-              <QuickNotesBoard
-                memos={queries.memos}
-                totalCount={queries.totalMemoCount}
-                isLoading={queries.memosQuery.isLoading}
-                onOpenFull={quickNotes.onOpenFull}
-                onFloat={quickNotes.onFloat}
-                onPromote={quickNotes.onPromote}
-                onTogglePin={quickNotes.onTogglePin}
-                onCopy={quickNotes.onCopy}
-                onDelete={quickNotes.onDelete}
-                onOpenQuickCapture={quickNotes.onOpenQuickCapture}
-              />
+              <div className="flex h-full min-h-0 flex-col bg-[var(--workspace-editor)]">
+                {runtime.isDesktop ? (
+                  <EditorOpenTabsBar
+                    activeMemoId={null}
+                    activeTabId={null}
+                    onSelectWorkspaceTab={bookshelf.onSelectWorkspaceTab}
+                    onCloseWorkspaceTab={bookshelf.onCloseWorkspaceTab}
+                    showModeControls={false}
+                    borderPosition="bottom"
+                  />
+                ) : null}
+                <div className="min-h-0 flex-1 overflow-hidden">
+                  <QuickNotesBoard
+                    memos={queries.memos}
+                    totalCount={queries.totalMemoCount}
+                    isLoading={queries.memosQuery.isLoading}
+                    onOpenFull={quickNotes.onOpenFull}
+                    onFloat={quickNotes.onFloat}
+                    onPromote={quickNotes.onPromote}
+                    onTogglePin={quickNotes.onTogglePin}
+                    onCopy={quickNotes.onCopy}
+                    onDelete={quickNotes.onDelete}
+                    onOpenQuickCapture={quickNotes.onOpenQuickCapture}
+                  />
+                </div>
+              </div>
             ) : memoSelectionModeActive ? (
               <div className="flex h-full min-w-0 flex-col bg-transparent">
                 {memoSelectionActionBar}

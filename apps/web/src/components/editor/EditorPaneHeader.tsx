@@ -6,6 +6,8 @@ import {
   Check,
   ChevronLeft,
   CircleAlert,
+  FileCode2,
+  FileText,
   FolderInput,
   Globe,
   LoaderCircle,
@@ -151,6 +153,8 @@ export type EditorPaneHeaderProps = {
   isMobileViewport: boolean;
   /** Hidden kept-alive tabs keep their chrome but never render the tab strip. */
   isActiveTab?: boolean;
+  /** Compact single-row metadata bar when embedded inside book-note split view. */
+  embeddedInSplit?: boolean;
   editorView: EditorViewMode;
   showMagazineCover: boolean;
   showChapterNavigation: boolean;
@@ -308,6 +312,7 @@ export const EditorPaneHeader = ({
   useMobilePlainTextEditor,
   isMobileViewport,
   isActiveTab = true,
+  embeddedInSplit = false,
   editorView,
   showMagazineCover,
   showChapterNavigation,
@@ -400,56 +405,66 @@ export const EditorPaneHeader = ({
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
   const showQuickNoteActions = memo.isQuickNote === true && Boolean(onPromoteQuickNote || onFloatQuickNote);
+  const WrapperTag = embeddedInSplit ? "div" : "header";
+  const nextEmbeddedView: EditorViewMode = editorView === "markdown" ? "rich" : "markdown";
+  const nextEmbeddedViewLabel = t(
+    nextEmbeddedView === "markdown" ? "editorToolbar.markdown" : "editorToolbar.richText",
+  );
 
   return (
-    <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
-      <div className={MEMO_EDITOR_TOP_ROW_CLASS_NAME}>
+    <WrapperTag className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
+      <div className={embeddedInSplit ? "flex min-h-9 items-center justify-between gap-2 px-3 py-1" : MEMO_EDITOR_TOP_ROW_CLASS_NAME}>
         <div
           className={cn(
             "flex min-w-0 flex-1",
-            desktopFocusMode && (focusWidthLayout.constrainRow ? "mx-auto w-full max-w-[1400px]" : "mx-auto w-full"),
+            !embeddedInSplit && desktopFocusMode && (focusWidthLayout.constrainRow ? "mx-auto w-full max-w-[1400px]" : "mx-auto w-full"),
           )}
-          style={editorColumnMatchesArticle && editorScrollbarGutter > 0 ? { paddingRight: editorScrollbarGutter } : undefined}
+          style={!embeddedInSplit && editorColumnMatchesArticle && editorScrollbarGutter > 0 ? { paddingRight: editorScrollbarGutter } : undefined}
         >
           <div
-            ref={setHeaderTitleSlot}
+            ref={embeddedInSplit ? undefined : setHeaderTitleSlot}
             className={cn(
               "min-w-0 w-full",
-              isDesktopColumn && desktopFocusMode && "mx-auto",
+              !embeddedInSplit && isDesktopColumn && desktopFocusMode && "mx-auto",
             )}
-            style={{
+            style={embeddedInSplit ? undefined : {
               ...(isDesktopColumn && desktopFocusMode && focusContentMaxWidth !== "none"
                 ? { maxWidth: focusContentMaxWidth }
                 : {}),
               ...(titleStatusClearancePx > 0 ? { paddingRight: titleStatusClearancePx } : {}),
             }}
           >
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 px-4 sm:flex-nowrap">
-              <MemoEditorTopRowLeading
-                mobileBackButton={(
-                  <Button
-                    className="lg:hidden"
-                    size="icon"
-                    variant="ghost"
-                    title={hasUnsavedChanges && !readOnly ? t("editor.saveAndBack") : t("editor.backToList")}
-                    aria-label={hasUnsavedChanges && !readOnly ? t("editor.saveAndBack") : t("editor.backToList")}
-                    disabled={mobileDoneDisabled}
-                    onClick={onMobileBack}
-                  >
-                    <ChevronLeft className="h-4 w-4" />
-                  </Button>
-                )}
-                titleInput={(
-                  <MemoTitleInput
-                    ref={titleInputRef}
-                    className="w-full min-w-0 px-2"
-                    value={title}
-                    readOnly={effectiveReadOnly}
-                    onValueChange={onTitleChange}
-                    placeholder={t("common.untitledMemo")}
-                  />
-                )}
-              />
+            <div className={cn(
+              "flex min-w-0 items-center gap-x-2 gap-y-1",
+              embeddedInSplit ? "flex-nowrap" : "flex-wrap px-4 sm:flex-nowrap",
+            )}>
+              {!embeddedInSplit ? (
+                <MemoEditorTopRowLeading
+                  mobileBackButton={(
+                    <Button
+                      className="lg:hidden"
+                      size="icon"
+                      variant="ghost"
+                      title={hasUnsavedChanges && !readOnly ? t("editor.saveAndBack") : t("editor.backToList")}
+                      aria-label={hasUnsavedChanges && !readOnly ? t("editor.saveAndBack") : t("editor.backToList")}
+                      disabled={mobileDoneDisabled}
+                      onClick={onMobileBack}
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </Button>
+                  )}
+                  titleInput={(
+                    <MemoTitleInput
+                      ref={titleInputRef}
+                      className="w-full min-w-0 px-2"
+                      value={title}
+                      readOnly={effectiveReadOnly}
+                      onValueChange={onTitleChange}
+                      placeholder={t("common.untitledMemo")}
+                    />
+                  )}
+                />
+              ) : null}
               <MemoEditorMetadataRow
                 rowClassName={MEMO_EDITOR_METADATA_ROW_CLASS_NAME}
                 contentMarkdown={currentMarkdownForAi}
@@ -536,7 +551,12 @@ export const EditorPaneHeader = ({
           </div>
         </div>
 
-        <div ref={setHeaderStatusCluster} className="absolute right-1 top-0 flex h-full shrink-0 items-center gap-1 sm:right-2">
+        <div
+          ref={embeddedInSplit ? undefined : setHeaderStatusCluster}
+          className={embeddedInSplit
+            ? "flex shrink-0 items-center gap-1"
+            : "absolute right-1 top-0 flex h-full shrink-0 items-center gap-1 sm:right-2"}
+        >
           <div className="flex min-w-0 items-center gap-1.5">
             <span className="hidden shrink-0 whitespace-nowrap text-xs tabular-nums text-slate-400 sm:inline">
               {t("editor.characterCount", { count: characterCount })}
@@ -691,16 +711,39 @@ export const EditorPaneHeader = ({
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            <MemoEditorFocusModeButton
-              desktopFocusMode={desktopFocusMode}
-              onToggleDesktopFocusMode={onToggleDesktopFocusMode}
-            />
-            {desktopFocusMode && onChangeDesktopFocusWidth && (
-              <MemoEditorFocusWidthMenu
-                value={desktopFocusWidth}
-                onChange={onChangeDesktopFocusWidth}
-              />
-            )}
+            {embeddedInSplit && !readOnly && !useMobilePlainTextEditor ? (
+              <IconTooltip label={nextEmbeddedViewLabel}>
+                <Button
+                  className="h-7 w-7 text-slate-500 hover:bg-[var(--workspace-hover)] hover:text-slate-900"
+                  size="icon"
+                  variant="ghost"
+                  type="button"
+                  aria-label={nextEmbeddedViewLabel}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => onSelectEditorView(nextEmbeddedView)}
+                >
+                  {nextEmbeddedView === "markdown" ? (
+                    <FileCode2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                </Button>
+              </IconTooltip>
+            ) : null}
+            {!embeddedInSplit ? (
+              <>
+                <MemoEditorFocusModeButton
+                  desktopFocusMode={desktopFocusMode}
+                  onToggleDesktopFocusMode={onToggleDesktopFocusMode}
+                />
+                {desktopFocusMode && onChangeDesktopFocusWidth && (
+                  <MemoEditorFocusWidthMenu
+                    value={desktopFocusWidth}
+                    onChange={onChangeDesktopFocusWidth}
+                  />
+                )}
+              </>
+            ) : null}
             {!readOnly && editorColumnWidth >= 960 && (!mobileEditingActive || isMemoShared) && (
               <IconTooltip label={t(isLocalMemoId(memo.id) ? "sharing.afterSync" : isMemoShared ? "sharing.manage" : "sharing.action")}>
                 <Button
@@ -927,7 +970,7 @@ export const EditorPaneHeader = ({
           isActiveTab={isActiveTab}
         />
       )}
-      {!isMobileViewport && (
+      {!isMobileViewport && !embeddedInSplit && (
         <EditorOpenTabsBar
           activeMemoId={memo.id}
           activeTabId={activeWorkspaceTabId}
@@ -1002,6 +1045,6 @@ export const EditorPaneHeader = ({
         onCopyDraft={onCopyLocalDraft}
         onRetry={onRetrySave}
       />
-    </header>
+    </WrapperTag>
   );
 };

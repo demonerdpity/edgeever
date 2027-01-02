@@ -221,29 +221,47 @@ export const BookSelectionMenu = ({
     return () => window.cancelAnimationFrame(frame);
   }, [thoughtOpen]);
 
+  const hasActiveTarget = Boolean(activeTarget);
+  const targetLeft = activeTarget?.rect.left;
+  const targetTop = activeTarget?.rect.top;
+  const targetRight = activeTarget?.rect.right;
+  const targetBottom = activeTarget?.rect.bottom;
+
   useLayoutEffect(() => {
-    if (!activeTarget || !menuRef.current) return;
+    if (
+      !hasActiveTarget ||
+      !menuRef.current ||
+      targetLeft === undefined ||
+      targetTop === undefined ||
+      targetRight === undefined ||
+      targetBottom === undefined
+    ) {
+      return;
+    }
     const menuRect = menuRef.current.getBoundingClientRect();
-    const { rect } = activeTarget;
-    const anchorCenterX = (rect.left + rect.right) / 2;
+    const anchorCenterX = (targetLeft + targetRight) / 2;
 
     const maxLeft = Math.max(VIEWPORT_MARGIN, window.innerWidth - menuRect.width - VIEWPORT_MARGIN);
     const left = Math.min(maxLeft, Math.max(VIEWPORT_MARGIN, anchorCenterX - menuRect.width / 2));
 
-    let top = rect.top - menuRect.height - ANCHOR_GAP;
+    let top = targetTop - menuRect.height - ANCHOR_GAP;
     if (top < VIEWPORT_MARGIN) {
       top = Math.min(
         window.innerHeight - menuRect.height - VIEWPORT_MARGIN,
-        rect.bottom + ANCHOR_GAP,
+        targetBottom + ANCHOR_GAP,
       );
     }
     top = Math.max(VIEWPORT_MARGIN, top);
 
-    setCoords({ left: Math.round(left), top: Math.round(top) });
-  }, [activeTarget, thoughtOpen]);
+    const nextLeft = Math.round(left);
+    const nextTop = Math.round(top);
+    setCoords((prev) =>
+      prev.left === nextLeft && prev.top === nextTop ? prev : { left: nextLeft, top: nextTop },
+    );
+  }, [hasActiveTarget, targetLeft, targetTop, targetRight, targetBottom, thoughtOpen]);
 
   useEffect(() => {
-    if (!activeTarget) return;
+    if (!hasActiveTarget) return;
     const handlePointerDown = (event: MouseEvent) => {
       if (menuRef.current?.contains(event.target as Node)) return;
       onClose();
@@ -260,7 +278,7 @@ export const BookSelectionMenu = ({
       window.removeEventListener("mousedown", handlePointerDown, true);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [activeTarget, onClose]);
+  }, [hasActiveTarget, onClose]);
 
   if (!activeTarget || typeof document === "undefined") return null;
 
@@ -392,7 +410,7 @@ export const BookSelectionMenu = ({
       style={{ left: coords.left, top: coords.top }}
       onMouseDown={preventSelectionLoss}
       className={cn(
-        "fixed z-50 max-w-[min(calc(100vw-1.5rem),28rem)] rounded-xl border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-1.5 text-slate-800 shadow-[0_10px_30px_rgba(30,24,18,0.14),0_2px_6px_rgba(30,24,18,0.06)] backdrop-blur-sm dark:text-slate-100 dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)]",
+        "fixed z-50 max-w-[min(calc(100vw-1.5rem),28rem)] rounded-xl border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-1.5 text-slate-800 shadow-[0_10px_30px_rgba(30,24,18,0.14),0_2px_6px_rgba(30,24,18,0.06)] backdrop-blur-sm dark:shadow-[0_12px_32px_rgba(0,0,0,0.5)]",
       )}
     >
       <div className="flex flex-wrap items-center gap-1">
@@ -422,8 +440,8 @@ export const BookSelectionMenu = ({
                 title={kindLabel(kind)}
                 onClick={() => void handleSelectKind(kind)}
                 className={cn(
-                  "flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
-                  active && "bg-[var(--workspace-selection)] text-slate-900 dark:text-slate-100",
+                  "flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900",
+                  active && "bg-[var(--workspace-selection)] text-slate-900",
                 )}
               >
                 <Icon className="h-3.5 w-3.5" />
@@ -466,8 +484,8 @@ export const BookSelectionMenu = ({
           aria-expanded={thoughtOpen}
           title={t("bookshelf.addThought")}
           className={cn(
-            "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100",
-            thoughtOpen && "bg-[var(--workspace-selection)] text-slate-900 dark:text-slate-100",
+            "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-slate-600 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900",
+            thoughtOpen && "bg-[var(--workspace-selection)] text-slate-900",
           )}
         >
           <MessageSquarePlus className="h-3.5 w-3.5 shrink-0" />
@@ -479,7 +497,7 @@ export const BookSelectionMenu = ({
           onClick={() => void handleCopy()}
           title={copied ? t("common.copied") : t("editor.resourceActions.copy")}
           aria-label={copied ? t("common.copied") : t("editor.resourceActions.copy")}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
         >
           {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
         </button>
@@ -491,7 +509,7 @@ export const BookSelectionMenu = ({
             onClick={() => void handleDelete()}
             title={t("bookshelf.removeAnnotation")}
             aria-label={t("bookshelf.removeAnnotation")}
-            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:text-slate-300 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>
@@ -507,13 +525,13 @@ export const BookSelectionMenu = ({
             onChange={(event) => setThoughtDraft(event.target.value)}
             onKeyDown={handleThoughtKeyDown}
             placeholder={t("bookshelf.thoughtPlaceholder")}
-            className="w-full resize-none rounded-lg border border-[var(--workspace-divider)] bg-transparent px-2.5 py-1.5 text-xs leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 focus:border-slate-400 dark:text-slate-100 dark:placeholder:text-slate-500"
+            className="w-full resize-none rounded-lg border border-[var(--workspace-divider)] bg-transparent px-2.5 py-1.5 text-xs leading-relaxed text-slate-800 outline-none placeholder:text-slate-400 focus:border-slate-400"
           />
           <div className="mt-1.5 flex items-center justify-end gap-1.5">
             <button
               type="button"
               onClick={() => setThoughtOpen(false)}
-              className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+              className="inline-flex h-6 items-center gap-1 rounded-md px-2 text-xs text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800"
             >
               <X className="h-3 w-3" />
               <span>{t("common.cancel")}</span>
@@ -522,7 +540,7 @@ export const BookSelectionMenu = ({
               type="button"
               disabled={saving}
               onClick={() => void handleSaveThought()}
-              className="inline-flex h-6 items-center rounded-md bg-slate-900 px-2.5 text-xs font-medium text-white transition hover:bg-slate-700 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200"
+              className="inline-flex h-6 items-center rounded-md bg-[var(--brand-green)] px-2.5 text-xs font-medium text-white transition hover:opacity-90 disabled:opacity-50"
             >
               {t("bookshelf.saveThought")}
             </button>

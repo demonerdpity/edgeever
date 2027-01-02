@@ -362,6 +362,7 @@ export const WorkspaceEditorSurface = ({
       || previous.updatedAt !== openRichEditorMemo.updatedAt
       || previous.title !== openRichEditorMemo.title
       || previous.notebookId !== openRichEditorMemo.notebookId
+      || Boolean(previous.isQuickNote) !== Boolean(openRichEditorMemo.isQuickNote)
       || previous.contentMarkdown !== openRichEditorMemo.contentMarkdown
       || previous.tags.length !== openRichEditorMemo.tags.length
       || previous.tags.some((tag, index) => tag !== openRichEditorMemo.tags[index])
@@ -478,15 +479,27 @@ export const WorkspaceEditorSurface = ({
   const activateTabMemoSynchronously = (memoId: string) => {
     const cached = cachedTabMemosRef.current.get(memoId);
     if (cached) {
+      const tabMeta = noteTabs.find((tab) => tab.memoId === memoId);
+      const effectiveIsQuickNote = tabMeta?.isQuickNote !== undefined
+        ? Boolean(tabMeta.isQuickNote)
+        : Boolean(cached.isQuickNote);
+      const effectiveNotebookId = tabMeta?.notebookId ?? cached.notebookId;
+      if (effectiveIsQuickNote !== Boolean(cached.isQuickNote) || effectiveNotebookId !== cached.notebookId) {
+        cachedTabMemosRef.current.set(memoId, {
+          ...cached,
+          isQuickNote: effectiveIsQuickNote,
+          notebookId: effectiveNotebookId ?? cached.notebookId,
+        });
+      }
       openOrActivateEditorTab({
         memoId: cached.id,
-        title: cached.title ?? "",
-        notebookId: cached.notebookId,
-        isQuickNote: Boolean(cached.isQuickNote),
+        title: tabMeta?.title ?? cached.title ?? "",
+        notebookId: effectiveNotebookId,
+        isQuickNote: effectiveIsQuickNote,
       });
       // A quick note must stay in the quick-notes view; a note opens in its notebook.
-      if (cached.isQuickNote) onOpenQuickNoteTab(cached.id);
-      else onOpenPluginNote(cached.id, cached.notebookId ?? "");
+      if (effectiveIsQuickNote) onOpenQuickNoteTab(cached.id);
+      else onOpenPluginNote(cached.id, effectiveNotebookId ?? "");
       return;
     }
     void onOpenLinkedMemo(memoId);

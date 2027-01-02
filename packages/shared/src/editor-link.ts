@@ -1,5 +1,48 @@
-import Link from "@tiptap/extension-link";
+import Link, { isAllowedUri as tiptapIsAllowedUri, type LinkOptions } from "@tiptap/extension-link";
 import { EMPTY_EXTERNAL_LINK_NODE_TYPE } from "./empty-external-link";
+
+const BLOCKED_LINK_PROTOCOL_REGEX = /^(?:javascript|data|vbscript):/i;
+const ALLOWED_EDGEEVER_PROTOCOLS = ["edgeever-book", "edgeever-resource"] as const;
+
+function stripWhitespaceAndControls(value: string): string {
+  let result = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (
+      code <= 0x20 ||
+      code === 0x00a0 ||
+      code === 0x1680 ||
+      code === 0x180e ||
+      (code >= 0x2000 && code <= 0x2029) ||
+      code === 0x205f ||
+      code === 0x3000
+    ) {
+      continue;
+    }
+    result += value[i];
+  }
+  return result;
+}
+
+export function isAllowedEdgeEverLinkUri(
+  url: string | null | undefined,
+  ctx?: {
+    defaultValidate?: (value: string) => boolean;
+    protocols?: LinkOptions["protocols"];
+  },
+): boolean {
+  if (!url) return false;
+  const normalized = stripWhitespaceAndControls(url);
+  if (!normalized) return false;
+  if (BLOCKED_LINK_PROTOCOL_REGEX.test(normalized)) return false;
+  if (/^edgeever-book:\/\//i.test(normalized)) return true;
+  if (/^edgeever-resource:\/\//i.test(normalized)) return true;
+  if (normalized.startsWith("#memo=")) return true;
+  if (ctx?.defaultValidate) {
+    return ctx.defaultValidate(url);
+  }
+  return Boolean(tiptapIsAllowedUri(url, ctx?.protocols ?? [...ALLOWED_EDGEEVER_PROTOCOLS]));
+}
 
 // Linkify accepts Unicode hostnames, so adjacent prose can become part of a
 // bare ASCII domain. Keep internationalized URLs available via explicit schemes
@@ -17,6 +60,21 @@ function bareDomainProseLength(text: string): number {
  */
 export const EdgeEverLink = Link.extend({
   inclusive: false,
+  addOptions() {
+    const parentOptions = this.parent?.();
+    const existingProtocols = parentOptions?.protocols ?? [];
+    const protocols = [
+      ...existingProtocols,
+      ...ALLOWED_EDGEEVER_PROTOCOLS.filter(
+        (scheme) => !existingProtocols.some((p) => (typeof p === "string" ? p : p.scheme) === scheme),
+      ),
+    ];
+    return {
+      ...(parentOptions as LinkOptions),
+      protocols,
+      isAllowedUri: (url, ctx) => isAllowedEdgeEverLinkUri(url, ctx),
+    };
+  },
   addPasteRules() {
     const rules = this.parent?.() ?? [];
     for (const rule of rules) {

@@ -12,6 +12,7 @@ import {
   type BookSourceKind,
   type BookSourceRecord,
 } from "@edgeever/shared";
+import { AppConfirmDialog } from "@/components/dialogs/ConfirmDialogs";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -19,6 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { AuthenticatedImage } from "./AuthenticatedImage";
 
 export type BookSourcesDialogProps = {
   open: boolean;
@@ -71,7 +73,7 @@ const SourceEntryCover = ({
   }
 
   return (
-    <img
+    <AuthenticatedImage
       src={api.getBookSourceProxyImageUrl(coverUrl, sourceId)}
       alt={title}
       loading="lazy"
@@ -119,6 +121,7 @@ export const BookSourcesDialog = ({ open, onOpenChange, onOpenBook }: BookSource
   } | null>(null);
 
   const [deletingSourceId, setDeletingSourceId] = useState<string | null>(null);
+  const [pendingDeleteSource, setPendingDeleteSource] = useState<BookSourceRecord | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: ["book-sources"],
@@ -407,7 +410,7 @@ export const BookSourcesDialog = ({ open, onOpenChange, onOpenBook }: BookSource
                               disabled={deletingSourceId === source.id}
                               aria-label={t("common.delete")}
                               title={t("common.delete")}
-                              onClick={() => void handleDeleteSource(source)}
+                              onClick={() => setPendingDeleteSource(source)}
                               className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-slate-400 opacity-0 transition-opacity hover:bg-rose-50 hover:text-rose-600 group-hover:opacity-100 focus-visible:opacity-100"
                             >
                               <Trash2 className="h-3 w-3" aria-hidden="true" />
@@ -860,6 +863,23 @@ export const BookSourcesDialog = ({ open, onOpenChange, onOpenBook }: BookSource
           </div>
         </div>
       </DialogContent>
+
+      {pendingDeleteSource ? (
+        <AppConfirmDialog
+          title={t("common.delete")}
+          description={`${pendingDeleteSource.name} (${pendingDeleteSource.url})`}
+          confirmLabel={t("common.delete")}
+          tone="danger"
+          isWorking={deletingSourceId === pendingDeleteSource.id}
+          onCancel={() => {
+            if (!deletingSourceId) setPendingDeleteSource(null);
+          }}
+          onConfirm={() => {
+            const target = pendingDeleteSource;
+            void handleDeleteSource(target).finally(() => setPendingDeleteSource(null));
+          }}
+        />
+      ) : null}
     </Dialog>
   );
 };

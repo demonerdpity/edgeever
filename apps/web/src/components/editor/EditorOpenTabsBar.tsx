@@ -35,7 +35,7 @@ export type EditorOpenTabsBarProps = {
 };
 
 const MODE_BUTTON_CLASS_NAME =
-  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-slate-500 transition-colors hover:bg-[var(--workspace-hover)] hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-40 dark:text-slate-400 dark:hover:text-slate-200";
+  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-slate-500 transition-colors hover:bg-[var(--workspace-hover)] hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-300 disabled:cursor-not-allowed disabled:opacity-40";
 
 /**
  * Desktop row 2: the open notes as a Zed-style horizontal tab strip, with the
@@ -186,8 +186,8 @@ const EditorOpenTabsBarContent = ({
               className={cn(
                 "group relative flex h-7 shrink-0 items-center rounded-[6px] transition-colors",
                 active
-                  ? "bg-[var(--workspace-sidebar-selection)] font-medium text-slate-900 dark:text-slate-100"
-                  : "text-slate-500 hover:bg-[var(--workspace-hover)] hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200",
+                  ? "bg-[var(--workspace-sidebar-selection)] font-medium text-slate-900"
+                  : "text-slate-500 hover:bg-[var(--workspace-hover)] hover:text-slate-800",
               )}
             >
               <button

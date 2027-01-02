@@ -182,6 +182,7 @@ export function useWorkspaceShortcutsAndBack({
   const doubleTapTrackerRef = useRef(createDoubleTapTracker());
   // Tab keeps its own counter so Double Shift and Double Tab never share a tap.
   const doubleTabTrackerRef = useRef(createDoubleTapTracker());
+  const preTabActiveElementRef = useRef<Element | null>(null);
 
   useEffect(() => {
     const syncModifierFromPointer = (event: MouseEvent | PointerEvent) => {
@@ -224,12 +225,14 @@ export function useWorkspaceShortcutsAndBack({
       setMultiSelectKeyDown(false);
       resetDoubleTapTracker(doubleTapTrackerRef.current);
       resetDoubleTapTracker(doubleTabTrackerRef.current);
+      preTabActiveElementRef.current = null;
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "visible") {
         setMultiSelectKeyDown(false);
         resetDoubleTapTracker(doubleTapTrackerRef.current);
         resetDoubleTapTracker(doubleTabTrackerRef.current);
+        preTabActiveElementRef.current = null;
       }
     };
 
@@ -477,10 +480,9 @@ export function useWorkspaceShortcutsAndBack({
       const targetElement = event.target instanceof Element ? event.target : null;
       const isEditorTextTarget = Boolean(targetElement?.closest(".ProseMirror, .edgeever-markdown-source-editor"));
 
-      const transientLayerOpen = Boolean(
+      const modalDialogOpen = Boolean(
         appNoticeDialog ||
           pendingCatalogTrustPluginIds.length > 0 ||
-          rightView !== "editor" ||
           memoDeleteConfirmation ||
           emptyTrashConfirmationOpen ||
           mobileNotebookPickerOpen ||
@@ -491,9 +493,11 @@ export function useWorkspaceShortcutsAndBack({
           quickCaptureOpen,
       );
 
+      const transientLayerOpen = Boolean(modalDialogOpen || rightView !== "editor");
+
       if (action === "openQuickCapture") {
         event.preventDefault();
-        if (event.repeat || event.isComposing || transientLayerOpen) {
+        if (event.repeat || event.isComposing || modalDialogOpen) {
           return;
         }
         onOpenQuickCapture();
@@ -674,6 +678,7 @@ export function useWorkspaceShortcutsAndBack({
       const tracker = doubleTabTrackerRef.current;
       if (event.key !== "Tab") {
         // Any other key restarts the count, exactly like Double Shift.
+        preTabActiveElementRef.current = null;
         handleDoubleTapKeyboardEvent(tracker, toDoubleTapEvent(event, "keydown"), {
           key: "Tab",
           intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
@@ -688,7 +693,6 @@ export function useWorkspaceShortcutsAndBack({
       const blocked = quickCaptureOpen
         || appNoticeDialog
         || pendingCatalogTrustPluginIds.length > 0
-        || rightView !== "editor"
         || memoDeleteConfirmation
         || emptyTrashConfirmationOpen
         || mobileNotebookPickerOpen
@@ -698,17 +702,30 @@ export function useWorkspaceShortcutsAndBack({
         || quickSwitcherOpen;
 
       if (blocked || event.repeat || event.isComposing || event.keyCode === 229
-        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
-        || isIgnoredTabTarget(event.target)) {
+        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) {
         resetDoubleTapTracker(tracker);
+        preTabActiveElementRef.current = null;
+        return;
+      }
+
+      const hasPendingFirstTap = tracker.lastTapAt !== null
+        && event.timeStamp - tracker.lastTapAt <= QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS;
+      const escapedFocusFromFirstTab = hasPendingFirstTap
+        && event.target !== preTabActiveElementRef.current;
+      const targetIgnored = isIgnoredTabTarget(event.target);
+
+      if (targetIgnored && !escapedFocusFromFirstTab) {
+        resetDoubleTapTracker(tracker);
+        preTabActiveElementRef.current = null;
         return;
       }
 
       const editorElement = event.target instanceof Element ? event.target.closest(".ProseMirror") : null;
-      if (editorElement) {
+      if (editorElement && !escapedFocusFromFirstTab) {
         // The body only opens capture when the preference allows it.
         if (!readQuickCaptureDoubleTabInEditorPreference() || isSelectionInIndentedBlock()) {
           resetDoubleTapTracker(tracker);
+          preTabActiveElementRef.current = null;
           return;
         }
       }
@@ -717,12 +734,31 @@ export function useWorkspaceShortcutsAndBack({
         key: "Tab",
         intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
       })) {
+        preTabActiveElementRef.current = event.target instanceof Element
+          ? event.target
+          : document.activeElement;
         return;
       }
 
       event.preventDefault();
       event.stopPropagation();
-      if (editorElement) window.dispatchEvent(new Event(QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT));
+      const previousActiveElement = preTabActiveElementRef.current;
+      preTabActiveElementRef.current = null;
+      if (escapedFocusFromFirstTab) {
+        if (event.target instanceof HTMLElement) {
+          event.target.blur();
+        }
+        if (
+          previousActiveElement instanceof HTMLElement
+          && previousActiveElement.isConnected
+          && previousActiveElement !== event.target
+        ) {
+          previousActiveElement.focus({ preventScroll: true });
+        }
+      }
+      if (editorElement && !escapedFocusFromFirstTab) {
+        window.dispatchEvent(new Event(QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT));
+      }
       onOpenQuickCapture();
     };
 

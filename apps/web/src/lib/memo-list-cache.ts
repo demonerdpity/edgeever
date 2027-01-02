@@ -33,23 +33,32 @@ const memoMatchesStaticListConstraints = (memo: MemoSummary, queryKey: readonly 
   const notebookIds = Array.isArray(queryKey[6]) ? queryKey[6] : [];
   const tag = typeof queryKey[7] === "string" ? queryKey[7].trim().toLocaleLowerCase() : "";
   const excludedIds = queryKey[9];
-  if (queryKey[8] === "all-notes" && Array.isArray(excludedIds) && excludedIds.includes(memo.notebookId)) return false;
   if (view === "shared") {
     return false;
   }
-  const memoView = view === "trash" ? "trash" : "notebook";
 
-  if ((memoView === "trash") !== memo.isDeleted) {
-    return false;
-  }
-
-  if (
-    memoView === "notebook" &&
-    typeof notebookId === "string" &&
-    notebookId &&
-    !(notebookIds.length > 0 ? notebookIds.includes(memo.notebookId) : memo.notebookId === notebookId)
-  ) {
-    return false;
+  if (view === "trash") {
+    if (!memo.isDeleted) {
+      return false;
+    }
+  } else if (view === "quick") {
+    if (memo.isDeleted || !memo.isQuickNote) {
+      return false;
+    }
+  } else {
+    if (memo.isDeleted || memo.isQuickNote) {
+      return false;
+    }
+    if (queryKey[8] === "all-notes" && Array.isArray(excludedIds) && excludedIds.includes(memo.notebookId)) {
+      return false;
+    }
+    if (
+      typeof notebookId === "string" &&
+      notebookId &&
+      !(notebookIds.length > 0 ? notebookIds.includes(memo.notebookId) : memo.notebookId === notebookId)
+    ) {
+      return false;
+    }
   }
 
   if (tag && !memo.tags.some((memoTag) => memoTag.toLocaleLowerCase() === tag)) {

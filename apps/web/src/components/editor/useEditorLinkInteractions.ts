@@ -315,7 +315,7 @@ export function useEditorLinkInteractions({
     if (!isEditorReady(editor) || effectiveReadOnly || useMarkdownSourceEditor || useMobilePlainTextEditor) {
       return;
     }
-    requestAutoEditNextEmbeddedCanvas();
+    requestAutoEditNextEmbeddedCanvas(kind);
     editor
       .chain()
       .focus()

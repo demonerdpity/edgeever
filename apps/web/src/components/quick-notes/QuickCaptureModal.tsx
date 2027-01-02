@@ -18,6 +18,8 @@ import { createEdgeEverMathematics } from "@edgeever/shared/mathematics";
 import { NEW_IMAGE_WIDTH_PERCENT } from "@edgeever/shared/image-display";
 import { Button } from "@/components/ui/button";
 import { codeBlockLowlight, EdgeEverCodeBlock } from "@/lib/code-block";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { applyPlainTextTab } from "@/lib/editor-shortcuts";
 import { cn } from "@/lib/utils";
 import { compressImageForUpload } from "@/lib/image-compression";
 import {
@@ -47,7 +49,12 @@ import {
   shouldOpenInDocContextMenu,
 } from "@/components/editor/EditorInDocActionMenu";
 import { useAiBubbleMenu } from "@/components/editor/useAiBubbleMenu";
-import { createSlashCommandExtension, type SlashCommandLabels } from "@/components/editor/SlashCommandMenu";
+import { captureRichImageSelection, selectionToMarkdown } from "@/components/editor/note-image-selection";
+import {
+  createSlashCommandExtension,
+  type SlashCommandId,
+  type SlashCommandLabels,
+} from "@/components/editor/SlashCommandMenu";
 import { deriveQuickNoteTitle } from "./PromoteQuickNoteDialog";
 
 export type QuickCaptureModalProps = {
@@ -64,6 +71,19 @@ const DRAFT_WRITE_DELAY_MS = 400;
 const isImageFile = (file: File) => file.type.startsWith("image/");
 
 const noop = () => {};
+
+const QUICK_CAPTURE_DISABLED_SLASH_COMMANDS: ReadonlySet<SlashCommandId> = new Set([
+  "ai",
+  "voice-recording",
+  "external-link",
+  "note-link",
+  "bookmark-card",
+  "inline-math",
+  "block-math",
+  "embedded-whiteboard",
+  "embedded-drawio",
+  "embedded-mindmap",
+]);
 
 const buildSlashCommandLabels = (t: TFunction): SlashCommandLabels => ({
   menu: t("slashMenu.menu"),
@@ -119,7 +139,8 @@ const QuickCaptureDialog = ({
   imageCompressionEnabled,
   onSaved,
 }: Omit<QuickCaptureModalProps, "open">) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
   const initialDraft = useMemo(() => readQuickCaptureDraft(), []);
   const [draftRestored, setDraftRestored] = useState(() =>
     Boolean(initialDraft && (hasMeaningfulQuickCaptureContent(initialDraft.contentJson) || initialDraft.draftMemoId))
@@ -127,6 +148,7 @@ const QuickCaptureDialog = ({
   const [hasContent, setHasContent] = useState(() => hasMeaningfulQuickCaptureContent(initialDraft?.contentJson));
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(0);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const draftMemoIdRef = useRef<string | null>(initialDraft?.draftMemoId ?? null);
   const draftMemoPromiseRef = useRef<Promise<string | null> | null>(null);
   const draftWriteTimerRef = useRef<number | null>(null);
@@ -154,6 +176,7 @@ const QuickCaptureDialog = ({
       insertEmbeddedMindMap: noop,
     },
     getLabels: () => slashCommandLabelsRef.current,
+    disabledIds: QUICK_CAPTURE_DISABLED_SLASH_COMMANDS,
   }), []);
   const aiBubbleMenu = useAiBubbleMenu();
 
@@ -197,6 +220,13 @@ const QuickCaptureDialog = ({
       attributes: {
         class: "edgeever-note-rich-editor prose prose-slate max-w-none min-h-[160px] focus:outline-none",
       },
+      handleKeyDown: (view, event) => {
+        if (event.key === "Tab" && applyPlainTextTab(view.state, view.dispatch, event.shiftKey)) {
+          event.preventDefault();
+          return true;
+        }
+        return false;
+      },
       handlePaste: (_view, event) => {
         const files = getResourceFilesFromDataTransfer(event.clipboardData).filter(isImageFile);
         if (files.length === 0) return false;
@@ -210,6 +240,7 @@ const QuickCaptureDialog = ({
       }),
     },
     onUpdate: ({ editor: activeEditor }) => {
+      setErrorMessage(null);
       setHasContent(hasMeaningfulQuickCaptureContent(activeEditor.getJSON()));
       if (draftWriteTimerRef.current !== null) window.clearTimeout(draftWriteTimerRef.current);
       draftWriteTimerRef.current = window.setTimeout(() => {
@@ -254,10 +285,16 @@ const QuickCaptureDialog = ({
     const images = files.filter(isImageFile);
     if (images.length === 0 || !editor) return false;
     const insertionTarget = target ?? getResourceInsertionTarget(editor.state.selection);
+    const createdShellInThisCall = !draftMemoIdRef.current;
+    setErrorMessage(null);
     setUploading((count) => count + 1);
+    let memoId: string | null = null;
     try {
-      const memoId = await ensureDraftMemo();
-      if (!memoId) return false;
+      memoId = await ensureDraftMemo();
+      if (!memoId) {
+        setErrorMessage(isZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again.");
+        return false;
+      }
       const nodes: TiptapNode[] = [];
       for (const file of images) {
         const uploadFile = imageCompressionEnabled ? (await compressImageForUpload(file)).file : file;
@@ -277,12 +314,28 @@ const QuickCaptureDialog = ({
       return true;
     } catch (error) {
       console.error("Failed to upload the quick capture image", error);
+      if (createdShellInThisCall && memoId && !hasMeaningfulQuickCaptureContent(editor.getJSON())) {
+        draftMemoIdRef.current = null;
+        void repository.deleteMemo(memoId, true).catch(() => undefined);
+      }
+      setErrorMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : (isZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again."),
+      );
       return false;
     } finally {
       setUploading((count) => Math.max(0, count - 1));
     }
   };
   uploadFilesRef.current = uploadFiles;
+
+  const handleCopySelectedMarkdown = useCallback(() => {
+    if (!editor) return;
+    const markdown = selectionToMarkdown(captureRichImageSelection(editor));
+    if (!markdown) return;
+    void copyTextToClipboard(markdown);
+  }, [editor]);
 
   const requestClose = useCallback(() => {
     if (!editor || saving) return;
@@ -304,6 +357,7 @@ const QuickCaptureDialog = ({
     draftMemoIdRef.current = null;
     clearQuickCaptureDraft();
     setDraftRestored(false);
+    setErrorMessage(null);
     editor?.commands.clearContent();
     setHasContent(false);
     if (draftMemoId) {
@@ -319,6 +373,7 @@ const QuickCaptureDialog = ({
     const contentMarkdown = docToMarkdown(contentJson);
     const title = deriveQuickNoteTitle(contentMarkdown);
     const tags = extractQuickCaptureTags(contentMarkdown);
+    setErrorMessage(null);
     setSaving(true);
     try {
       let savedMemo: MemoDetail;
@@ -337,7 +392,10 @@ const QuickCaptureDialog = ({
         });
         savedMemo = updated;
       } else {
-        if (!inboxNotebookId) return;
+        if (!inboxNotebookId) {
+          setErrorMessage(isZh ? "未找到可用笔记本，暂时无法保存。" : "No notebook is available to save this quick note.");
+          return;
+        }
         const { memo } = await repository.createMemo({
           notebookId: inboxNotebookId,
           title,
@@ -354,6 +412,11 @@ const QuickCaptureDialog = ({
       onSaved(savedMemo, { andFloat });
     } catch (error) {
       console.error("Failed to save the quick capture", error);
+      setErrorMessage(
+        error instanceof Error && error.message
+          ? error.message
+          : (isZh ? "保存失败，请稍后重试。" : "Failed to save. Please try again."),
+      );
     } finally {
       setSaving(false);
     }
@@ -372,6 +435,16 @@ const QuickCaptureDialog = ({
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
+          if (inDocMenu) {
+            event.preventDefault();
+            event.stopPropagation();
+            setInDocMenu(null);
+            editor?.commands.focus();
+            return;
+          }
+          if (document.querySelector("[data-slash-command-search], [data-editor-in-doc-menu]")) {
+            return;
+          }
           event.preventDefault();
           event.stopPropagation();
           requestClose();
@@ -435,7 +508,7 @@ const QuickCaptureDialog = ({
                   onExplain={noop}
                   onTranslate={noop}
                   onAsk={noop}
-                  onCopyMarkdown={noop}
+                  onCopyMarkdown={handleCopySelectedMarkdown}
                 />
               </BubbleMenu>
               <EditorEmptyLineMenuTrigger
@@ -467,6 +540,12 @@ const QuickCaptureDialog = ({
             }}
           />
         </div>
+
+        {errorMessage ? (
+          <p role="alert" className="px-4 pb-2 text-xs text-rose-600 dark:text-rose-400">
+            {errorMessage}
+          </p>
+        ) : null}
 
         <div className="flex items-center justify-between gap-3 border-t border-[var(--workspace-divider)] px-4 py-2.5">
           <span className="truncate text-[11px] text-slate-400">{t("quickNotes.shortcutHint")}</span>

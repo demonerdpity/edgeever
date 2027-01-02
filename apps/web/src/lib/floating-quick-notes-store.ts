@@ -17,6 +17,7 @@ export type FloatingQuickNoteWindow = {
 
 export const FLOATING_QUICK_NOTES_STORAGE_KEY = "edgeever.floating-quick-notes";
 export const FLOATING_QUICK_NOTE_DEFAULT_SIZE = { width: 320, height: 280 };
+export const FLOATING_QUICK_NOTE_COLLAPSED_HEIGHT_PX = 36;
 
 // Born over the notebook sidebar so the card never covers the note being read.
 const DEFAULT_POSITION = { x: 56, y: 88 };
@@ -25,6 +26,7 @@ const EDGE_GAP_PX = 8;
 const MIN_WIDTH_PX = 240;
 const MIN_HEIGHT_PX = 140;
 const MAX_WIDTH_PX = 640;
+const RESIZE_THROTTLE_MS = 100;
 
 type ViewportSize = { width: number; height: number };
 type WindowSize = { width: number; height: number };
@@ -33,6 +35,8 @@ let floatingWindows: FloatingQuickNoteWindow[] = [];
 let topZIndex = 0;
 let hydrated = false;
 const listeners = new Set<() => void>();
+let resizeListenerWindow: Window | null = null;
+let resizeTimerId: ReturnType<typeof setTimeout> | null = null;
 
 const getSessionStorage = (): Storage | null => {
   if (typeof window === "undefined") return null;
@@ -54,12 +58,15 @@ const getViewportSize = (): ViewportSize => {
 /** Keeps a card fully inside the viewport; a card wider than the viewport hugs the left edge. */
 export const clampFloatingQuickNotePosition = (
   position: { x: number; y: number },
-  size: WindowSize,
+  size: WindowSize & { collapsed?: boolean },
   viewport: ViewportSize = getViewportSize(),
-): { x: number; y: number } => ({
-  x: Math.max(EDGE_GAP_PX, Math.min(position.x, viewport.width - size.width - EDGE_GAP_PX)),
-  y: Math.max(EDGE_GAP_PX, Math.min(position.y, viewport.height - size.height - EDGE_GAP_PX)),
-});
+): { x: number; y: number } => {
+  const effectiveHeight = size.collapsed ? FLOATING_QUICK_NOTE_COLLAPSED_HEIGHT_PX : size.height;
+  return {
+    x: Math.max(EDGE_GAP_PX, Math.min(position.x, viewport.width - size.width - EDGE_GAP_PX)),
+    y: Math.max(EDGE_GAP_PX, Math.min(position.y, viewport.height - effectiveHeight - EDGE_GAP_PX)),
+  };
+};
 
 export const clampFloatingQuickNoteSize = (
   size: WindowSize,
@@ -82,6 +89,7 @@ const parseStoredWindow = (value: unknown): FloatingQuickNoteWindow | null => {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
   if (typeof record.memoId !== "string" || !record.memoId) return null;
+  const collapsed = record.collapsed === true;
   const size = clampFloatingQuickNoteSize({
     width: isFiniteNumber(record.width) ? record.width : FLOATING_QUICK_NOTE_DEFAULT_SIZE.width,
     height: isFiniteNumber(record.height) ? record.height : FLOATING_QUICK_NOTE_DEFAULT_SIZE.height,
@@ -91,18 +99,52 @@ const parseStoredWindow = (value: unknown): FloatingQuickNoteWindow | null => {
       x: isFiniteNumber(record.x) ? record.x : DEFAULT_POSITION.x,
       y: isFiniteNumber(record.y) ? record.y : DEFAULT_POSITION.y,
     },
-    size,
+    { ...size, collapsed },
   );
   return {
     memoId: record.memoId,
     ...position,
     ...size,
-    collapsed: record.collapsed === true,
+    collapsed,
     zIndex: isFiniteNumber(record.zIndex) ? record.zIndex : ++topZIndex,
   };
 };
 
+const clampFloatingQuickNotesToViewport = (viewport: ViewportSize = getViewportSize()) => {
+  if (floatingWindows.length === 0) return;
+  let changed = false;
+  const nextWindows = floatingWindows.map((item) => {
+    const size = clampFloatingQuickNoteSize(item, viewport);
+    const position = clampFloatingQuickNotePosition(item, { ...size, collapsed: item.collapsed }, viewport);
+    if (size.width === item.width && size.height === item.height && position.x === item.x && position.y === item.y) {
+      return item;
+    }
+    changed = true;
+    return { ...item, ...size, ...position };
+  });
+  if (!changed) return;
+  floatingWindows = nextWindows;
+  commit();
+};
+
+const handleWindowResize = () => {
+  if (resizeTimerId !== null) return;
+  resizeTimerId = globalThis.setTimeout(() => {
+    resizeTimerId = null;
+    clampFloatingQuickNotesToViewport();
+  }, RESIZE_THROTTLE_MS);
+};
+
+const ensureResizeListener = () => {
+  if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+  if (resizeListenerWindow === window) return;
+  resizeListenerWindow?.removeEventListener?.("resize", handleWindowResize);
+  resizeListenerWindow = window;
+  window.addEventListener("resize", handleWindowResize);
+};
+
 const hydration = () => {
+  ensureResizeListener();
   if (hydrated) return;
   hydrated = true;
   const storage = getSessionStorage();
@@ -156,9 +198,11 @@ export const getFloatingQuickNotes = (): FloatingQuickNoteWindow[] => {
 export const floatQuickNote = (memoId: string) => {
   hydration();
   if (floatingWindows.some((item) => item.memoId === memoId)) {
-    floatingWindows = floatingWindows.map((item) => (
-      item.memoId === memoId ? { ...item, collapsed: false, zIndex: nextZIndex() } : item
-    ));
+    floatingWindows = floatingWindows.map((item) => {
+      if (item.memoId !== memoId) return item;
+      const position = clampFloatingQuickNotePosition(item, { ...item, collapsed: false });
+      return { ...item, ...position, collapsed: false, zIndex: nextZIndex() };
+    });
     commit();
     return;
   }
@@ -190,9 +234,12 @@ export const unfloatAllQuickNotes = () => {
 export const toggleCollapseFloatingQuickNote = (memoId: string) => {
   hydration();
   if (!floatingWindows.some((item) => item.memoId === memoId)) return;
-  floatingWindows = floatingWindows.map((item) => (
-    item.memoId === memoId ? { ...item, collapsed: !item.collapsed, zIndex: nextZIndex() } : item
-  ));
+  floatingWindows = floatingWindows.map((item) => {
+    if (item.memoId !== memoId) return item;
+    const collapsed = !item.collapsed;
+    const position = clampFloatingQuickNotePosition(item, { ...item, collapsed });
+    return { ...item, ...position, collapsed, zIndex: nextZIndex() };
+  });
   commit();
 };
 
@@ -238,7 +285,29 @@ export const isQuickNoteFloating = (memoId: string): boolean => {
   return floatingWindows.some((item) => item.memoId === memoId);
 };
 
+/** Keeps floating quick-note windows linked when an optimistic local ID syncs to a server ID. */
+export const remapFloatingQuickNoteId = (fromMemoId: string, toMemoId: string) => {
+  hydration();
+  if (!fromMemoId || !toMemoId || fromMemoId === toMemoId) return;
+  if (!floatingWindows.some((item) => item.memoId === fromMemoId)) return;
+  const alreadyHasTarget = floatingWindows.some((item) => item.memoId === toMemoId);
+  floatingWindows = alreadyHasTarget
+    ? floatingWindows.filter((item) => item.memoId !== fromMemoId)
+    : floatingWindows.map((item) => (
+      item.memoId === fromMemoId ? { ...item, memoId: toMemoId } : item
+    ));
+  commit();
+};
+
 export const resetFloatingQuickNotesForTests = () => {
+  if (resizeTimerId !== null) {
+    globalThis.clearTimeout(resizeTimerId);
+    resizeTimerId = null;
+  }
+  if (resizeListenerWindow) {
+    resizeListenerWindow.removeEventListener?.("resize", handleWindowResize);
+    resizeListenerWindow = null;
+  }
   floatingWindows = [];
   topZIndex = 0;
   hydrated = false;

@@ -153,6 +153,7 @@ const RichEditorPane = ({
   onCloseWorkspaceTab,
   isActiveTab = true,
   outlineDefaultCollapsed,
+  embeddedInSplit = false,
 }: RichEditorPaneProps) => {
   const { t, i18n } = useTranslation();
   const { markdownTheme } = useMarkdownTheme();
@@ -685,6 +686,7 @@ const RichEditorPane = ({
     if (!useMarkdownSourceEditor && !isEditorReady(editor)) {
       return;
     }
+    const hydratedInteractionVersion = editorCanvasInteractionVersionRef.current;
     return registerEditorHandle({
       memoId: activeRegistryMemoId,
       insertMarkdownAtCursor: (markdown) => {
@@ -694,13 +696,18 @@ const RichEditorPane = ({
           const next = `${current.trimEnd()}${current.trim() ? "\n\n" : ""}${markdown}\n`;
           if (!mdMode.setMarkdownSource(next)) return false;
           persistence.markDirty();
+          void persistence.persistCurrentDraft();
           return true;
         }
         if (!isEditorReady(editor) || !editor.isEditable) return false;
         const isBlockMarkdown = /\n/.test(markdown)
           || /^\s*(?:>|#{1,6}\s|[-*+]\s|\d+\.\s|```|---)/.test(markdown);
         const content = getRichTextAiSelectionReplacement(markdown, !isBlockMarkdown);
-        return editor.chain().focus().insertContent(content).run();
+        const { from, to } = editor.state.selection;
+        const userInteractedSinceOpen = editorCanvasInteractionVersionRef.current > hydratedInteractionVersion;
+        const isSelectionAtStart = from === to && from <= 1;
+        const focusTarget = editor.isEmpty || (!userInteractedSinceOpen && isSelectionAtStart) ? "end" : undefined;
+        return editor.chain().focus(focusTarget).insertContent(content).run();
       },
       focus: () => {
         if (useMarkdownSourceEditor) {
@@ -719,9 +726,27 @@ const RichEditorPane = ({
     mdMode.markdownSourceEditorRef,
     mdMode.setMarkdownSource,
     persistence.markDirty,
+    persistence.persistCurrentDraft,
     prefs.effectiveReadOnly,
     useMarkdownSourceEditor,
   ]);
+
+  const currentMarkdownForAi = useMemo(
+    () => (
+      !prefs.aiAssistantOpen && !saveStatus.hasUnsavedChanges
+        ? memo?.contentMarkdown ?? ""
+        : persistence.getCurrentMarkdownForAi()
+    ),
+    // editorContentVersion only increments on actual document edits, avoiding
+    // full 70KB Tiptap->Markdown serialization on every render or tab switch.
+    [
+      prefs.aiAssistantOpen,
+      saveStatus.hasUnsavedChanges,
+      editorContentVersion,
+      memo?.contentMarkdown,
+      persistence.getCurrentMarkdownForAi,
+    ],
+  );
 
   if (isSelectionMode) return <EditorPaneEmptyState kind="selection" selectionActionBar={selectionActionBar} />;
   if (isLoading && !memo) return <EditorPaneEmptyState kind="loading" selectionActionBar={selectionActionBar} />;
@@ -750,22 +775,6 @@ const RichEditorPane = ({
     desktopFocusWidth,
     t,
   });
-  const currentMarkdownForAi = useMemo(
-    () => (
-      !prefs.aiAssistantOpen && !saveStatus.hasUnsavedChanges
-        ? memo.contentMarkdown
-        : persistence.getCurrentMarkdownForAi()
-    ),
-    // editorContentVersion only increments on actual document edits, avoiding
-    // full 70KB Tiptap->Markdown serialization on every render or tab switch.
-    [
-      prefs.aiAssistantOpen,
-      saveStatus.hasUnsavedChanges,
-      editorContentVersion,
-      memo.contentMarkdown,
-      persistence.getCurrentMarkdownForAi,
-    ],
-  );
 
   return (
     <div className="relative flex h-full min-w-0 bg-transparent">
@@ -845,6 +854,7 @@ const RichEditorPane = ({
           useMobilePlainTextEditor={prefs.useMobilePlainTextEditor}
           isMobileViewport={prefs.isMobileViewport}
           isActiveTab={isActiveTab}
+          embeddedInSplit={embeddedInSplit}
           editorView={shortcuts.editorView}
           showMagazineCover={readingStyle.showMagazineCover}
           showChapterNavigation={readingStyle.showChapterNavigation}

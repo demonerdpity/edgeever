@@ -66,7 +66,7 @@ import {
   useActiveWorkspaceTabId,
   type EditorTab,
 } from "@/lib/editor-tabs-store";
-import { floatQuickNote, unfloatQuickNote } from "@/lib/floating-quick-notes-store";
+import { floatQuickNote, isQuickNoteFloating, unfloatQuickNote } from "@/lib/floating-quick-notes-store";
 import { cacheMemoDetail } from "@/lib/workspace-memo-cache";
 import {
   readDesktopWorkspaceRestoreState,
@@ -746,15 +746,19 @@ export const WorkspaceApp = ({
   }, [invalidateQuickNoteQueries, queryClient]);
 
   const handleDeleteQuickNote = useCallback(async (memoId: string) => {
-    unfloatQuickNote(memoId);
+    const wasFloating = isQuickNoteFloating(memoId);
     try {
       await repository.deleteMemo(memoId, false);
+      unfloatQuickNote(memoId);
       removeEditorTabsByIds([memoId]);
       if (selection.selectedMemoIdRef.current === memoId) selection.setSelectedMemoId(null);
       await invalidateQuickNoteQueries();
       showQuickNoteToast(t("quickNotes.deletedUndo"), () => {
         void repository.restoreMemo(memoId)
-          .then(() => invalidateQuickNoteQueries())
+          .then(() => {
+            if (wasFloating) floatQuickNote(memoId);
+            return invalidateQuickNoteQueries();
+          })
           .catch((error) => console.error("Failed to restore the quick note", error));
       });
     } catch (error) {
@@ -762,13 +766,15 @@ export const WorkspaceApp = ({
     }
   }, [invalidateQuickNoteQueries, repository, selection, showQuickNoteToast, t]);
 
-  const handleCopyQuickNoteMarkdown = useCallback(async (memoId: string) => {
+  const handleCopyQuickNoteMarkdown = useCallback(async (memoId: string): Promise<boolean> => {
     try {
       const { memo } = await repository.getMemo(memoId);
       const copied = await copyTextToClipboard(memo.contentMarkdown);
       if (copied) showQuickNoteToast(t("quickNotes.copied"));
+      return copied;
     } catch (error) {
       console.error("Failed to copy the quick note", error);
+      return false;
     }
   }, [repository, showQuickNoteToast, t]);
 
@@ -785,10 +791,13 @@ export const WorkspaceApp = ({
     setPromoteQuickNoteId(memoId);
   }, []);
 
-  const handleQuickNotePromoted = useCallback((memoId: string) => {
-    if (selection.selectedMemoIdRef.current === memoId) selection.setSelectedMemoId(null);
+  const handleQuickNotePromoted = useCallback((memoId: string, notebookId: string) => {
+    unfloatQuickNote(memoId);
+    if (selection.selectedMemoIdRef.current === memoId) {
+      nav.handleOpenPluginNote(memoId, notebookId);
+    }
     showQuickNoteToast(t("quickNotes.promoteSuccess"));
-  }, [selection, showQuickNoteToast, t]);
+  }, [nav, selection.selectedMemoIdRef, showQuickNoteToast, t]);
 
   const quickNotesHandlers = {
     onOpenQuickCapture: handleOpenQuickCapture,
@@ -947,13 +956,17 @@ export const WorkspaceApp = ({
       }
     }
     if (closingTabId === currentActiveId) {
-      if (tab.kind === "book") {
+      const kind = tab.kind ?? "note";
+      if (kind === "book") {
+        openOrActivateBookshelfTab(t("bookshelf.navLabel"));
         setSelectedBookId(null);
-      } else if (tab.kind === "bookshelf") {
+      } else if (kind === "bookshelf") {
         nav.handleSelectAllMemos();
+      } else {
+        selection.setSelectedMemoId(null);
       }
     }
-  }, [activeWorkspaceTabId, handleSelectWorkspaceTab, memoView, nav, selectedBookId, selection.selectedMemoIdRef]);
+  }, [activeWorkspaceTabId, handleSelectWorkspaceTab, memoView, nav, selectedBookId, selection, t]);
 
   const handleCreateNoteForBook = useCallback(async (bookTitle?: string) => {
     const targetNotebookId = queries.defaultMemoNotebookId ?? queries.notebooks[0]?.id ?? null;
@@ -987,12 +1000,27 @@ export const WorkspaceApp = ({
         loc: payload.loc,
       });
 
+      const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+      const showCiteBlockedNotice = (alreadyOpen: boolean) => {
+        showQuickNoteToast(
+          alreadyOpen
+            ? (isZh
+              ? "目标笔记当前处于只读或阅读保护状态，请解除保护后再引用。"
+              : "The target note is read-only or in reading protection. Unlock it to insert citations.")
+            : (isZh
+              ? "目标笔记编辑器尚未就绪或处于只读保护状态，请确认可编辑后重试。"
+              : "The target note editor is not ready or is read-only. Ensure it is editable and try again."),
+        );
+      };
+
       const currentSplit = getBookSplitState();
       if (currentSplit.active && currentSplit.memoId && hasActiveEditorHandle(currentSplit.memoId)) {
         if (insertMarkdownIntoActiveEditor(markdown, currentSplit.memoId)) {
           showQuickNoteToast(t("bookshelf.citedSuccess"));
           return;
         }
+        showCiteBlockedNotice(true);
+        return;
       }
 
       let targetMemoId = currentSplit.active ? currentSplit.memoId : null;
@@ -1027,7 +1055,7 @@ export const WorkspaceApp = ({
       openBookSplit(payload.book.id, { memoId: targetMemoId });
 
       const alreadyInSplitWithMemo = currentSplit.active && currentSplit.memoId === targetMemoId;
-      const deadline = Date.now() + 2500;
+      const deadline = Date.now() + 5000;
       const pollInsert = () => {
         if (hasActiveEditorHandle(targetMemoId)) {
           if (insertMarkdownIntoActiveEditor(markdown, targetMemoId)) {
@@ -1036,14 +1064,20 @@ export const WorkspaceApp = ({
             );
             return;
           }
+          showCiteBlockedNotice(true);
+          return;
         }
         if (Date.now() < deadline) {
           window.setTimeout(pollInsert, 50);
+        } else {
+          showCiteBlockedNotice(alreadyInSplitWithMemo);
         }
       };
       pollInsert();
     })();
   }, [
+    i18n.language,
+    i18n.resolvedLanguage,
     queries.defaultMemoNotebookId,
     queries.notebooks,
     queryClient,
@@ -1557,9 +1591,10 @@ export const WorkspaceApp = ({
         ) : null}
         <FloatingQuickNotesLayer
           repository={repository}
+          localDataScope={localDataScope}
           onOpenFull={nav.handleOpenQuickNote}
           onPromote={handlePromoteQuickNote}
-          onCopy={(memoId) => { void handleCopyQuickNoteMarkdown(memoId); }}
+          onCopy={handleCopyQuickNoteMarkdown}
           onDelete={(memoId) => { void handleDeleteQuickNote(memoId); }}
         />
         {promoteQuickNoteId ? (
@@ -1569,6 +1604,11 @@ export const WorkspaceApp = ({
               repository={repository}
               notebooks={queries.notebooks}
               queryClient={queryClient}
+              onFlushPendingSave={async () => (
+                selection.selectedMemoIdRef.current === promoteQuickNoteId && pendingEditorSaveRef.current
+                  ? pendingEditorSaveRef.current()
+                  : true
+              )}
               onClose={() => setPromoteQuickNoteId(null)}
               onPromoted={handleQuickNotePromoted}
             />

@@ -349,9 +349,11 @@ export const BookNoteSplitWorkspace = ({
         onKeyDown={(event) => {
           if (event.key === "ArrowLeft") {
             event.preventDefault();
+            event.stopPropagation();
             onRatioChange(ratio - 0.05);
           } else if (event.key === "ArrowRight") {
             event.preventDefault();
+            event.stopPropagation();
             onRatioChange(ratio + 0.05);
           }
         }}
@@ -361,8 +363,8 @@ export const BookNoteSplitWorkspace = ({
           className={cn(
             "h-12 w-1 rounded-full transition-colors",
             dragging
-              ? "bg-slate-500 dark:bg-slate-400"
-              : "bg-[var(--workspace-divider)] group-hover:bg-slate-400 dark:group-hover:bg-slate-500",
+              ? "bg-slate-500"
+              : "bg-[var(--workspace-divider)] group-hover:bg-slate-400",
           )}
         />
       </div>
@@ -389,7 +391,7 @@ export const BookNoteSplitWorkspace = ({
                 <button
                   type="button"
                   aria-label={t("bookshelf.switchNote")}
-                  className="flex h-7 max-w-[16rem] items-center gap-1.5 rounded-md border border-[var(--workspace-divider)] bg-card px-2 text-xs font-medium text-slate-700 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-200"
+                  className="flex h-7 max-w-[16rem] items-center gap-1.5 rounded-md border border-[var(--workspace-divider)] bg-card px-2 text-xs font-medium text-slate-700 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
                 >
                   <FileText className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden="true" />
                   <span className="min-w-0 truncate">{activeMemoTitle}</span>
@@ -408,7 +410,7 @@ export const BookNoteSplitWorkspace = ({
                     onChange={(event) => setPickerQuery(event.target.value)}
                     placeholder={t("quickSwitcher.placeholderTitle")}
                     aria-label={t("quickSwitcher.placeholderTitle")}
-                    className="h-6 min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                    className="h-6 min-w-0 flex-1 bg-transparent text-xs text-slate-900 outline-none placeholder:text-slate-400"
                   />
                 </div>
                 <div className="max-h-64 space-y-0.5 overflow-y-auto">
@@ -430,8 +432,8 @@ export const BookNoteSplitWorkspace = ({
                           className={cn(
                             "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition-colors",
                             selected
-                              ? "bg-[var(--workspace-sidebar-selection)] font-medium text-slate-900 dark:text-slate-100"
-                              : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-300",
+                              ? "bg-[var(--workspace-sidebar-selection)] font-medium text-slate-900"
+                              : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900",
                           )}
                         >
                           <Check
@@ -453,7 +455,7 @@ export const BookNoteSplitWorkspace = ({
               type="button"
               disabled={creatingNote}
               onClick={() => void handleCreateNoteClick()}
-              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-50 dark:text-slate-300 dark:hover:text-slate-100"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium text-slate-600 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-50"
             >
               {creatingNote ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -469,7 +471,7 @@ export const BookNoteSplitWorkspace = ({
             onClick={onExitSplit}
             title={t("bookshelf.exitSplit")}
             aria-label={t("bookshelf.exitSplit")}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -549,6 +551,7 @@ export const BookNoteSplitWorkspace = ({
                   editorModeToggleToken={0}
                   outlineToggleToken={0}
                   outlineDefaultCollapsed={true}
+                  embeddedInSplit={true}
                 />
               </Suspense>
             </EditorPaneErrorBoundary>

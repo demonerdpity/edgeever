@@ -4,7 +4,7 @@ import {
   DRAWIO_SCHEMA_VERSION,
   DRAWIO_SVG_FILENAME,
   drawioFallbackMarkdown,
-  extractDrawioTextsFromXml,
+  extractDrawioTextsFromXmlAsync,
   extractDrawioXmlFromSvg,
   markdownToDoc,
   parseDrawioDocument,
@@ -71,6 +71,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { getNotebookMoveOptions } from "@/lib/app-helpers";
 import { downloadBlob } from "@/lib/infographic-image-export";
+import { isLocalMemoId } from "@/lib/local-mirror";
 import type { EdgeEverRepository } from "@/lib/repository";
 import {
   advanceStructuredMemoSyncBase,
@@ -239,6 +240,8 @@ function DrawioEditorSession({
   const [loading, setLoading] = useState(() => Boolean(initialDoc?.svgResourceId));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [sceneDirty, setSceneDirty] = useState(false);
+  const [sceneChangeSeq, setSceneChangeSeq] = useState(0);
+  const [memoIdVersion, setMemoIdVersion] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobileNotebookPickerOpen, setMobileNotebookPickerOpen] = useState(false);
@@ -248,6 +251,9 @@ function DrawioEditorSession({
 
   const canvasRef = useRef<DrawioEmbedCanvasHandle | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const latestXmlRef = useRef<string | null>(null);
+  const sceneChangeSeqRef = useRef(sceneChangeSeq);
+  sceneChangeSeqRef.current = sceneChangeSeq;
   const currentMemoRef = useRef(memo);
   const documentRef = useRef(document);
   documentRef.current = document;
@@ -291,7 +297,7 @@ function DrawioEditorSession({
 
   const flushDraft = useCallback(() => {
     if (!editableRef.current || !dirtyRef.current) return;
-    const xml = canvasRef.current?.getLatestXml();
+    const xml = (mountedRef.current ? canvasRef.current?.getLatestXml() : null) ?? latestXmlRef.current;
     if (!xml) return;
     writeDrawioDraft(currentMemoRef.current.id, {
       xml,
@@ -313,11 +319,13 @@ function DrawioEditorSession({
 
       if (!svgResourceId) {
         if (matchingDraft) {
+          latestXmlRef.current = matchingDraft.xml;
           setInitialXml(matchingDraft.xml);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
           setSceneDirty(true);
         } else {
+          latestXmlRef.current = DEFAULT_DRAWIO_XML;
           setInitialXml(DEFAULT_DRAWIO_XML);
           setPreviewSvgText(null);
         }
@@ -333,17 +341,20 @@ function DrawioEditorSession({
         setPreviewSvgText(svgText);
         const extracted = extractDrawioXmlFromSvg(svgText) ?? DEFAULT_DRAWIO_XML;
         if (matchingDraft) {
+          latestXmlRef.current = matchingDraft.xml;
           setInitialXml(matchingDraft.xml);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
           setSceneDirty(true);
         } else {
           if (draft) clearDrawioDraft(currentMemoRef.current.id);
+          latestXmlRef.current = extracted;
           setInitialXml(extracted);
         }
       } catch (caught) {
         if (!mountedRef.current) return;
         if (matchingDraft) {
+          latestXmlRef.current = matchingDraft.xml;
           setInitialXml(matchingDraft.xml);
           setTitle(matchingDraft.title);
           setTagsText(matchingDraft.tagsText);
@@ -384,6 +395,9 @@ function DrawioEditorSession({
       currentMemoRef.current = { ...currentMemoRef.current, id: nextId };
       if (editSessionRef.current?.memoId && mappings.has(editSessionRef.current.memoId)) {
         editSessionRef.current = null;
+      }
+      if (mountedRef.current) {
+        setMemoIdVersion((value) => value + 1);
       }
     };
     window.addEventListener(MEMO_SYNC_ACKNOWLEDGED_EVENT, handleSyncAck);
@@ -430,8 +444,24 @@ function DrawioEditorSession({
     const hasMetaChange =
       rawTitle !== (baseMemo.title ?? "") || rawTags !== baseMemo.tags.join(", ");
     const hasSceneChange = sceneDirtyRef.current;
+    const saveSeq = sceneChangeSeqRef.current;
 
     if (!hasMetaChange && !hasSceneChange) return true;
+
+    if (
+      hasSceneChange
+      && canvasRef.current
+      && ((typeof navigator !== "undefined" && navigator.onLine === false) || isLocalMemoId(baseMemo.id))
+    ) {
+      flushDraft();
+      if (isLocalMemoId(baseMemo.id) && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+        notifySyncQueueChanged();
+      }
+      if (mountedRef.current) {
+        setError(t("whiteboard.offline"));
+      }
+      return false;
+    }
 
     savingRef.current = true;
     setSaving(true);
@@ -443,6 +473,7 @@ function DrawioEditorSession({
 
       if (hasSceneChange && canvasRef.current) {
         const exported = await canvasRef.current.exportXmlSvg();
+        latestXmlRef.current = exported.xml;
         const svgFile = new File([exported.svgText], DRAWIO_SVG_FILENAME, {
           type: "image/svg+xml",
         });
@@ -476,11 +507,30 @@ function DrawioEditorSession({
       const merged = retainNewerStructuredMemoSyncBase(result.memo, currentMemoRef.current);
       currentMemoRef.current = merged;
       documentRef.current = nextDoc;
-      clearDrawioDraft(merged.id);
+      const nextNormalizedTitle = merged.title ?? "";
+      const nextNormalizedTags = merged.tags.join(", ");
+      if (titleRef.current === rawTitle && titleRef.current !== nextNormalizedTitle) {
+        titleRef.current = nextNormalizedTitle;
+        if (mountedRef.current) setTitle(nextNormalizedTitle);
+      }
+      if (tagsTextRef.current === rawTags && tagsTextRef.current !== nextNormalizedTags) {
+        tagsTextRef.current = nextNormalizedTags;
+        if (mountedRef.current) setTagsText(nextNormalizedTags);
+      }
+      const sceneStillMatches = sceneChangeSeqRef.current === saveSeq;
+      const metaStillMatches =
+        titleRef.current === nextNormalizedTitle && tagsTextRef.current === nextNormalizedTags;
+      if (sceneStillMatches && metaStillMatches) {
+        clearDrawioDraft(merged.id);
+      }
+      if (sceneStillMatches) {
+        sceneDirtyRef.current = false;
+      }
       if (mountedRef.current) {
         setDocument(nextDoc);
-        setSceneDirty(false);
-        sceneDirtyRef.current = false;
+        if (sceneStillMatches) {
+          setSceneDirty(false);
+        }
       }
       await onSavedRef.current(merged);
       onSyncRequestedRef.current?.();
@@ -495,7 +545,7 @@ function DrawioEditorSession({
       savingRef.current = false;
       if (mountedRef.current) setSaving(false);
     }
-  }, [ensureEditSession, repository, t]);
+  }, [ensureEditSession, flushDraft, repository, t]);
 
   const saveRef = useRef(save);
   saveRef.current = save;
@@ -510,7 +560,18 @@ function DrawioEditorSession({
     if (!editable || !dirty) return;
     const timer = window.setTimeout(flushDraft, 400);
     return () => window.clearTimeout(timer);
-  }, [editable, dirty, sceneDirty, title, tagsText, flushDraft]);
+  }, [editable, dirty, sceneDirty, sceneChangeSeq, title, tagsText, flushDraft]);
+
+  useEffect(() => {
+    if (!editable || !dirty || saving || error || loading || loadError) return;
+    if (isLocalMemoId(currentMemoRef.current.id)) return;
+    const timer = window.setTimeout(() => {
+      if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+      if (isLocalMemoId(currentMemoRef.current.id)) return;
+      void saveRef.current();
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [editable, dirty, saving, error, loading, loadError, sceneDirty, sceneChangeSeq, title, tagsText, memoIdVersion]);
 
   useEffect(() => {
     if (!dirty && !saving) return;
@@ -572,6 +633,7 @@ function DrawioEditorSession({
         if (!xml) {
           throw new Error(t("drawio.saveFailed"));
         }
+        latestXmlRef.current = xml;
         if (canvasRef.current) {
           canvasRef.current.loadXml(xml);
         } else {
@@ -582,8 +644,9 @@ function DrawioEditorSession({
         }
         setSceneDirty(true);
         sceneDirtyRef.current = true;
+        setSceneChangeSeq((seq) => seq + 1);
         // Also warm search texts eagerly in case user saves metadata immediately.
-        const extractedTexts = extractDrawioTextsFromXml(xml);
+        const extractedTexts = await extractDrawioTextsFromXmlAsync(xml);
         if (extractedTexts.length > 0) {
           documentRef.current = { ...documentRef.current, texts: extractedTexts };
         }
@@ -833,6 +896,10 @@ function DrawioEditorSession({
           <DrawioEmbedCanvas
             ref={canvasRef}
             initialXml={initialXml}
+            onXmlChange={(xml) => {
+              latestXmlRef.current = xml;
+              setSceneChangeSeq((seq) => seq + 1);
+            }}
             onDirtyChange={(nextDirty) => {
               if (nextDirty) {
                 setError(null);

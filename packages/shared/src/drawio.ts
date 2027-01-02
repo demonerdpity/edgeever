@@ -155,6 +155,74 @@ export const extractDrawioTextsFromXml = (xml: string): string[] => {
   return normalizeWhiteboardTexts(rawTexts);
 };
 
+const inflateDeflateRaw = async (bytes: Uint8Array): Promise<string | null> => {
+  if (typeof DecompressionStream === "undefined") return null;
+  try {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const readable = new Blob([copy])
+      .stream()
+      .pipeThrough(new DecompressionStream("deflate-raw"));
+    return await new Response(readable).text();
+  } catch {
+    return null;
+  }
+};
+
+const decompressDiagramPayload = async (payload: string): Promise<string | null> => {
+  const trimmed = payload.trim();
+  if (!trimmed || trimmed.includes("<")) return null;
+  let bytes: Uint8Array;
+  try {
+    bytes = Base64.toUint8Array(trimmed.replace(/\s+/g, ""));
+  } catch {
+    return null;
+  }
+  if (bytes.byteLength === 0) return null;
+  const inflated = await inflateDeflateRaw(bytes);
+  if (!inflated) return null;
+  let decoded = inflated;
+  try {
+    decoded = decodeURIComponent(inflated);
+  } catch {
+    // Some draw.io exports store raw UTF-8 XML without URI-encoding.
+  }
+  return /<(?:mxGraphModel|root|mxCell)\b/i.test(decoded) ? decoded : null;
+};
+
+export const decompressDrawioXmlAsync = async (xml: string): Promise<string> => {
+  if (!xml || typeof xml !== "string") return "";
+  const diagramPattern = /<diagram\b([^>]*)>([\s\S]*?)<\/diagram>/gi;
+  const parts: string[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let changed = false;
+
+  while ((match = diagramPattern.exec(xml)) !== null) {
+    parts.push(xml.slice(lastIndex, match.index));
+    const attrs = match[1] ?? "";
+    const inner = match[2] ?? "";
+    const decompressed = await decompressDiagramPayload(inner);
+    if (decompressed) {
+      parts.push(`<diagram${attrs}>${decompressed}</diagram>`);
+      changed = true;
+    } else {
+      parts.push(match[0]);
+    }
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (!changed) return xml;
+  parts.push(xml.slice(lastIndex));
+  return parts.join("");
+};
+
+export const extractDrawioTextsFromXmlAsync = async (xml: string): Promise<string[]> => {
+  if (!xml || typeof xml !== "string") return [];
+  const decompressed = await decompressDrawioXmlAsync(xml);
+  return extractDrawioTextsFromXml(decompressed);
+};
+
 export const isValidDrawioSvg = (svgText: string): boolean => {
   if (!svgText || typeof svgText !== "string") return false;
   return /<svg\b/i.test(svgText) && extractDrawioXmlFromSvg(svgText) !== null;

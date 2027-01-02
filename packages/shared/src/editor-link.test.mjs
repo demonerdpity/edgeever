@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { getExtensionField, getSchema } from "@tiptap/core";
 import { EditorState, TextSelection } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
-import { EdgeEverLink } from "./editor-link.ts";
+import { EdgeEverLink, isAllowedEdgeEverLinkUri } from "./editor-link.ts";
 
 const schema = getSchema([
   StarterKit.configure({ link: false }),
@@ -110,5 +110,68 @@ describe("EdgeEverLink", () => {
   test("retains TipTap's automatic linking features", () => {
     expect(EdgeEverLink.options.autolink).toBe(true);
     expect(EdgeEverLink.options.linkOnPaste).toBe(true);
+  });
+
+  test("allows edgeever-book, edgeever-resource, memo links, standard URLs, and safe relative paths", () => {
+    const allowed = [
+      "edgeever-book://book/book_1",
+      "edgeever-book://book/book_1?loc=epubcfi(%2F6%2F4)",
+      "EDGEEVER-BOOK://book/book_2",
+      "edgeever-resource://resource/res_1",
+      "#memo=memo_123",
+      "#heading-anchor",
+      "/api/v1/resources/res_1",
+      "./notes/intro.md",
+      "https://example.com/path?a=1",
+      "http://example.com",
+      "mailto:reader@example.com",
+      "tel:+123456789",
+    ];
+    for (const href of allowed) {
+      expect(isAllowedEdgeEverLinkUri(href)).toBe(true);
+    }
+  });
+
+  test("blocks javascript, data, vbscript, and empty URIs", () => {
+    const blocked = [
+      "",
+      "   ",
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "java\tscript:alert(1)",
+      "  javascript:void(0)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+    ];
+    for (const href of blocked) {
+      expect(isAllowedEdgeEverLinkUri(href)).toBe(false);
+    }
+  });
+
+  test("preserves edgeever-book href and strips unsafe href in TipTap Link renderHTML", () => {
+    const configuredSchema = getSchema([
+      StarterKit.configure({ link: false }),
+      EdgeEverLink.configure({ openOnClick: false }),
+    ]);
+    const linkMarkType = configuredSchema.marks.link;
+    expect(linkMarkType).toBeDefined();
+
+    const bookHref = "edgeever-book://book/book_1?loc=chapter%3D2";
+    const bookDom = linkMarkType.spec.toDOM?.(linkMarkType.create({ href: bookHref }), true);
+    expect(Array.isArray(bookDom)).toBe(true);
+    expect(bookDom[0]).toBe("a");
+    expect(bookDom[1].href).toBe(bookHref);
+
+    const memoHref = "#memo=memo_42";
+    const memoDom = linkMarkType.spec.toDOM?.(linkMarkType.create({ href: memoHref }), true);
+    expect(memoDom[1].href).toBe(memoHref);
+
+    const resourceHref = "edgeever-resource://resource/res_9";
+    const resourceDom = linkMarkType.spec.toDOM?.(linkMarkType.create({ href: resourceHref }), true);
+    expect(resourceDom[1].href).toBe(resourceHref);
+
+    const unsafeDom = linkMarkType.spec.toDOM?.(linkMarkType.create({ href: "javascript:alert(1)" }), true);
+    expect(unsafeDom[0]).toBe("a");
+    expect(unsafeDom[1].href).toBe("");
   });
 });

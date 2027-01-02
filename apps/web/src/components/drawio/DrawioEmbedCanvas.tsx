@@ -1,6 +1,7 @@
 import {
   DEFAULT_DRAWIO_XML,
   extractDrawioTextsFromXml,
+  extractDrawioTextsFromXmlAsync,
   extractDrawioXmlFromSvg,
 } from "@edgeever/shared";
 import { AlertCircle, LoaderCircle } from "lucide-react";
@@ -35,6 +36,7 @@ export type DrawioEmbedCanvasProps = {
   className?: string;
   onReadyChange?: (ready: boolean) => void;
   onDirtyChange?: (dirty: boolean) => void;
+  onXmlChange?: (xml: string) => void;
   onSaveRequested?: () => void;
 };
 
@@ -82,7 +84,7 @@ const decodeSvgDataUrl = (data: string): string => {
   if (trimmed.startsWith("<svg") || trimmed.startsWith("<?xml")) {
     return trimmed;
   }
-  const base64Prefix = /^data:image\/svg\+xml;base64,/i;
+  const base64Prefix = /^data:image\/svg\+xml(?:;charset=[^;,]+)?;base64,/i;
   if (base64Prefix.test(trimmed)) {
     return decodeBase64Utf8(trimmed.replace(base64Prefix, ""));
   }
@@ -99,7 +101,7 @@ const decodeSvgDataUrl = (data: string): string => {
 };
 
 export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbedCanvasProps>(
-  ({ initialXml, className, onReadyChange, onDirtyChange, onSaveRequested }, ref) => {
+  ({ initialXml, className, onReadyChange, onDirtyChange, onXmlChange, onSaveRequested }, ref) => {
     const { t, i18n } = useTranslation();
     const { resolvedTheme } = useAppearanceTheme();
 
@@ -112,6 +114,8 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
     onReadyChangeRef.current = onReadyChange;
     const onDirtyChangeRef = useRef(onDirtyChange);
     onDirtyChangeRef.current = onDirtyChange;
+    const onXmlChangeRef = useRef(onXmlChange);
+    onXmlChangeRef.current = onXmlChange;
     const onSaveRequestedRef = useRef(onSaveRequested);
     onSaveRequestedRef.current = onSaveRequested;
 
@@ -120,6 +124,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
 
     const drawioLang = resolveDrawioLang(i18n.resolvedLanguage ?? i18n.language);
     const isDark = resolvedTheme === "dark";
+    const initialIsDarkRef = useRef(isDark);
 
     const iframeUrl = useMemo(() => {
       const base = import.meta.env.BASE_URL || "/";
@@ -136,9 +141,9 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
       url.searchParams.set("sync", "manual");
       url.searchParams.set("configure", "1");
       url.searchParams.set("lang", drawioLang);
-      url.searchParams.set("dark", isDark ? "1" : "0");
+      url.searchParams.set("dark", initialIsDarkRef.current ? "1" : "0");
       return url.toString();
-    }, [drawioLang, isDark]);
+    }, [drawioLang]);
 
     const postToDrawio = useCallback((payload: Record<string, unknown>) => {
       const target = iframeRef.current?.contentWindow;
@@ -226,6 +231,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
           case "autosave": {
             if (typeof msg.xml === "string" && msg.xml.trim()) {
               latestXmlRef.current = msg.xml;
+              onXmlChangeRef.current?.(msg.xml);
               if (msg.xml !== baselineXmlRef.current) {
                 onDirtyChangeRef.current?.(true);
               }
@@ -235,6 +241,7 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
           case "save": {
             if (typeof msg.xml === "string" && msg.xml.trim()) {
               latestXmlRef.current = msg.xml;
+              onXmlChangeRef.current?.(msg.xml);
             }
             onSaveRequestedRef.current?.();
             break;
@@ -255,12 +262,15 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
               latestXmlRef.current = extractedXml;
             }
             baselineXmlRef.current = finalXml;
-            const texts = extractDrawioTextsFromXml(finalXml);
-            pending.resolve({
-              svgText,
-              xml: finalXml,
-              texts,
-            });
+            void extractDrawioTextsFromXmlAsync(finalXml)
+              .catch(() => extractDrawioTextsFromXml(finalXml))
+              .then((texts) => {
+                pending.resolve({
+                  svgText,
+                  xml: finalXml,
+                  texts,
+                });
+              });
             break;
           }
           default:
@@ -296,7 +306,6 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
             const sent = postToDrawio({
               action: "export",
               format: "xmlsvg",
-              xml: latestXmlRef.current || DEFAULT_DRAWIO_XML,
               spinKey: "saving",
             });
             if (!sent) {
@@ -305,7 +314,9 @@ export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbed
           });
         },
         loadXml: (xml: string) => {
-          loadXmlIntoEditor(xml, { markBaseline: false });
+          const normalized = xml.trim() || DEFAULT_DRAWIO_XML;
+          loadXmlIntoEditor(normalized, { markBaseline: false });
+          onXmlChangeRef.current?.(normalized);
           onDirtyChangeRef.current?.(true);
         },
         getLatestXml: () => latestXmlRef.current || DEFAULT_DRAWIO_XML,

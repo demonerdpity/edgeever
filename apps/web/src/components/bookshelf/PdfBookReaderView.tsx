@@ -79,6 +79,7 @@ interface PdfSearchHit {
 
 const ZERO_CROP: AutoCropBox = { top: 0, right: 0, bottom: 0, left: 0 };
 const FLASH_DURATION_MS = 1800;
+const PROGRAMMATIC_SCROLL_COOLDOWN_MS = 500;
 
 const parsePdfAnchor = (raw: string | null | undefined): PdfAnchor | null => {
   if (!raw) return null;
@@ -375,32 +376,98 @@ const PdfBookPage = ({
     };
   }, [autoCrop, cssScale, inRange, pageCssHeight, pageCssWidth, pageProxy, pdfjs]);
 
-  // Highlight search matches inside the rendered TextLayer spans.
+  // Highlight search matches inside the rendered TextLayer spans (including cross-span matches).
   useEffect(() => {
     const textLayerEl = textLayerRef.current;
     if (!textLayerEl) return;
     const q = searchQuery.trim().toLowerCase();
-    const spans = textLayerEl.querySelectorAll<HTMLSpanElement>("span");
-    let occurrence = 0;
-    spans.forEach((span) => {
+    const spans = Array.from(textLayerEl.querySelectorAll<HTMLSpanElement>("span"));
+    for (const span of spans) {
       span.style.backgroundColor = "";
       span.style.outline = "";
       span.style.borderRadius = "";
-      if (!q) return;
-      const text = (span.textContent ?? "").toLowerCase();
-      if (text.includes(q)) {
-        const isCurrent = activeSearchOccurrenceOnPage === occurrence;
-        span.style.backgroundColor = isCurrent
-          ? "rgba(234, 152, 46, 0.45)"
-          : "rgba(234, 196, 98, 0.28)";
-        span.style.borderRadius = "2px";
-        if (isCurrent) {
-          span.style.outline = "1.5px solid rgba(202, 120, 22, 0.85)";
+    }
+    if (!q || spans.length === 0) return;
+
+    const buildSpanMap = (separator: string) => {
+      const segments: Array<{ span: HTMLSpanElement; start: number; end: number }> = [];
+      let fullText = "";
+      for (const span of spans) {
+        const text = (span.textContent ?? "").toLowerCase();
+        if (!text) continue;
+        if (separator && fullText.length > 0 && !fullText.endsWith(" ") && !text.startsWith(" ")) {
+          fullText += separator;
         }
-        occurrence += 1;
+        const start = fullText.length;
+        fullText += text;
+        segments.push({ span, start, end: fullText.length });
+      }
+      return { fullText, segments };
+    };
+
+    const findMatches = (text: string) => {
+      const matches: Array<{ start: number; end: number }> = [];
+      let cursor = 0;
+      while (cursor < text.length) {
+        const idx = text.indexOf(q, cursor);
+        if (idx === -1) break;
+        matches.push({ start: idx, end: idx + q.length });
+        cursor = idx + Math.max(1, q.length);
+      }
+      return matches;
+    };
+
+    let mapped = buildSpanMap("");
+    let matches = findMatches(mapped.fullText);
+    if (matches.length === 0) {
+      mapped = buildSpanMap(" ");
+      matches = findMatches(mapped.fullText);
+    }
+
+    matches.forEach((match, occurrence) => {
+      const isCurrent = activeSearchOccurrenceOnPage === occurrence;
+      for (const seg of mapped.segments) {
+        if (seg.end <= match.start || seg.start >= match.end) continue;
+        if (isCurrent) {
+          seg.span.style.backgroundColor = "rgba(234, 152, 46, 0.45)";
+          seg.span.style.outline = "1.5px solid rgba(202, 120, 22, 0.85)";
+        } else if (!seg.span.style.outline) {
+          seg.span.style.backgroundColor = "rgba(234, 196, 98, 0.28)";
+        }
+        seg.span.style.borderRadius = "2px";
       }
     });
   }, [activeSearchOccurrenceOnPage, cssScale, pageProxy, searchQuery, textLayerVersion]);
+
+  const handleTextLayerClick = (event: React.MouseEvent<HTMLDivElement>) => {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return;
+    if (pageAnnotations.length === 0) return;
+
+    const innerEl = innerRef.current;
+    if (!innerEl) return;
+    const pageBox = innerEl.getBoundingClientRect();
+    if (pageBox.width <= 0 || pageBox.height <= 0) return;
+
+    const nx = (event.clientX - pageBox.left) / pageBox.width;
+    const ny = (event.clientY - pageBox.top) / pageBox.height;
+
+    for (let i = pageAnnotations.length - 1; i >= 0; i -= 1) {
+      const { annotation, rects } = pageAnnotations[i];
+      const hitRect = rects.find(
+        (r) => nx >= r.x && nx <= r.x + r.w && ny >= r.y && ny <= r.y + r.h,
+      );
+      if (hitRect) {
+        onClickAnnotation(annotation, {
+          left: pageBox.left + hitRect.x * pageBox.width,
+          top: pageBox.top + hitRect.y * pageBox.height,
+          right: pageBox.left + (hitRect.x + hitRect.w) * pageBox.width,
+          bottom: pageBox.top + (hitRect.y + hitRect.h) * pageBox.height,
+        });
+        return;
+      }
+    }
+  };
 
   const handleMouseUp = () => {
     const innerEl = innerRef.current;
@@ -547,6 +614,7 @@ const PdfBookPage = ({
           {/* Interactive PDF.js v6 TextLayer */}
           <div
             ref={textLayerRef}
+            onClick={handleTextLayerClick}
             onMouseUp={handleMouseUp}
             className="edgeever-pdf-text-layer textLayer z-20"
           />
@@ -599,6 +667,7 @@ export const PdfBookReaderView = ({
   const pageTextCacheRef = useRef<Map<number, string>>(new Map());
   const restoredBookRef = useRef<string | null>(null);
   const lastConsumedJumpRef = useRef<number | null>(null);
+  const programmaticScrollUntilRef = useRef(0);
 
   const isScroll = preferences.layoutMode === "scroll";
   const isSpread = preferences.layoutMode === "spread" && containerWidth >= 760;
@@ -653,7 +722,8 @@ export const PdfBookReaderView = ({
     (page: number) => {
       const el = pageElementsRef.current.get(page);
       if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        programmaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_COOLDOWN_MS;
+        el.scrollIntoView({ behavior: "instant", block: "start" });
       }
     },
     [],
@@ -667,6 +737,9 @@ export const PdfBookReaderView = ({
 
     const anchor = parsePdfAnchor(initialLocation);
     const targetPage = anchor ? Math.min(pdfDoc.numPages, Math.max(1, anchor.page)) : 1;
+    if (isScroll && targetPage > 1) {
+      programmaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_COOLDOWN_MS;
+    }
     setCurrentPage(targetPage);
     if (isScroll && targetPage > 1) {
       window.requestAnimationFrame(() => scrollToPage(targetPage));
@@ -682,6 +755,9 @@ export const PdfBookReaderView = ({
     const anchor = parsePdfAnchor(jumpTarget.loc);
     if (anchor) {
       const targetPage = Math.min(pdfDoc.numPages, Math.max(1, anchor.page));
+      if (isScroll) {
+        programmaticScrollUntilRef.current = Date.now() + PROGRAMMATIC_SCROLL_COOLDOWN_MS;
+      }
       setCurrentPage(targetPage);
       if (isScroll) {
         window.requestAnimationFrame(() => scrollToPage(targetPage));
@@ -805,6 +881,8 @@ export const PdfBookReaderView = ({
     if (ratio > 0) visibleRatiosRef.current.set(pageNum, ratio);
     else visibleRatiosRef.current.delete(pageNum);
 
+    if (Date.now() < programmaticScrollUntilRef.current) return;
+
     let bestPage = pageNum;
     let bestRatio = -1;
     for (const [p, r] of visibleRatiosRef.current.entries()) {
@@ -837,7 +915,13 @@ export const PdfBookReaderView = ({
     if (isScroll) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable ||
+          target.getAttribute("role") === "separator")
+      ) {
         return;
       }
       if (event.key === "ArrowLeft") {
@@ -877,7 +961,7 @@ export const PdfBookReaderView = ({
 
   if (!pdfDoc || !pdfjsModule) {
     return (
-      <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-slate-500 dark:text-slate-400">
+      <div className="flex h-full items-center justify-center gap-2 p-8 text-sm text-slate-500">
         <Loader2 className="h-4 w-4 animate-spin" />
         <span>{t("bookshelf.loadingBook")}</span>
       </div>
@@ -894,7 +978,7 @@ export const PdfBookReaderView = ({
       : [currentPage];
 
   return (
-    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-canvas)] text-slate-800 dark:text-slate-200">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-canvas)] text-slate-800">
       <style>{`
         .edgeever-pdf-text-layer {
           color-scheme: only light;
@@ -984,12 +1068,12 @@ export const PdfBookReaderView = ({
       </div>
 
       {!isScroll ? (
-        <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] bg-[var(--workspace-editor)] px-4 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex h-10 shrink-0 items-center justify-between border-t border-[var(--workspace-divider)] bg-[var(--workspace-editor)] px-4 text-xs text-slate-500">
           <button
             type="button"
             onClick={goPrev}
             disabled={visiblePageNumbers[0] <= 1}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             <span>{t("bookshelf.prevPage")}</span>
@@ -1003,7 +1087,7 @@ export const PdfBookReaderView = ({
             type="button"
             onClick={goNext}
             disabled={visiblePageNumbers[visiblePageNumbers.length - 1] >= pdfDoc.numPages}
-            className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35 dark:hover:text-slate-100"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900 disabled:opacity-35"
           >
             <span>{t("bookshelf.nextPage")}</span>
             <ChevronRight className="h-3.5 w-3.5" />

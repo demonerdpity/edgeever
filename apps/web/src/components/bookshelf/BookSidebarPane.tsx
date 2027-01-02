@@ -83,8 +83,8 @@ const TocTreeRow = ({
         className={cn(
           "group flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs transition",
           isActive
-            ? "bg-[var(--workspace-selection)] font-medium text-slate-900 dark:text-slate-100"
-            : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100",
+            ? "bg-[var(--workspace-selection)] font-medium text-slate-900"
+            : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900",
         )}
         style={{ paddingLeft: `${8 + depth * 14}px` }}
       >
@@ -92,7 +92,7 @@ const TocTreeRow = ({
           <button
             type="button"
             onClick={() => onToggleCollapse(node.id)}
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-slate-400 hover:text-slate-700"
             aria-label={node.label}
           >
             {collapsed ? <ChevronRight className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
@@ -109,7 +109,7 @@ const TocTreeRow = ({
           {node.label}
         </button>
         {typeof node.pageNumber === "number" ? (
-          <span className="shrink-0 text-[11px] tabular-nums text-slate-400 dark:text-slate-500">
+          <span className="shrink-0 text-[11px] tabular-nums text-slate-400">
             {node.pageNumber}
           </span>
         ) : null}
@@ -210,7 +210,7 @@ export const BookSidebarPane = ({
     <aside
       aria-label={t("bookshelf.toc")}
       className={cn(
-        "flex h-full w-64 shrink-0 flex-col border-r border-[var(--workspace-divider)] bg-[var(--workspace-memo-list)] text-slate-700 dark:text-slate-200",
+        "flex h-full w-64 shrink-0 flex-col border-r border-[var(--workspace-divider)] bg-[var(--workspace-memo-list)] text-slate-700",
         className,
       )}
     >
@@ -230,8 +230,8 @@ export const BookSidebarPane = ({
                 className={cn(
                   "flex h-7 flex-1 items-center justify-center gap-1 rounded-md px-1.5 text-xs transition",
                   active
-                    ? "bg-[var(--workspace-selection)] font-medium text-slate-900 dark:text-slate-100"
-                    : "text-slate-500 hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100",
+                    ? "bg-[var(--workspace-selection)] font-medium text-slate-900"
+                    : "text-slate-500 hover:bg-[var(--workspace-hover)] hover:text-slate-900",
                 )}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
@@ -248,7 +248,7 @@ export const BookSidebarPane = ({
             onClick={onClose}
             aria-label={t("common.close")}
             title={t("common.close")}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-700 dark:hover:text-slate-200"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-700"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -256,14 +256,14 @@ export const BookSidebarPane = ({
       </div>
 
       <div className="flex items-center justify-between gap-2 border-b border-[var(--workspace-divider)] px-3 py-1.5">
-        <span className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <span className="truncate text-[11px] font-medium uppercase tracking-wide text-slate-500">
           {tabs.find((tab) => tab.id === activeTab)?.label}
         </span>
         {activeTab === "books" && onBackToShelf ? (
           <button
             type="button"
             onClick={onBackToShelf}
-            className="inline-flex items-center gap-1 text-[11px] text-slate-500 transition hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
+            className="inline-flex items-center gap-1 text-[11px] text-slate-500 transition hover:text-slate-900"
           >
             <ArrowLeft className="h-3 w-3" />
             <span>{t("bookshelf.back")}</span>
@@ -274,7 +274,7 @@ export const BookSidebarPane = ({
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {activeTab === "toc" ? (
           toc.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+            <p className="px-2 py-8 text-center text-xs text-slate-400">
               {t("bookshelf.emptyToc")}
             </p>
           ) : (
@@ -297,7 +297,7 @@ export const BookSidebarPane = ({
 
         {activeTab === "highlights" ? (
           highlights.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+            <p className="px-2 py-8 text-center text-xs text-slate-400">
               {t("bookshelf.emptyHighlights")}
             </p>
           ) : (
@@ -308,7 +308,7 @@ export const BookSidebarPane = ({
                 return (
                   <li
                     key={ann.id}
-                    className="group rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-2.5 transition hover:border-slate-300 dark:hover:border-slate-600"
+                    className="group rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-2.5 transition hover:border-slate-300"
                     style={{ borderLeftWidth: "3px", borderLeftColor: swatch.cardBorder }}
                   >
                     <button
@@ -317,7 +317,7 @@ export const BookSidebarPane = ({
                       title={t("bookshelf.jumpToPassage")}
                       className="block w-full text-left"
                     >
-                      <p className="line-clamp-4 text-xs leading-relaxed text-slate-800 dark:text-slate-100">
+                      <p className="line-clamp-4 text-xs leading-relaxed text-slate-800">
                         {ann.quote}
                       </p>
                     </button>
@@ -329,13 +329,13 @@ export const BookSidebarPane = ({
                           value={noteDraft}
                           onChange={(event) => setNoteDraft(event.target.value)}
                           placeholder={t("bookshelf.thoughtPlaceholder")}
-                          className="w-full resize-none rounded-md border border-[var(--workspace-divider)] bg-transparent px-2 py-1 text-xs text-slate-800 outline-none focus:border-slate-400 dark:text-slate-100"
+                          className="w-full resize-none rounded-md border border-[var(--workspace-divider)] bg-transparent px-2 py-1 text-xs text-slate-800 outline-none focus:border-slate-400"
                         />
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
                             onClick={() => setEditingNoteId(null)}
-                            className="rounded px-2 py-0.5 text-[11px] text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                            className="rounded px-2 py-0.5 text-[11px] text-slate-500 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800"
                           >
                             {t("common.cancel")}
                           </button>
@@ -343,7 +343,7 @@ export const BookSidebarPane = ({
                             type="button"
                             disabled={savingNote}
                             onClick={() => void saveEditingNote(ann)}
-                            className="inline-flex items-center gap-1 rounded bg-slate-900 px-2 py-0.5 text-[11px] text-white hover:bg-slate-700 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+                            className="inline-flex items-center gap-1 rounded bg-[var(--brand-green)] px-2 py-0.5 text-[11px] font-medium text-white transition hover:opacity-90 disabled:opacity-50"
                           >
                             <Check className="h-3 w-3" />
                             <span>{t("common.save")}</span>
@@ -351,13 +351,13 @@ export const BookSidebarPane = ({
                         </div>
                       </div>
                     ) : ann.note ? (
-                      <p className="mt-1.5 rounded-md bg-[var(--workspace-memo-list)] px-2 py-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
+                      <p className="mt-1.5 rounded-md bg-[var(--workspace-memo-list)] px-2 py-1 text-[11px] leading-relaxed text-slate-600">
                         {ann.note}
                       </p>
                     ) : null}
 
                     <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="truncate text-[10px] text-slate-400 dark:text-slate-500">
+                      <span className="truncate text-[10px] text-slate-400">
                         {ann.locationLabel}
                       </span>
                       <div className="flex shrink-0 items-center gap-0.5">
@@ -375,7 +375,7 @@ export const BookSidebarPane = ({
                           onClick={() => startEditingNote(ann)}
                           title={t("common.edit")}
                           aria-label={t("common.edit")}
-                          className="flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800 dark:hover:text-slate-100"
+                          className="flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800"
                         >
                           <Pencil className="h-3 w-3" />
                         </button>
@@ -399,7 +399,7 @@ export const BookSidebarPane = ({
 
         {activeTab === "bookmarks" ? (
           bookmarks.length === 0 ? (
-            <p className="px-2 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+            <p className="px-2 py-8 text-center text-xs text-slate-400">
               {t("bookshelf.emptyBookmarks")}
             </p>
           ) : (
@@ -407,7 +407,7 @@ export const BookSidebarPane = ({
               {bookmarks.map((bm) => (
                 <li
                   key={bm.id}
-                  className="group flex items-start gap-2 rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] px-2.5 py-2 transition hover:border-slate-300 dark:hover:border-slate-600"
+                  className="group flex items-start gap-2 rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] px-2.5 py-2 transition hover:border-slate-300"
                 >
                   <Bookmark className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
                   <button
@@ -415,11 +415,11 @@ export const BookSidebarPane = ({
                     onClick={() => onJumpAnnotation(bm)}
                     className="min-w-0 flex-1 text-left"
                   >
-                    <p className="truncate text-xs font-medium text-slate-800 dark:text-slate-100">
+                    <p className="truncate text-xs font-medium text-slate-800">
                       {bm.locationLabel || t("bookshelf.bookmarks")}
                     </p>
                     {bm.quote ? (
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-slate-500">
                         {bm.quote}
                       </p>
                     ) : null}
@@ -451,14 +451,14 @@ export const BookSidebarPane = ({
                     className={cn(
                       "flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left transition",
                       active
-                        ? "bg-[var(--workspace-selection)] text-slate-900 dark:text-slate-100"
-                        : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100",
+                        ? "bg-[var(--workspace-selection)] text-slate-900"
+                        : "text-slate-600 hover:bg-[var(--workspace-hover)] hover:text-slate-900",
                     )}
                   >
                     <BookOpen className="mt-0.5 h-3.5 w-3.5 shrink-0 opacity-70" />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium">{item.title}</p>
-                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px] text-slate-400">
                         <span className="truncate">{item.author || item.format.toUpperCase()}</span>
                         <span className="shrink-0 tabular-nums">{Math.round(item.progressPercent)}%</span>
                       </div>
