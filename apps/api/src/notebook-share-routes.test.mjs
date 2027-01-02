@@ -33,7 +33,7 @@ const fixture = (legacyHash) => {
   const db = new Database(":memory:");
   databases.push(db);
   // Populate a real pre-feature schema first, then upgrade it in place.
-  const migrations = globSync("migrations/*.sql").sort();
+  const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
   for (const file of migrations.filter(
     (file) => file < "migrations/0067_notebook_shares.sql",
   ))

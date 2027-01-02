@@ -3,7 +3,7 @@ import { Database } from "bun:sqlite";
 import { globSync, readFileSync } from "node:fs";
 
 const applyMigrations = (sqlite, predicate) => {
-  for (const file of globSync("migrations/*.sql").sort().filter(predicate)) {
+  for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter(predicate)) {
     sqlite.exec(readFileSync(file, "utf8"));
   }
 };

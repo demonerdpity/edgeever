@@ -57,12 +57,9 @@ import {
   memoToSummary,
 } from "@/lib/workspace-memo-cache";
 import { isDesktopViewport } from "@/lib/workspace-shell";
+import { readWorkspaceCollection } from "@/lib/workspace-collection";
 import { useMemoSelectionReconciliation } from "./useMemoSelectionReconciliation";
 import type { WorkspaceRightView } from "./useWorkspaceRouteSync";
-
-const NOTEBOOK_TREE_MEMO_LIMIT = 2000;
-// Quick notes are short and few; one page keeps the board's count card-accurate.
-const QUICK_NOTES_BOARD_LIMIT = 200;
 
 const findInboxNotebookId = (notebooks: Notebook[]) =>
   notebooks.find((notebook) => notebook.id === "nb_inbox" || notebook.slug === "inbox" || notebook.name === "等待分类")?.id ?? null;
@@ -283,7 +280,7 @@ export function useWorkspaceQueries({
     // Repository reads can resolve from IndexedDB without a network request;
     // shared-with-me stays strictly online and never touches the local sync mirror.
     networkMode: memoView === "shared" ? "online" : "offlineFirst",
-    queryKey: [
+    queryKey: memoView === "quick" ? ["memos", "quick", null, "", "all", "created-desc"] : [
       "memos",
       memoView,
       memoView === "shared" ? selectedSharedNotebookId : selectedNotebookId,
@@ -297,7 +294,8 @@ export function useWorkspaceQueries({
       hideRowPages,
     ],
     enabled: !startupNotebookTarget && memoView !== "bookshelf" && (memoView !== "shared" || (sharedWithMeAvailable && isOnline)),
-    queryFn: async ({ pageParam }) => {
+    queryFn: async ({ pageParam, signal }) => {
+      if (memoView === "quick") return readWorkspaceCollection(repository, "quick", signal);
       if (memoView === "shared") {
         const result = await api.listSharedWithMeMemos({
           notebookId: selectedSharedNotebookId,
@@ -317,16 +315,11 @@ export function useWorkspaceQueries({
         cursor: pageParam,
         notebookId: memoView === "notebook" && !selectedTag ? selectedNotebookId : null,
         notebookIds: memoView === "notebook" && !selectedTag ? selectedNotebookScopeIds : undefined,
-        // The quick-notes board filters in place, so the workspace search box must not narrow it.
-        q: memoView === "quick" ? undefined : search,
+        q: search,
         tag: memoView === "notebook" ? selectedTag ?? undefined : undefined,
-        // The quick-notes board lists every quick note regardless of notebook,
-        // newest first, and never includes trashed notes.
-        kind: memoView === "quick" ? "quick" : undefined,
         trash: memoView === "trash",
-        filter: memoView === "quick" ? "all" : memoFilterMode,
-        sort: memoView === "quick" ? "created-desc" : memoSortMode,
-        limit: memoView === "quick" ? QUICK_NOTES_BOARD_LIMIT : undefined,
+        filter: memoFilterMode,
+        sort: memoSortMode,
         offset: pageParam ? Number(pageParam) : 0,
       });
     },
@@ -369,18 +362,10 @@ export function useWorkspaceQueries({
   // memo cache helpers keep it in sync on create/update/pin/delete.
   const notebookTreeMemosQuery = useQuery({
     queryKey: ["memos", "notebook-tree"],
-    queryFn: async () => {
-      const result = await repository.listMemos({
-        notebookId: null,
-        trash: false,
-        filter: "all",
-        sort: "updated-desc",
-        offset: 0,
-        limit: NOTEBOOK_TREE_MEMO_LIMIT,
-        includeTotal: false,
-      });
+    queryFn: async ({ signal }) => {
+      const result = await readWorkspaceCollection(repository, "note", signal);
       return {
-        pages: [{ memos: result.memos, totalCount: result.memos.length, nextCursor: null }],
+        pages: [result],
         pageParams: [null],
       };
     },

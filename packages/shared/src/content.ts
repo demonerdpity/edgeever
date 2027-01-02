@@ -700,6 +700,25 @@ export const createExcerpt = (text: string, maxLength = 30): string => {
   return normalized.length > maxLength ? `${normalized.slice(0, maxLength)}...` : normalized;
 };
 
+const SNIPPET_CONTEXT_CHARS = 48;
+
+/** Cuts a plain-text preview around the first query hit for content-search results. */
+export const buildSearchSnippet = (text: string, query: string, contextChars = SNIPPET_CONTEXT_CHARS) => {
+  const trimmedQuery = query.trim();
+  if (!text || !trimmedQuery) return "";
+  const lowerText = text.toLocaleLowerCase();
+  let index = -1;
+  for (const candidate of [trimmedQuery, ...trimmedQuery.split(/\s+/).filter(Boolean)]) {
+    index = lowerText.indexOf(candidate.toLocaleLowerCase());
+    if (index >= 0) break;
+  }
+  if (index < 0) return createExcerpt(text);
+  const start = Math.max(0, index - contextChars);
+  const end = Math.min(text.length, index + trimmedQuery.length + contextChars);
+  const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
+  return `${start > 0 ? "…" : ""}${snippet}${end < text.length ? "…" : ""}`;
+};
+
 export const normalizeTags = (tags: unknown): string[] => {
   if (!Array.isArray(tags)) {
     return [];

@@ -118,7 +118,7 @@ describe("shared memo editor header actions", () => {
     expect(editorSource).toContain("MEMO_EDITOR_READING_GUTTER_CLASS_NAME");
     expect(densitySource).toContain('px-[var(--editor-reading-gutter)]');
     expect(densitySource).toContain("MEMO_EDITOR_READING_GUTTER_CLASS_NAME");
-    expect(editorSource).toContain("overflow-y-auto lg:[scrollbar-gutter:stable_both-edges]");
+    expect(editorSource).toMatch(/overflow-y-auto\b[^"]*lg:\[scrollbar-gutter:stable_both-edges\]/);
   });
 
   test("renders linked connectors in the editor header as an icon-only button with tooltip details", () => {

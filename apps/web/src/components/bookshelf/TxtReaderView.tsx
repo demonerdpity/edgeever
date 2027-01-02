@@ -12,6 +12,7 @@ import {
 import { useTranslation } from "react-i18next";
 import type { BookReaderPreferences } from "@/lib/books/book-reader-preferences";
 import { parseTxtBook, type TxtChapter } from "@/lib/books/txt-parser";
+import { highlightTxtHits } from "@/lib/books/txt-highlights";
 import { cn } from "@/lib/utils";
 import {
   BOOK_ANNOTATION_SWATCHES,
@@ -456,7 +457,13 @@ export const TxtReaderView = ({
     viewportSize.width,
   ]);
 
-  // Collect all highlight spans for the current chapter.
+  const nativeHighlights = typeof Highlight !== "undefined" && typeof StaticRange !== "undefined"
+    && typeof CSS !== "undefined" && Boolean(CSS.highlights);
+  const chapterHits = useMemo(
+    () => searchHits.filter((hit) => hit.chapterIndex === chapterIndex),
+    [chapterIndex, searchHits],
+  );
+  // Keep a DOM anchor for navigation, but avoid thousands of marks for common words.
   const chapterSpans = useMemo<HighlightSpan[]>(() => {
     const spans: HighlightSpan[] = [];
     for (const ann of annotations) {
@@ -468,8 +475,8 @@ export const TxtReaderView = ({
         spans.push({ start: range.start, end: range.end, type: "annotation", annotation: ann });
       }
     }
-    for (const hit of searchHits) {
-      if (hit.chapterIndex !== chapterIndex) continue;
+    for (const hit of chapterHits) {
+      if (nativeHighlights && hit !== activeSearchHit) continue;
       const isActive =
         activeSearchHit?.chapterIndex === hit.chapterIndex &&
         activeSearchHit.start === hit.start;
@@ -484,7 +491,12 @@ export const TxtReaderView = ({
       spans.push({ start: flashRange.start, end: flashRange.end, type: "flash" });
     }
     return spans;
-  }, [activeSearchHit, annotations, chapterFullText, chapterIndex, flashRange, searchHits]);
+  }, [activeSearchHit, annotations, chapterFullText, chapterIndex, flashRange, chapterHits, nativeHighlights]);
+
+  useLayoutEffect(() => {
+    if (!nativeHighlights || !contentRef.current || !chapterHits.length) return;
+    return highlightTxtHits(contentRef.current, chapterHits.filter((hit) => hit !== activeSearchHit));
+  }, [activeSearchHit, chapterHits, chapterSpans, isPaginated, nativeHighlights]);
 
   const emitLocation = useCallback(() => {
     if (!currentChapter) return;
@@ -775,6 +787,7 @@ export const TxtReaderView = ({
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col bg-[var(--workspace-editor)] text-slate-800">
       <style>{`
+        ::highlight(edgeever-txt-match) { background-color: rgba(234, 196, 98, 0.32); }
         .edgeever-txt-flash {
           animation: edgeever-txt-flash-pulse 1.8s ease-out;
           box-shadow: 0 0 0 4px rgba(232, 185, 92, 0.48);

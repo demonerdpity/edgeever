@@ -1,5 +1,6 @@
 import {
   buildSqliteTitleMatchTierClause,
+  buildSearchSnippet,
   createExcerpt,
   DEFAULT_MEMO_TITLE,
   docToText,
@@ -313,7 +314,9 @@ export const listMemos = async (
             ? undefined
             : 0;
   if (quickNoteFilter !== undefined) {
-    baseConditions.push(`m.is_quick_note = ${quickNoteFilter}`);
+    // Unary `+` for ordinary notes keeps SQLite on the sort-aligned All Notes / title indexes
+    // instead of picking idx_memos_quick_feed (which only covers quick-note feed order).
+    baseConditions.push(quickNoteFilter === 1 ? "m.is_quick_note = 1" : "+m.is_quick_note = 0");
   }
 
   if (notebookId) {
@@ -428,6 +431,11 @@ export const listMemos = async (
   const finish = async (rows: MemoSummaryRow[], totalCount: number | undefined, relaxed = false): Promise<ListMemosResult> => {
     const page = rows.slice(0, limit);
     const memos = page.map(mapMemoSummary);
+    if (query && input.searchScope === "content") {
+      memos.forEach((memo, index) => {
+        memo.searchSnippet = buildSearchSnippet(page[index].content_text || memo.excerpt, query);
+      });
+    }
     if (input.hideRowPages !== undefined && page.length) {
       const sources = await database.prepare(
         `SELECT m.id AS memo_id, p.id, p.title FROM json_each(?) ids
@@ -757,7 +765,9 @@ export const listMemos = async (
     // only for the visible page and its lookahead.
     const ids: string[] = [];
     let after = cursor;
-    let batchSize = Math.max(24, pageLimit);
+    // Small pages commonly fill before 24 candidates. Avoid inspecting unrelated
+    // parents up front; the window still doubles for dense runs of hidden rows.
+    let batchSize = Math.max(indexed ? 12 : 24, pageLimit);
     while (ids.length < pageLimit) {
       let last: MemoListCursor | null = null;
       for (const [condition, values] of rangesFor(after)) {

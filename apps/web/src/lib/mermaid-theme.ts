@@ -198,7 +198,7 @@ export const defaultSemanticDiagramColors = (
 };
 
 export const resolveSemanticDiagramColors = ({
-  mermaidThemePreference = "auto",
+  mermaidThemePreference,
   mermaidTheme,
   appPalette,
   resolvedTheme,
@@ -208,7 +208,8 @@ export const resolveSemanticDiagramColors = ({
   appPalette: AppPaletteId;
   resolvedTheme: ResolvedTheme;
 }): SemanticDiagramColors => {
-  const mode: SemanticDiagramMode = mermaidThemePreference === "auto"
+  const effectivePreference: MermaidThemePreference = mermaidThemePreference ?? mermaidTheme;
+  const mode: SemanticDiagramMode = effectivePreference === "auto"
     ? resolvedTheme
     : mermaidTheme === "zinc-dark" ? "dark" : "light";
   // Follow the page's live --brand-green tokens while the diagram mode matches
@@ -217,7 +218,7 @@ export const resolveSemanticDiagramColors = ({
     ? getAccentColorSet(appPalette, resolvedTheme)
     : APP_PALETTE_ACCENTS[appPalette]?.[mode] ?? APP_PALETTE_ACCENTS["claude-warm"][mode];
   return createSemanticDiagramColors(
-    resolveMermaidThemePalette({ mermaidThemePreference, mermaidTheme, appPalette, resolvedTheme }),
+    resolveMermaidThemePalette({ mermaidThemePreference: effectivePreference, mermaidTheme, appPalette, resolvedTheme }),
     accent,
     mode,
   );

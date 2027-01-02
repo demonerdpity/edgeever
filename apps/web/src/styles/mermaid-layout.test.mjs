@@ -10,7 +10,7 @@ describe("Mermaid editor layout", () => {
   test("uses the note column and scrolls wide diagrams at their drawn size", () => {
     expect(globals).not.toContain("max-width: min(60vw, 52rem)");
     expect(globals).toMatch(
-      /\.ProseMirror \.edgeever-mermaid-preview\s*{[^}]*max-height: min\(70vh, 44rem\);[^}]*overflow: auto;/s,
+      /\.ProseMirror \.edgeever-mermaid-preview\s*{[^}]*overflow-x: auto;[^}]*overflow-y: visible;/s,
     );
     expect(globals).toMatch(
       /\.ProseMirror \.edgeever-mermaid-svg svg\s*{[^}]*width: var\(--mermaid-display-width, auto\);[^}]*max-width: none;[^}]*max-height: none;/s,

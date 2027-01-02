@@ -63,7 +63,7 @@ describe("notebook identity", () => {
     const sqlite = new Database(":memory:");
     try {
       sqlite.exec("PRAGMA foreign_keys = ON");
-      for (const file of globSync("migrations/*.sql").sort().filter((file) => file.split("/").at(-1) < "0046")) {
+      for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter((file) => file.split("/").at(-1) < "0046")) {
         sqlite.exec(readFileSync(file, "utf8"));
       }
       sqlite.exec(`
@@ -97,7 +97,7 @@ describe("notebook identity", () => {
     const sqlite = new Database(":memory:");
     try {
       sqlite.exec("PRAGMA foreign_keys = ON");
-      for (const file of globSync("migrations/*.sql").sort().filter((file) => file.split("/").at(-1) < "0046")) {
+      for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter((file) => file.split("/").at(-1) < "0046")) {
         sqlite.exec(readFileSync(file, "utf8"));
       }
       sqlite.exec(`
@@ -183,7 +183,7 @@ describe("notebook identity", () => {
     const sqlite = new Database(":memory:");
     try {
       sqlite.exec("PRAGMA foreign_keys = ON");
-      for (const file of globSync("migrations/*.sql").sort().filter((file) => file.split("/").at(-1) < "0053")) {
+      for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter((file) => file.split("/").at(-1) < "0053")) {
         sqlite.exec(readFileSync(file, "utf8"));
       }
       sqlite.exec(`
@@ -323,7 +323,7 @@ describe("notebook appearance", () => {
     const sqlite = new Database(":memory:");
     try {
       sqlite.exec("PRAGMA foreign_keys = ON");
-      for (const file of globSync("migrations/*.sql").sort().filter(file => file.split("/").at(-1) < "0073")) {
+      for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter(file => file.split("/").at(-1) < "0073")) {
         sqlite.exec(readFileSync(file, "utf8"));
       }
       sqlite.exec("UPDATE notebooks SET icon = 'network', color = '#2563eb' WHERE id = 'nb_inbox'");

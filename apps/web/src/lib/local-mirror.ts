@@ -5,6 +5,7 @@ import { clearAiBodyDraftScope } from "./ai-body-draft-store";
 import {
   DEFAULT_MEMO_TITLE,
   createExcerpt,
+  buildSearchSnippet,
   docToMarkdown,
   docToText,
   hasSyncCursorRewound,
@@ -87,6 +88,8 @@ export type LocalMemoListParams = {
   includeTotal?: boolean;
   /** Remote continuation token; local mirrors use offset instead. */
   cursor?: string | null;
+  /** Grouped views need all summaries from the same IndexedDB scan. */
+  collectLocal?: boolean;
   notebookIds?: string[];
   q?: string;
   /** `title` matches note titles only; `content` matches titles, excerpts and bodies. */
@@ -300,24 +303,7 @@ export const syncLocalMirror = (scope: string) => {
 
 export type LocalMemoOrder = { key: string; ids: string[] };
 
-const SNIPPET_CONTEXT_CHARS = 48;
-
-/** Cuts a plain-text preview around the first query hit for content-search results. */
-export const buildSearchSnippet = (text: string, query: string, contextChars = SNIPPET_CONTEXT_CHARS) => {
-  const trimmedQuery = query.trim();
-  if (!text || !trimmedQuery) return "";
-  const lowerText = text.toLocaleLowerCase();
-  let index = -1;
-  for (const candidate of [trimmedQuery, ...trimmedQuery.split(/\s+/).filter(Boolean)]) {
-    index = lowerText.indexOf(candidate.toLocaleLowerCase());
-    if (index >= 0) break;
-  }
-  if (index < 0) return createExcerpt(text);
-  const start = Math.max(0, index - contextChars);
-  const end = Math.min(text.length, index + trimmedQuery.length + contextChars);
-  const snippet = text.slice(start, end).replace(/\s+/g, " ").trim();
-  return `${start > 0 ? "…" : ""}${snippet}${end < text.length ? "…" : ""}`;
-};
+export { buildSearchSnippet };
 
 export const listLocalMemos = async (
   scope: string, params: LocalMemoListParams, order?: LocalMemoOrder,
@@ -331,7 +317,7 @@ export const listLocalMemos = async (
   const notebookIds = params.notebookIds ?? (params.notebookId ? [params.notebookId] : null);
   const tag = params.tag?.trim().toLocaleLowerCase();
   const offset = Math.max(0, params.offset ?? 0);
-  const limit = params.limit ?? 50;
+  const limit = params.collectLocal ? Number.MAX_SAFE_INTEGER : params.limit ?? 50;
   const searchScope = params.searchScope ?? "all";
   const hideRows = params.hideRowPages && (listScope || notebookIds?.length) && !params.trash && !tag && !params.q?.trim();
   const sources = new Map<string, LocalMemo>();

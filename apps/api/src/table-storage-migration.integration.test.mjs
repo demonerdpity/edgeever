@@ -150,6 +150,7 @@ test("v4 property history survives legacy migration, atomic edits, cleanup and h
     sqlite.exec(readFileSync("migrations/0119_table_property_history.sql", "utf8"));
     sqlite.exec(readFileSync("migrations/0121_table_history_deletion_cycles.sql", "utf8"));
     sqlite.exec(readFileSync("migrations/0122_table_history_restorations.sql", "utf8"));
+    sqlite.exec(readFileSync("migrations/0131_quick_notes.sql", "utf8"));
     let table = setTableHistoryTracking({ ...tables[1], fields: [{ id: "state", name: "State", type: "text" }], records: [] }, "state", true);
     table = addTableRecord(table, "task", { state: "new" }, { occurredAt: "2026-12-15T09:00Z", operationId: "create" });
     table = updateTableCell(table, "task", "state", "working", { occurredAt: "2026-12-15T10:00Z", operationId: "work" });
@@ -1734,6 +1735,7 @@ test("0116 upgrades active tables, opens a row once and restores the same note t
     source.sqlite.exec(readFileSync("migrations/0116_table_row_pages.sql", "utf8"));
     source.sqlite.exec(readFileSync("migrations/0124_table_page_notebook.sql", "utf8"));
     source.sqlite.exec(readFileSync("migrations/0129_resource_source_modified_at.sql", "utf8"));
+    source.sqlite.exec(readFileSync("migrations/0131_quick_notes.sql", "utf8"));
     source.sqlite.close();
     Object.assign(source, source.open());
     const { db, sqlite } = source;

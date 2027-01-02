@@ -11,7 +11,7 @@ import { createLocalDevelopmentSession } from "../scripts/local-dev-auth.mjs";
 
 const repairPath = "migrations/0071_fix_welcome_memo_markdown.sql";
 const repair = readFileSync(repairPath, "utf8");
-const migrations = globSync("migrations/*.sql").sort();
+const migrations = globSync("migrations/*.sql").map((path) => path.replaceAll("\\", "/")).sort();
 const databases: Database[] = [];
 const directories: string[] = [];
 afterEach(() => {

@@ -15,7 +15,7 @@ import { createMemoRecord, searchMemoSummaries, updateMemoRecord } from "./memo-
 import { registerNotebookShareRoutes, registerPublicNotebookShareRoutes } from "./notebook-share-routes.ts";
 import { createSelfHostedStorageAdapter } from "./self-hosted-storage-adapter.ts";
 
-const migrationPaths = globSync("migrations/*.sql").sort();
+const migrationPaths = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
 const openDatabases = [];
 
 afterEach(() => {

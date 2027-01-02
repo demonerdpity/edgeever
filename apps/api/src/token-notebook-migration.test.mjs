@@ -42,7 +42,7 @@ const migrationSql = (name) => readFileSync(`migrations/${name}`, "utf8");
 // two notebooks. Returns the raw bun:sqlite handle.
 const seedPreWhitelist = () => {
   const sqlite = new Database(":memory:");
-  for (const file of globSync("migrations/*.sql").sort()) {
+  for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort()) {
     const name = file.split("/").pop();
     if (name >= "0098") continue;
     sqlite.exec(readFileSync(file, "utf8"));

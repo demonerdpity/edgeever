@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { flip, offset, shift, useFloating, type VirtualElement } from "@floating-ui/react-dom";
 import { useEditorState, type Editor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import {
   Bell,
   BrainCircuit,
@@ -99,7 +100,7 @@ const FALLBACK_LABELS = {
 export const useEditorFallbackLabels = () => {
   const { i18n } = useTranslation();
   const language = i18n.resolvedLanguage ?? i18n.language ?? "zh-CN";
-  return language.toLowerCase().startsWith("zh") ? FALLBACK_LABELS.zh : FALLBACK_LABELS.en;
+  return prefersChineseContent(language) ? FALLBACK_LABELS.zh : FALLBACK_LABELS.en;
 };
 
 const PLUGIN_TASK_ICONS = {

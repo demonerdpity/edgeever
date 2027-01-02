@@ -664,6 +664,10 @@ export const WorkspaceRightPane = ({
                   setActivePane("memos");
                 }}
                 onBackToListFromRichEditor={() => {
+                  if (memoView === "quick") {
+                    nav.handleOpenQuickNotes();
+                    return;
+                  }
                   markUserUrlNavigation();
                   runtime.applyMobileEditorReturnPreview(queries.selectedMemo?.id ?? selection.selectedMemoId);
                   clearPendingCreatedMemo();

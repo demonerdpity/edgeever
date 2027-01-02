@@ -12,7 +12,7 @@ import {
 } from "./workspace-provisioning.ts";
 
 const LOCALIZATION_MIGRATION = "0070_workspace_seed_localization.sql";
-const migrationFiles = globSync("migrations/*.sql").sort();
+const migrationFiles = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
 const opened = [];
 afterEach(() => opened.splice(0).forEach((sqlite) => sqlite.close()));
 

@@ -34,6 +34,9 @@ const allowed = [
   { file: "packages/shared/src/companion.ts", line: 'fallbackLocale !== "pl"', reason: "tells English from Polish typed without diacritics" },
   { file: "apps/desktop/src/main/desktop-telemetry.mjs", line: 'if (lang === "zh" && script === ', reason: "collapses BCP-47 zh-Hans/zh-Hant script tags to coarse telemetry locale codes" },
   { file: "packages/shared/src/telemetry.ts", line: 'if (lang === "zh" && script === ', reason: "collapses BCP-47 zh-Hans/zh-Hant script tags to coarse telemetry locale codes" },
+  { file: "apps/web/src/components/drawio/DrawioEmbedCanvas.tsx", line: 'normalized.startsWith("zh-hant")', reason: "maps BCP-47 UI locale to draw.io iframe lang query parameter" },
+  { file: "apps/web/src/components/drawio/DrawioEmbedCanvas.tsx", line: 'if (normalized.startsWith("zh")) return "zh";', reason: "maps BCP-47 UI locale to draw.io iframe lang query parameter" },
+  { file: "apps/web/src/components/drawio/DrawioEmbedCanvas.tsx", line: 'if (normalized.startsWith("ja")) return "ja";', reason: "maps BCP-47 UI locale to draw.io iframe lang query parameter" },
 ];
 
 const sourceFiles = (directory) => readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -43,7 +46,7 @@ const sourceFiles = (directory) => readdirSync(directory, { withFileTypes: true 
 });
 
 const findings = () => scanned.flatMap((directory) => sourceFiles(join(root, directory)).flatMap((path) => {
-  const file = relative(root, path);
+  const file = relative(root, path).replaceAll("\\", "/");
   return readFileSync(path, "utf8").split("\n").flatMap((line, index) => (
     languagePatterns.some((pattern) => pattern.test(line))
     && !allowed.some((entry) => entry.file === file && line.includes(entry.line))

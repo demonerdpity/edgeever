@@ -31,7 +31,7 @@ describe("focus mode entry", () => {
   test("keeps status copy ahead of the action icons and leaves the updated time off the header", () => {
     expect(topRowLeadingSource).not.toContain("MemoEditorUpdatedLabel");
     for (const source of [editorPaneSource, diagramEditorPaneSource, infographicEditorPaneSource]) {
-      const statusIndex = source.indexOf('ref={setHeaderStatusCluster}');
+      const statusIndex = source.search(/ref=\{(?:embeddedInSplit \? undefined : )?setHeaderStatusCluster\}/);
       const focusIndex = source.indexOf("<MemoEditorFocusModeButton");
       const headerActionsIndex = source.indexOf("<MemoEditorHeaderActions");
       expect(source).not.toContain("MemoEditorUpdatedLabel");

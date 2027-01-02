@@ -228,7 +228,6 @@ function DrawioEditorSession({
     [memo.contentMarkdown],
   );
   const editable = !readOnly && Boolean(initialDoc);
-  const showStaticPreview = readOnly || isMobile;
 
   const [document, setDocument] = useState<DrawioDocument>(
     () => initialDoc ?? createEmptyDrawioDocument(),
@@ -277,6 +276,11 @@ function DrawioEditorSession({
     title !== (currentMemoRef.current.title ?? "")
     || tagsText !== currentMemoRef.current.tags.join(", ");
   const dirty = sceneDirty || metadataDirty;
+  const showStaticPreview = readOnly || (isMobile && !sceneDirty);
+  // Refresh the next mount's seed only while the editor is absent, preserving live undo.
+  useEffect(() => {
+    if (showStaticPreview && latestXmlRef.current) setInitialXml(latestXmlRef.current);
+  }, [showStaticPreview]);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -447,6 +451,10 @@ function DrawioEditorSession({
     const saveSeq = sceneChangeSeqRef.current;
 
     if (!hasMetaChange && !hasSceneChange) return true;
+    if (hasSceneChange && !canvasRef.current) {
+      flushDraft();
+      return false;
+    }
 
     if (
       hasSceneChange

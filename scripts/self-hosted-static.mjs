@@ -51,7 +51,7 @@ const sendFile = (request, file, headers) => {
 export const serveSelfHostedStatic = async (request, webDirectory) => {
   const { pathname } = new URL(request.url);
   const candidate = resolve(webDirectory, pathname === "/" ? "index.html" : `.${pathname}`);
-  const path = relative(webDirectory, candidate);
+  const path = relative(webDirectory, candidate).replaceAll("\\", "/");
 
   if (path.startsWith("..") || (path.endsWith(".gz") && isCompressibleAsset(path.slice(0, -3)))) {
     return new Response("Not Found", { status: 404 });

@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { globSync, readFileSync } from "node:fs";
 
-const migrationPaths = globSync("migrations/*.sql").sort();
+const migrationPaths = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
 
 describe("external-content memo search migration", () => {
   test("rebuilds only active memos and keeps FTS synchronized", () => {

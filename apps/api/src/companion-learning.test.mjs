@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { globSync, readFileSync } from "node:fs";
+import { basename } from "node:path";
 import { createSelfHostedStorageAdapter } from "./self-hosted-storage-adapter.ts";
 import { createMemoRecord, moveMemosToNotebook } from "./memo-service.ts";
 import { updateTagsForMemos } from "./tag-service.ts";
@@ -154,7 +155,7 @@ for (const legacyColumn of [false, true]) test(`upgrade preserves old SQLite dat
   let sqlite = new Database(`${dir}/old.sqlite`);
   try {
     sqlite.exec("PRAGMA foreign_keys = ON");
-    for (const file of globSync("migrations/*.sql").sort().filter(file => file.split('/').at(-1) < "0045")) sqlite.exec(readFileSync(file, "utf8"));
+    for (const file of globSync("migrations/*.sql").sort().filter(file => basename(file) < "0045")) sqlite.exec(readFileSync(file, "utf8"));
     sqlite.exec(`INSERT INTO workspaces(id,name) VALUES ('paw','Paw'); INSERT INTO notebooks(id,workspace_id,name) VALUES ('inbox','paw','Inbox');
       INSERT INTO companion_state(workspace_id,owner_id) VALUES ('paw','user');
       INSERT INTO companion_memories(id,workspace_id,owner_id,content,version,created_at,updated_at) VALUES ('legacy','paw','user','Keep originals',4,'2026-09-01','2026-09-01');

@@ -1,0 +1,13 @@
+diff --git a/src/core/render/node/nodeCreateContents.js b/src/core/render/node/nodeCreateContents.js
+--- a/src/core/render/node/nodeCreateContents.js
++++ b/src/core/render/node/nodeCreateContents.js
+@@ -255,6 +255,9 @@ function createTextNode(specifyText) {
+     this.mindMap.opt
+   let isMultiLine = textArr.length > 1
+   textArr.forEach((item, index) => {
++    // Most labels fit on one line. Measure once instead of forcing SVG layout
++    // for each prefix. Keep the original wrapping algorithm for longer labels.
++    if (item.length > 1 && measureText(item, this.style).width <= maxWidth) return
+     let arr = item.split('')
+     let lines = []
+     let line = []

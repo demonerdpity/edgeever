@@ -17,7 +17,7 @@ afterEach(async () => {
 const fixture = async ({ legacyPublication = false } = {}) => {
   const sqlite = new Database(":memory:");
   // Start from the previous schema with real private resources, then upgrade.
-  const migrationPaths = globSync("migrations/*.sql").sort();
+  const migrationPaths = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
   const publishImagesMigration = "migrations/0094_publish_images.sql";
   const animatedImagesMigration = "migrations/0095_publish_animated_images.sql";
   for (const path of migrationPaths) {

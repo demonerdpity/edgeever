@@ -19,7 +19,7 @@ test("upgrades an existing workspace and applies the signed-in user's All notes 
   const sqlite = new TracedDatabase(":memory:");
   try {
     const apply = (file) => sqlite.exec(readFileSync(file, "utf8"));
-    const files = globSync("migrations/*.sql").sort();
+    const files = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
     files.filter((file) => file < "migrations/0117").forEach(apply);
     sqlite.exec(`
       INSERT INTO workspaces(id, name) VALUES ('ws', 'Notes');

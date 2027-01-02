@@ -9,7 +9,7 @@ import { createSelfHostedStorageAdapter } from "./self-hosted-storage-adapter.ts
 test("upgrades existing notes in bounded batches and pages consistently throughout backfill and renames", async () => {
   const sqlite = new Database(":memory:");
   try {
-    const migrations = globSync("migrations/*.sql").sort();
+    const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
     const apply = path => sqlite.exec(readFileSync(path, "utf8"));
     migrations.filter(path => path < "migrations/0113").forEach(apply);
     const titles = ["1.", "1.1", "1.2", "1.10", "2.", "2.2", "10.", "一、", "二、", "十、", "十一、", "二十、", "九十九、",

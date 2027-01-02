@@ -9,7 +9,7 @@ const databases = [];
 afterEach(() => databases.splice(0).forEach((db) => db.close()));
 const upgradeFixture = () => {
   const db = new Database(":memory:"); databases.push(db);
-  for (const file of globSync("migrations/*.sql").sort().filter((file) => file < "migrations/0084_scheduled_run_counts.sql")) db.exec(readFileSync(file, "utf8"));
+  for (const file of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter((file) => file < "migrations/0084_scheduled_run_counts.sql")) db.exec(readFileSync(file, "utf8"));
   db.exec("INSERT INTO workspaces (id,name) VALUES ('ws_a','A'),('ws_b','B');");
   const now = new Date().toISOString();
   for (const [id, workspace] of [["task_a", "ws_a"], ["task_a2", "ws_a"], ["task_b", "ws_b"]]) db.query(

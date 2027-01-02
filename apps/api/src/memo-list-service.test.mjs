@@ -40,6 +40,13 @@ const createDatabase = ({ rows = [], totalCount = rows.length } = {}) => {
 };
 
 describe("memo list service", () => {
+  test("content search on a cold client previews a deep body hit, not the opening excerpt", async () => {
+    const rows = [memoRow("memo_1", { content_text: "prefix ".repeat(100) + "needle at end" })];
+    const database = createDatabase({ rows });
+    const result = await listMemos(database, { workspaceId: "ws_1", query: "needle", searchScope: "content" });
+    expect(result.memos[0].searchSnippet).toContain("needle at end");
+    expect(result.memos[0].searchSnippet.length).toBeLessThan(128);
+  });
   for (const query of [undefined, "hello", "hello world", "%"]) test(`skips exact counts for opted-in ${query ?? "unfiltered"} result pages, while retaining lookahead cursors`, async () => {
     const database = createDatabase({ rows: [memoRow("memo_1"), memoRow("memo_2"), memoRow("memo_3")] });
     const result = await listMemos(database, { workspaceId: "ws_1", query, limit: 2, includeTotal: false });

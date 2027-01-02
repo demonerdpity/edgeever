@@ -66,6 +66,55 @@ fn result_ids(value: &Value) -> Vec<String> {
 }
 
 #[test]
+fn switcher_respects_scope_and_previews_deep_matches() {
+    let db = create_search_test_db();
+    for (id, title, body, tags) in [
+        ("title", "Needle", "other", "[]"),
+        (
+            "body",
+            "other",
+            &format!("{}needle", "远".repeat(300)),
+            "[]",
+        ),
+        ("tag", "other", "other", r#"["needle"]"#),
+    ] {
+        insert_test_memo(&db, id, Some(title), body, tags, "2026-01-01");
+    }
+    let search = |scope| list_memos(&db, &json!({"q":"needle","searchScope":scope})).unwrap();
+    assert_eq!(result_ids(&search("title")), ["title"]);
+    let content = search("content");
+    assert_eq!(content["totalCount"], 2);
+    let hit = content["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["id"] == "body")
+        .unwrap();
+    assert!(hit["searchSnippet"].as_str().unwrap().contains("needle"));
+    assert_eq!(search("all")["totalCount"], 3);
+}
+
+#[test]
+fn collection_lookahead_preserves_last_page_without_counts() {
+    let db = create_search_test_db();
+    for i in 0..401 {
+        insert_test_memo(&db, &format!("m{i}"), None, "text", "[]", "2026-01-01");
+    }
+    let mut ids = std::collections::HashSet::new();
+    for (offset, cursor) in [(0, Some("200")), (200, Some("400")), (400, None)] {
+        let page = list_memos(
+            &db,
+            &json!({"offset":offset,"limit":200,"includeTotal":false}),
+        )
+        .unwrap();
+        assert_eq!(page["nextCursor"].as_str(), cursor);
+        assert!(page.get("totalCount").is_none());
+        ids.extend(result_ids(&page));
+    }
+    assert_eq!(ids.len(), 401);
+}
+
+#[test]
 fn all_notes_pages_are_independent_of_notebook_access_and_refresh_after_writes() {
     let root = std::env::temp_dir().join(now_id("edgeever-all-notes-test"));
     let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");

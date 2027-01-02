@@ -91,6 +91,7 @@ type UseWorkspaceShortcutsAndBackParams = {
   setNoteReplaceFocusToken: Dispatch<SetStateAction<number>>;
   clearMemoSelection: () => void;
   clearPendingCreatedMemo: () => void;
+  handleOpenQuickNotes: () => void;
   handleCancelMobileSearch: () => void;
   handleCloseTemplates: () => void;
   handleCloseSettings: () => void;
@@ -167,6 +168,7 @@ export function useWorkspaceShortcutsAndBack({
   setNoteReplaceFocusToken,
   clearMemoSelection,
   clearPendingCreatedMemo,
+  handleOpenQuickNotes,
   handleCancelMobileSearch,
   handleCloseTemplates,
   handleCloseSettings,
@@ -389,6 +391,10 @@ export function useWorkspaceShortcutsAndBack({
       return true;
     }
 
+    if (visibleActivePane === "editor" && memoView === "quick" && selectedMemoId) {
+      handleOpenQuickNotes();
+      return true;
+    }
     if (visibleActivePane === "editor" || visibleActivePane === "notebooks") {
       clearPendingCreatedMemo();
       setActivePane("memos");
@@ -398,6 +404,9 @@ export function useWorkspaceShortcutsAndBack({
     return false;
   }, [
     visibleActivePane,
+    memoView,
+    selectedMemoId,
+    handleOpenQuickNotes,
     desktopFocusModeActive,
     appNoticeDialog,
     pendingCatalogTrustPluginIds,

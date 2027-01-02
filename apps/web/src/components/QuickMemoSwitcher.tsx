@@ -126,7 +126,7 @@ export const QuickMemoSwitcher = ({
   // Tag-only browsing skips the keyword request, so the empty query is never searched.
   const searchesText = hasTextQuery || selectedTags.length === 0;
   const memoQuery = useQuery({
-    queryKey: ["quick-memo-switcher", mode, deferredTextQuery],
+    queryKey: ["quick-memo-switcher", mode, deferredTextQuery, selectedTags.length > 0],
     queryFn: () => repository.listMemos({
       notebookId: null,
       q: deferredTextQuery,

@@ -111,7 +111,7 @@ export const markUserInteraction = (): void => {
 };
 
 const attachActivityListeners = () => {
-  if (activityListenersAttached || typeof window === "undefined") return;
+  if (activityListenersAttached || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
   activityListenersAttached = true;
   for (const type of ACTIVITY_EVENTS) {
     window.addEventListener(type, markUserInteraction, { passive: true, capture: true });

@@ -202,6 +202,9 @@ export const useWorkspaceQueuedSync = ({
               setCreatedMemoEditId((current) => (current === item.memoId || current === memo.id ? null : current));
             } else {
               applyMemoIdMappings(new Map([[item.memoId, memo.id]]));
+              // The editor now recognizes the server ID. Creation, like desktop sync,
+              // must replace the optimistic revision-zero hash before the first edit.
+              notifyMemoSyncAcknowledged(memo);
               if (remappedMemo) {
                 queryClient.setQueryData(["memo", memo.id, "notebook"], { memo: remappedMemo });
               }

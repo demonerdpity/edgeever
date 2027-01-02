@@ -17,7 +17,7 @@ const executionContext = {
   passThroughOnException: () => undefined,
 };
 
-const allMigrations = globSync("migrations/*.sql").sort();
+const allMigrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
 const MIGRATION_0125 = "migrations/0125_api_token_encryption.sql";
 
 const createPre0125Database = () => {

@@ -173,7 +173,7 @@ export function useWorkspaceRouteSync({
     setSelectedSharedNotebookId(route.memoView === "shared" ? route.sharedNotebookId : null);
     setSelectedTag(route.memoView === "notebook" ? route.tag : null);
 
-    if (route.memoView === "bookshelf") {
+    if (route.memoView === "bookshelf" || (route.memoView === "quick" && !route.memoId)) {
       pendingQuickSwitcherMemoIdRef.current = null;
       setSelectedTableView(null);
       setSelectedMemoId(null);

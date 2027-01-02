@@ -7,7 +7,7 @@ import { MemoUpdateSchema } from "../packages/shared/src/schemas";
 describe("seed memo migrations", () => {
   test("repairs the legacy placeholder when an existing database upgrades", () => {
     const db = new Database(":memory:");
-    const migrations = globSync("migrations/*.sql").sort();
+    const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
 
     for (const migration of migrations.filter((path) => path < "migrations/0014_repair_seed_memo_content_hash.sql")) {
       db.exec(readFileSync(migration, "utf8"));
@@ -27,7 +27,7 @@ describe("seed memo migrations", () => {
   test("backfills a valid content hash for the bundled welcome memo", () => {
     const db = new Database(":memory:");
 
-    for (const migration of globSync("migrations/*.sql").sort()) {
+    for (const migration of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort()) {
       db.exec(readFileSync(migration, "utf8"));
     }
 

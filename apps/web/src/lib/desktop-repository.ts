@@ -478,7 +478,7 @@ export const createDesktopRepository = (): EdgeEverRepository => ({
     return { memo: await repairDisplayedMemo((await request("memo.get", { memoId: result.memo.id, includeDeleted: false })).memo) };
   },
 
-  listMemos: (params) => {
+  listMemos: ({ collectLocal: _collectLocal, ...params }) => {
     const trimmedQuery = params.q?.trim();
     const rpcParams: DesktopMemoListParams = {
       ...params,

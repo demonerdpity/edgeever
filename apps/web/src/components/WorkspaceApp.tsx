@@ -21,6 +21,7 @@ import {
   type StartupNotebookPreference,
 } from "@edgeever/shared";
 import { api, getConfiguredDesktopApiBaseUrl } from "@/lib/api";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { hasActiveEditorHandle, insertMarkdownIntoActiveEditor } from "@/lib/active-editor-registry";
 import {
   closeBookSplit,
@@ -194,7 +195,7 @@ export const WorkspaceApp = ({
       : getStartupNotebookTarget(startupNotebookState.preference, startupNotebookState.recent)
   );
   const [activePane, setActivePane] = useState<Pane>(() => (
-    (route.isToolRoute || Boolean(route.memoId) || route.memoView === "bookshelf") && !isInitialMobileEditorReturn
+    (route.isToolRoute || Boolean(route.memoId) || route.memoView === "bookshelf" || route.memoView === "quick") && !isInitialMobileEditorReturn
       ? "editor"
       : "memos"
   ));
@@ -1000,14 +1001,14 @@ export const WorkspaceApp = ({
         loc: payload.loc,
       });
 
-      const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+      const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
       const showCiteBlockedNotice = (alreadyOpen: boolean) => {
         showQuickNoteToast(
           alreadyOpen
-            ? (isZh
+            ? (preferZh
               ? "目标笔记当前处于只读或阅读保护状态，请解除保护后再引用。"
               : "The target note is read-only or in reading protection. Unlock it to insert citations.")
-            : (isZh
+            : (preferZh
               ? "目标笔记编辑器尚未就绪或处于只读保护状态，请确认可编辑后重试。"
               : "The target note editor is not ready or is read-only. Ensure it is editable and try again."),
         );
@@ -1140,6 +1141,7 @@ export const WorkspaceApp = ({
   };
 
   const shortcuts = useWorkspaceShortcutsAndBack({
+    handleOpenQuickNotes: nav.handleOpenQuickNotes,
     isDesktop: runtime.isDesktop,
     desktopFocusModeActive,
     setDesktopFocusMode: prefs.setDesktopFocusMode,

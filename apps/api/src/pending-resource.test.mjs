@@ -21,7 +21,9 @@ const UPLOADED_RESOURCES = "SELECT COUNT(*) AS count FROM resources WHERE object
 const executionContext = { waitUntil: () => undefined, passThroughOnException: () => undefined };
 
 const temporaryDirectories = [];
+const databases = [];
 afterEach(async () => {
+  for (const db of databases.splice(0)) db.close();
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
@@ -29,6 +31,7 @@ const createInstance = async (scopes = ALL_SCOPES) => {
   const directory = await mkdtemp(`${tmpdir()}/edgeever-pending-resource-`);
   temporaryDirectories.push(directory);
   const sqlite = new Database(join(directory, "edgeever.sqlite"), { create: true });
+  databases.push(sqlite);
   sqlite.exec("PRAGMA foreign_keys = ON");
   const migrationDirectory = new URL("../../../migrations/", import.meta.url);
   for (const name of (await readdir(migrationDirectory)).filter((value) => value.endsWith(".sql")).sort()) {

@@ -13,7 +13,13 @@ export const advanceStructuredMemoSyncBase = (
   memo: MemoDetail,
   receipt: MemoDetail,
   acceptReceipt: (memo: MemoDetail, receipt: MemoDetail) => boolean = shouldAcceptRemoteMemoDetail,
-): MemoDetail => receipt.id === memo.id && acceptReceipt(memo, receipt) ? withSyncBase(memo, receipt) : memo;
+): MemoDetail => {
+  if (receipt.id !== memo.id) return memo;
+  // A newly created local draft may have a later client timestamp than its receipt.
+  const firstReceipt = memo.revision === 0 && receipt.revision === 0
+    && memo.contentHash === "0".repeat(64) && receipt.contentHash !== memo.contentHash;
+  return firstReceipt || acceptReceipt(memo, receipt) ? withSyncBase(memo, receipt) : memo;
+};
 
 /** A local save can finish after the editor has already received a newer base. */
 export const retainNewerStructuredMemoSyncBase = (saved: MemoDetail, current: MemoDetail): MemoDetail =>

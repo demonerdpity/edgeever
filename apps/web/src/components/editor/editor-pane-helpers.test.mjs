@@ -188,7 +188,7 @@ describe("collapsed outline entry", () => {
     expect(outlineSource).toContain("findActiveOutlineItem");
     expect(outlineSource).toContain("normalizeWheelDelta");
     expect(editorSource).not.toContain("animationFrame: true");
-    expect(editorSource).toContain("overscroll-y-contain overflow-y-auto lg:[scrollbar-gutter:stable_both-edges]");
+    expect(editorSource).toMatch(/overscroll-y-contain overflow-y-auto\b[^"]*lg:\[scrollbar-gutter:stable_both-edges\]/);
   });
 
   test("exposes a compact drawer outline trigger when the sidebar outline is hidden on mobile or narrow panes", () => {

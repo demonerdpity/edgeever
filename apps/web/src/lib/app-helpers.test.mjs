@@ -1189,8 +1189,10 @@ describe("workspace shortcut preferences", () => {
       readFileSync(new URL("../components/editor/EditorPaneHeader.tsx", import.meta.url), "utf8"),
       readFileSync(new URL("../components/editor/useEditorShortcutTokens.ts", import.meta.url), "utf8"),
     ].join("\n");
-    expect(workspaceSource).toContain("titleFocusToken={noteTitleFocusToken}");
-    expect(workspaceSource).toContain("bodyFocusToken={noteBodyFocusToken}");
+    expect(workspaceSource).toContain("titleFocusToken: noteTitleFocusToken");
+    expect(workspaceSource).toContain("bodyFocusToken: noteBodyFocusToken");
+    expect(workspaceSource).toContain("titleFocusToken: slotTokens.titleFocusToken");
+    expect(workspaceSource).toContain("bodyFocusToken: slotTokens.bodyFocusToken");
     expect(noteWindowSource).toContain("titleFocusToken={tokens.title}");
     expect(noteWindowSource).toContain("bodyFocusToken={tokens.body}");
     expect(editorSource).toContain("ref={titleInputRef}");

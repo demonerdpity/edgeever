@@ -52,7 +52,7 @@ describe("diagram editor keyboard workflow", () => {
     expect(source).toContain('insertNodeRef.current("sibling"');
     expect(source).toContain('graph.bindKey("tab"');
     expect(source).toContain('insertNodeRef.current("child"');
-    expect(source).toContain("graph.cleanSelection();\n    graph.select(node);");
+    expect(source).toMatch(/graph\.cleanSelection\(\);\r?\n    graph\.select\(node\);/);
   });
 
   test("keeps scroller paper bounds on every node so left-side mind-map branches are not clipped", () => {
@@ -525,7 +525,7 @@ describe("diagram editor canvas surface", () => {
     const status = headerSource.indexOf("ref={setHeaderStatusCluster}");
     const headerEnd = headerSource.indexOf("</header>");
     const headerTag = paneSource.indexOf("<DiagramEditorHeader");
-    const toolbar = paneSource.indexOf("<DiagramToolbar\n");
+    const toolbar = paneSource.search(/<DiagramToolbar\r?\n/);
     expect(topRow).toBeGreaterThan(-1);
     expect(metadata).toBeGreaterThan(topRow);
     expect(status).toBeGreaterThan(metadata);

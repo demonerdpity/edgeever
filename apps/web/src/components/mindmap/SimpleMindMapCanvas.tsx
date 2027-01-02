@@ -368,6 +368,7 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
     const { t } = useTranslation();
     const { resolvedTheme } = useAppearanceTheme();
     const isDark = resolvedTheme === "dark";
+    const appliedDark = useRef(isDark);
 
     const wrapperRef = useRef<HTMLDivElement | null>(null);
     const canvasHostRef = useRef<HTMLDivElement | null>(null);
@@ -696,7 +697,8 @@ export const SimpleMindMapCanvas = forwardRef<SimpleMindMapCanvasHandle, SimpleM
     // Sync theme palette when light/dark appearance changes.
     useEffect(() => {
       const instance = mindMapRef.current;
-      if (!instance) return;
+      if (!instance || appliedDark.current === isDark) return;
+      appliedDark.current = isDark;
       suppressDirtyRef.current = true;
       try {
         instance.setThemeConfig(buildMindMapThemeConfig(isDark));

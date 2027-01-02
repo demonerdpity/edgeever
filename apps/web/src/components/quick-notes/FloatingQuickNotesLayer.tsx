@@ -15,6 +15,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { DEFAULT_MEMO_TITLE, type MemoDetail } from "@edgeever/shared";
 import { ApiRequestError } from "@/lib/api";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import {
   bringFloatingQuickNoteToFront,
   clampFloatingQuickNotePosition,
@@ -152,7 +153,7 @@ const FloatingQuickNoteCard = ({
   onDelete: (memoId: string) => void;
 }) => {
   const { t, i18n } = useTranslation();
-  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const queryClient = useQueryClient();
   const [copied, setCopied] = useState(false);
   const [dragPosition, setDragPosition] = useState<{ x: number; y: number } | null>(null);
@@ -434,7 +435,7 @@ const FloatingQuickNoteCard = ({
             </>
           ) : memoQuery.isError && !memoGone ? (
             <div className="flex flex-col items-start gap-2 py-2 text-xs text-slate-500">
-              <p>{isZh ? "加载失败，请检查网络后重试。" : "Failed to load. Check your connection and retry."}</p>
+              <p>{preferZh ? "加载失败，请检查网络后重试。" : "Failed to load. Check your connection and retry."}</p>
               <button
                 type="button"
                 className="inline-flex items-center gap-1 rounded-md border border-[var(--workspace-divider)] px-2 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-[var(--workspace-hover)]"

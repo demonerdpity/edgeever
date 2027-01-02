@@ -21,6 +21,7 @@ import { codeBlockLowlight, EdgeEverCodeBlock } from "@/lib/code-block";
 import { copyTextToClipboard } from "@/lib/clipboard";
 import { applyPlainTextTab } from "@/lib/editor-shortcuts";
 import { cn } from "@/lib/utils";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { compressImageForUpload } from "@/lib/image-compression";
 import {
   clearQuickCaptureDraft,
@@ -140,7 +141,7 @@ const QuickCaptureDialog = ({
   onSaved,
 }: Omit<QuickCaptureModalProps, "open">) => {
   const { t, i18n } = useTranslation();
-  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const initialDraft = useMemo(() => readQuickCaptureDraft(), []);
   const [draftRestored, setDraftRestored] = useState(() =>
     Boolean(initialDraft && (hasMeaningfulQuickCaptureContent(initialDraft.contentJson) || initialDraft.draftMemoId))
@@ -292,7 +293,7 @@ const QuickCaptureDialog = ({
     try {
       memoId = await ensureDraftMemo();
       if (!memoId) {
-        setErrorMessage(isZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again.");
+        setErrorMessage(preferZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again.");
         return false;
       }
       const nodes: TiptapNode[] = [];
@@ -321,7 +322,7 @@ const QuickCaptureDialog = ({
       setErrorMessage(
         error instanceof Error && error.message
           ? error.message
-          : (isZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again."),
+          : (preferZh ? "图片上传失败，请稍后重试。" : "Failed to upload image. Please try again."),
       );
       return false;
     } finally {
@@ -393,7 +394,7 @@ const QuickCaptureDialog = ({
         savedMemo = updated;
       } else {
         if (!inboxNotebookId) {
-          setErrorMessage(isZh ? "未找到可用笔记本，暂时无法保存。" : "No notebook is available to save this quick note.");
+          setErrorMessage(preferZh ? "未找到可用笔记本，暂时无法保存。" : "No notebook is available to save this quick note.");
           return;
         }
         const { memo } = await repository.createMemo({
@@ -415,7 +416,7 @@ const QuickCaptureDialog = ({
       setErrorMessage(
         error instanceof Error && error.message
           ? error.message
-          : (isZh ? "保存失败，请稍后重试。" : "Failed to save. Please try again."),
+          : (preferZh ? "保存失败，请稍后重试。" : "Failed to save. Please try again."),
       );
     } finally {
       setSaving(false);

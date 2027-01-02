@@ -6,7 +6,7 @@ describe("normalized memo tag migration", () => {
   test("backfills tags and keeps the indexed relation synchronized", () => {
     const sqlite = new Database(":memory:");
     sqlite.exec("PRAGMA foreign_keys = ON");
-    for (const path of globSync("migrations/*.sql").sort().filter((path) => path < "migrations/0035")) {
+    for (const path of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort().filter((path) => path < "migrations/0035")) {
       sqlite.exec(readFileSync(path, "utf8"));
     }
 

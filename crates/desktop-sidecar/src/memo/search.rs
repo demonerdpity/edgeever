@@ -544,7 +544,19 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         .unwrap_or("")
         .trim()
         .to_owned();
-    let search_plan = parse_search_plan(params, &q);
+    let scope = params.get("searchScope").and_then(Value::as_str);
+    let title_only = scope == Some("title") && !q.is_empty();
+    let content_search = scope == Some("content") && !q.is_empty();
+    let search_plan = if title_only {
+        None
+    } else {
+        parse_search_plan(params, &q)
+    };
+    let haystack = if content_search {
+        "lower(COALESCE(NULLIF(m.title, ''), '无标题笔记') || ' ' || m.excerpt || ' ' || c.content_text)"
+    } else {
+        HAYSTACK_SQL
+    };
     let notebook_ids = params
         .get("notebookIds")
         .and_then(Value::as_array)
@@ -654,6 +666,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         ]
     };
 
+    let lookahead = q.is_empty() && !bool_param(params, "includeTotal", true);
     let execute_query = |fts_filter: Option<&FtsFilter>,
                          search_where: Option<&str>,
                          search_binds: &[String],
@@ -688,11 +701,15 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
             count_params.push(SqlValue::Text(token.clone()));
         }
         let count_query = format!("SELECT COUNT(*) {from_clause} WHERE {full_where}");
-        let total: i64 = database
-            .query_row(&count_query, params_from_iter(count_params), |row| {
-                row.get(0)
-            })
-            .map_err(|e| e.to_string())?;
+        let total: i64 = if lookahead {
+            -1
+        } else {
+            database
+                .query_row(&count_query, params_from_iter(count_params), |row| {
+                    row.get(0)
+                })
+                .map_err(|e| e.to_string())?
+        };
         if total == 0 {
             return Ok((0, Vec::new()));
         }
@@ -711,7 +728,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
             Some(terms) if !terms.is_empty() => {
                 let expr = terms
                     .iter()
-                    .map(|_| format!("CASE WHEN instr({HAYSTACK_SQL}, ?) > 0 THEN 1 ELSE 0 END"))
+                    .map(|_| format!("CASE WHEN instr({haystack}, ?) > 0 THEN 1 ELSE 0 END"))
                     .collect::<Vec<_>>()
                     .join(" + ");
                 for term in terms {
@@ -730,12 +747,18 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
             }
             None => String::new(),
         };
-        list_params.push(SqlValue::Integer(limit));
+        list_params.push(SqlValue::Integer(limit + i64::from(lookahead)));
         list_params.push(SqlValue::Integer(offset));
 
+        let snippet = if content_search {
+            list_params.insert(0, SqlValue::Text(q.to_lowercase()));
+            ", substr(c.content_text, max(1, instr(lower(c.content_text), ?) - 48), 128) AS snippet"
+        } else {
+            ""
+        };
         let query = format!(
             "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note, m.is_archived, m.is_deleted,
-                    c.revision, m.created_at, m.updated_at, m.deleted_at, c.content_markdown, p.id AS source_id, p.title AS source_title
+                    c.revision, m.created_at, m.updated_at, m.deleted_at, c.content_markdown, p.id AS source_id, p.title AS source_title{snippet}
                {from_clause}
               LEFT JOIN memos p ON p.id=m.row_table_id AND p.is_deleted=0 AND m.row_record_id IS NOT NULL
               WHERE {full_where}
@@ -743,7 +766,13 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         );
         let mut statement = database.prepare(&query).map_err(|e| e.to_string())?;
         let rows = statement
-            .query_map(params_from_iter(list_params), summary_from_row)
+            .query_map(params_from_iter(list_params), |row| {
+                let mut summary = summary_from_row(row)?;
+                if content_search {
+                    summary["searchSnippet"] = json!(row.get::<_, String>("snippet")?);
+                }
+                Ok(summary)
+            })
             .map_err(|e| e.to_string())?;
         let memos: Result<Vec<_>, _> = rows.collect();
         Ok((total, memos.map_err(|e| e.to_string())?))
@@ -755,7 +784,14 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         false
     };
 
-    let (total, memos) = match search_plan {
+    let (total, mut memos) = match search_plan {
+        None if title_only => execute_query(
+            None,
+            Some("instr(lower(m.title), ?) > 0"),
+            &[q.to_lowercase()],
+            None,
+            None,
+        )?,
         None => execute_query(None, None, &[], None, None)?,
         Some(plan) => {
             let strict_fts = if fts_available {
@@ -766,7 +802,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
             let strict_clause = plan
                 .strict_tokens
                 .iter()
-                .map(|_| format!("instr({HAYSTACK_SQL}, ?) > 0"))
+                .map(|_| format!("instr({haystack}, ?) > 0"))
                 .collect::<Vec<_>>()
                 .join(" AND ");
             let strict_tier = build_title_match_tier_sql(&q, &plan, false);
@@ -795,7 +831,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
                             .iter()
                             .map(|token| {
                                 relaxed_binds.push(token.clone());
-                                format!("instr({HAYSTACK_SQL}, ?) > 0")
+                                format!("instr({haystack}, ?) > 0")
                             })
                             .collect::<Vec<_>>();
                         if terms.len() == 1 {
@@ -818,6 +854,12 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         }
     };
 
+    if lookahead {
+        let more = memos.len() > limit as usize;
+        memos.truncate(limit as usize);
+        let cursor = more.then(|| (offset + limit).to_string());
+        return Ok(json!({ "memos": memos, "nextCursor": cursor }));
+    }
     let next_cursor = if offset + (memos.len() as i64) < total {
         Some((offset + memos.len() as i64).to_string())
     } else {

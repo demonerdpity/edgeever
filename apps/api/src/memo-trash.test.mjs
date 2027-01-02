@@ -97,7 +97,7 @@ const installation = () => {
   });
   const storedFiles = () => readdirSync(resourcesDirectory, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath ?? entry.path, entry.name).slice(resourcesDirectory.length + 1))
+    .map((entry) => join(entry.parentPath ?? entry.path, entry.name).slice(resourcesDirectory.length + 1).replaceAll("\\", "/"))
     .sort();
   const readObject = async (objectKey) => {
     const object = await storage.resources.get(objectKey);

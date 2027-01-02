@@ -356,11 +356,15 @@ export function useWorkspaceNavigation({
   ]);
 
   const handleOpenQuickSwitcherMemo = useCallback((memo: MemoSummary) => {
-    closeBookSplit();
     focusDetachedMemo(memo.id);
-    pendingQuickSwitcherMemoIdRef.current = memo.id;
     setQuickSwitcherOpen(false);
     setQuickSwitcherQuery("");
+    if (memo.isQuickNote) {
+      handleOpenQuickNote(memo.id);
+      return;
+    }
+    closeBookSplit();
+    pendingQuickSwitcherMemoIdRef.current = memo.id;
     markUserUrlNavigation();
     setMemoView("notebook");
     setSelectedTag(null);
@@ -378,6 +382,7 @@ export function useWorkspaceNavigation({
     clearPendingCreatedMemo,
     closePluginSidebarView,
     focusDetachedMemo,
+    handleOpenQuickNote,
     markUserUrlNavigation,
     pendingQuickSwitcherMemoIdRef,
     setActivePane,

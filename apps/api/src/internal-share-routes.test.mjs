@@ -95,7 +95,7 @@ const authProfiles = {
 const createFixture = ({ upgradeFromPre0110 = true } = {}) => {
   const db = new Database(":memory:");
   databases.push(db);
-  const migrations = globSync("migrations/*.sql").sort();
+  const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
   const preMigrations = upgradeFromPre0110
     ? migrations.filter((file) => file < "migrations/0110_internal_shares.sql")
     : migrations;

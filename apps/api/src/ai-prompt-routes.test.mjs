@@ -63,7 +63,7 @@ class SqliteD1Database {
 
 const createDatabaseEnvironment = () => {
   const sqlite = new Database(":memory:");
-  for (const migration of globSync("migrations/*.sql").sort()) {
+  for (const migration of globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort()) {
     sqlite.exec(readFileSync(migration, "utf8"));
   }
   sqlite.query("INSERT INTO workspaces (id, name, is_personal) VALUES (?, ?, 1)")
@@ -80,7 +80,7 @@ const createDatabaseEnvironment = () => {
 
 const createUpgradedDatabaseEnvironment = () => {
   const sqlite = new Database(":memory:");
-  const migrations = globSync("migrations/*.sql").sort();
+  const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
   for (const migration of migrations.filter((path) => path < "migrations/0027")) {
     sqlite.exec(readFileSync(migration, "utf8"));
   }
@@ -131,7 +131,7 @@ describe("AI prompt template routes", () => {
 
   test("retires legacy system prompts even when their old copy was edited", () => {
     const sqlite = new Database(":memory:");
-    const migrations = globSync("migrations/*.sql").sort();
+    const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
     for (const migration of migrations.filter((path) => path < "migrations/0027")) {
       sqlite.exec(readFileSync(migration, "utf8"));
     }
@@ -171,7 +171,7 @@ describe("AI prompt template routes", () => {
 
   test("replaces social-style starters with extract-todos and continue-writing", () => {
     const sqlite = new Database(":memory:");
-    const migrations = globSync("migrations/*.sql").sort();
+    const migrations = globSync("migrations/*.sql").map((entry) => entry.replaceAll("\\", "/")).sort();
     for (const migration of migrations.filter((path) => path < "migrations/0027")) {
       sqlite.exec(readFileSync(migration, "utf8"));
     }

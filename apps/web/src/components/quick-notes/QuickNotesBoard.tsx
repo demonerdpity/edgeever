@@ -38,6 +38,7 @@ export const QuickNotesBoard = ({
 }: QuickNotesBoardProps) => {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [shown, setShown] = useState(60);
 
   const orderedMemos = useMemo(() => {
     const byNewest = [...memos].sort((first, second) => second.createdAt.localeCompare(first.createdAt));
@@ -74,7 +75,10 @@ export const QuickNotesBoard = ({
             <input
               type="search"
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setShown(60);
+              }}
               placeholder={t("quickNotes.searchPlaceholder")}
               aria-label={t("quickNotes.searchPlaceholder")}
               className="h-8 w-full rounded-lg border border-[var(--workspace-divider)] bg-card pl-7 pr-2 text-xs text-slate-800 outline-none transition-colors placeholder:text-slate-400 focus:border-[var(--brand-green-border)]"
@@ -104,7 +108,7 @@ export const QuickNotesBoard = ({
           <p className="px-1 py-6 text-xs text-slate-400">{t("quickNotes.emptySearch")}</p>
         ) : (
           <div className={cn("grid grid-cols-1 gap-3.5 sm:grid-cols-2 xl:grid-cols-3")}>
-            {visibleMemos.map((memo) => (
+            {visibleMemos.slice(0, shown).map((memo) => (
               <QuickNoteCard
                 key={memo.id}
                 memo={memo}
@@ -116,6 +120,12 @@ export const QuickNotesBoard = ({
                 onDelete={onDelete}
               />
             ))}
+            {visibleMemos.length > shown && (
+              <button type="button" className="col-span-full py-3 text-sm text-muted-foreground hover:text-foreground"
+                onClick={() => setShown((count) => count + 60)}>
+                {t("sharing.loadMore")}
+              </button>
+            )}
           </div>
         )}
       </div>

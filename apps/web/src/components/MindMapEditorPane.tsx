@@ -24,6 +24,8 @@ import {
   ZoomOut,
 } from "lucide-react";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -53,10 +55,7 @@ import {
   MemoEditorTopRowLeading,
 } from "@/components/MemoEditorTopRowLeading";
 import { MemoTitleInput } from "@/components/MemoTitleInput";
-import {
-  SimpleMindMapCanvas,
-  type SimpleMindMapCanvasHandle,
-} from "@/components/mindmap/SimpleMindMapCanvas";
+import type { SimpleMindMapCanvasHandle } from "@/components/mindmap/SimpleMindMapCanvas";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -79,6 +78,10 @@ import {
   notifySyncQueueChanged,
 } from "@/lib/sync-events";
 import { parseTagsText } from "@/lib/utils";
+
+const SimpleMindMapCanvas = lazy(async () => ({
+  default: (await import("@/components/mindmap/SimpleMindMapCanvas")).SimpleMindMapCanvas,
+}));
 
 export type MindMapEditorPaneProps = {
   memo: MemoDetail;
@@ -221,7 +224,6 @@ function MindMapEditorSession({
     [memo.contentMarkdown],
   );
   const editable = !readOnly && Boolean(initialDoc);
-  const showStaticPreview = (readOnly || isMobile) && Boolean(initialDoc?.previewResourceId);
 
   const [document, setDocument] = useState<MindMapDocument>(
     () => initialDoc ?? createEmptyMindMapDocument(),
@@ -274,6 +276,10 @@ function MindMapEditorSession({
     title !== (currentMemoRef.current.title ?? "")
     || tagsText !== currentMemoRef.current.tags.join(", ");
   const dirty = sceneDirty || metadataDirty;
+  const showStaticPreview = (readOnly || (isMobile && !sceneDirty)) && Boolean(previewSvgText);
+  useEffect(() => {
+    if (showStaticPreview && latestSceneJsonRef.current) setSceneJson(latestSceneJsonRef.current);
+  }, [showStaticPreview]);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
 
@@ -342,9 +348,10 @@ function MindMapEditorSession({
 
       setLoading(true);
       try {
-        const [sceneText, svgText] = await Promise.all([
+        const [scene, svgText] = await Promise.all([
           doc.sceneResourceId
-            ? repository.readResource(doc.sceneResourceId).then((blob) => blob.text())
+            ? repository.readResource(doc.sceneResourceId).then(async (blob) => ({ text: await blob.text() }))
+                .catch((error: unknown) => ({ error }))
             : Promise.resolve(null),
           doc.previewResourceId
             ? repository
@@ -355,9 +362,10 @@ function MindMapEditorSession({
         ]);
         if (!mountedRef.current) return;
 
-        if (svgText) {
-          setPreviewSvgText(svgText);
-        }
+        setPreviewSvgText(svgText);
+        if (scene && "error" in scene && !(readOnly && svgText)) throw scene.error;
+        const sceneText = scene && "text" in scene ? scene.text : null;
+        if (!sceneText && !svgText && !matchingDraft) throw new Error(t("mindmap.saveFailed"));
 
         if (matchingDraft) {
           latestSceneJsonRef.current = matchingDraft.sceneJson;
@@ -393,7 +401,7 @@ function MindMapEditorSession({
         if (mountedRef.current) setLoading(false);
       }
     },
-    [repository, t],
+    [readOnly, repository, t],
   );
 
   useEffect(() => {
@@ -473,6 +481,10 @@ function MindMapEditorSession({
     const saveSeq = sceneChangeSeqRef.current;
 
     if (!hasMetaChange && !hasSceneChange) return true;
+    if (hasSceneChange && !canvasRef.current) {
+      flushDraft();
+      return false;
+    }
 
     if (
       hasSceneChange
@@ -510,7 +522,11 @@ function MindMapEditorSession({
         nextNodeCount = snapshot.nodeCount;
         nextTexts = snapshot.texts;
 
-        if (snapshot.svgText) {
+        // A stale preview would silently show the previous revision on narrow screens.
+        if (!snapshot.svgText) {
+          nextPreviewResourceId = undefined;
+          if (mountedRef.current) setPreviewSvgText(null);
+        } else {
           const previewFile = new File([snapshot.svgText], MINDMAP_PREVIEW_FILENAME, {
             type: "image/svg+xml",
           });
@@ -824,6 +840,7 @@ function MindMapEditorSession({
                 <img
                   src={previewObjectUrl}
                   alt={title || t("mindmap.title")}
+                  onError={() => setPreviewSvgText(null)}
                   className="max-h-[75vh] max-w-full object-contain"
                 />
                 <span className="pointer-events-none absolute right-2 top-2 inline-flex items-center gap-1 rounded-md bg-slate-900/70 px-2 py-1 text-[11px] text-white opacity-85 transition group-hover:opacity-100">
@@ -838,31 +855,33 @@ function MindMapEditorSession({
             )}
           </div>
         ) : (
-          <SimpleMindMapCanvas
-            ref={canvasRef}
-            initialSceneJson={sceneJson}
-            title={title || t("mindmap.rootPlaceholder")}
-            readOnly={!editable}
-            onSceneChange={(nextSceneJson) => {
-              latestSceneJsonRef.current = nextSceneJson;
-              setSceneChangeSeq((seq) => seq + 1);
-            }}
-            onDirtyChange={(nextDirty) => {
-              if (nextDirty) {
-                setError(null);
-                setSceneDirty(true);
-              }
-            }}
-            onSaveRequested={() => void saveRef.current()}
-            onStatusMessage={(message, isError) => {
-              if (isError) {
-                setError(message);
-              } else {
-                setError(null);
-                setStatusMessage(message);
-              }
-            }}
-          />
+          <Suspense fallback={<LoaderCircle className="m-auto animate-spin" />}>
+            <SimpleMindMapCanvas
+              ref={canvasRef}
+              initialSceneJson={sceneJson}
+              title={title || t("mindmap.rootPlaceholder")}
+              readOnly={!editable || (isMobile && Boolean(document.sceneResourceId) && !sceneDirty)}
+              onSceneChange={(nextSceneJson) => {
+                latestSceneJsonRef.current = nextSceneJson;
+                setSceneChangeSeq((seq) => seq + 1);
+              }}
+              onDirtyChange={(nextDirty) => {
+                if (nextDirty) {
+                  setError(null);
+                  setSceneDirty(true);
+                }
+              }}
+              onSaveRequested={() => void saveRef.current()}
+              onStatusMessage={(message, isError) => {
+                if (isError) {
+                  setError(message);
+                } else {
+                  setError(null);
+                  setStatusMessage(message);
+                }
+              }}
+            />
+          </Suspense>
         )}
       </div>
 

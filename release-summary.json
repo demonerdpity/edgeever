@@ -1,32 +1,31 @@
 {
-  "version": "2.85.11",
+  "version": "2.85.12",
   "changes": {
     "en-US": [
-      "Fixed Bookshelf reader crashes and dark mode contrast: eliminated the React #185 selection menu loop, React #310 split-mode hook ordering crash, double-inverted dark mode slate text, Electron Bearer-token 401 cover loading, PDF TextLayer blocking highlight clicks, and split-view duplicate headers.",
-      "Fixed edgeever-book:// protocol preservation in EdgeEverLink so clicking book citations in standalone notes reliably re-opens Left-Book / Right-Note split mode and jumps back to the cited passage.",
-      "Fixed Quick Notes cache isolation, Double-Tab focus-escape handling across all non-modal views, QuickCaptureModal Esc/Tab/slash command filtering, floating card resize clamping, optimistic local_* ID remapping on sync, and automatic unfloat on promote.",
-      "Fixed offline draw.io deflate-raw xmlsvg decompression and live-canvas export (preventing empty-diagram false wipes and restoring full-text search), added debounced auto-save for standalone draw.io and XMind mind maps, fixed dark-mode mind-map 3rd-level node text editing contrast, enabled XMind-style direct typing on selected nodes, and eliminated ghost embedded-canvas modal resurrection."
+      "Fixed initial save sync for newly created XMind mind maps and draw.io diagrams (aligning creation receipts with server content hashes and revisions) and guarded canvas saves against narrow-viewport unmounts.",
+      "Optimized TXT reader search (from 788 ms / 5,100 highlight nodes down to ~16 ms using native browser highlights), reduced mind-map SVG measurement overhead by ~44%, and fixed SQLite All Notes sort query plans to avoid temporary B-tree sorting.",
+      "Fixed 200+ memo pagination across the desktop file tree and Quick Notes board, separated title-only search from full-text search with deep match excerpts, fixed Quick Notes search/mobile return navigation, and resolved Windows self-hosted static path normalization and explicit Mermaid theme overrides."
     ],
     "zh-CN": [
-      "全面修复书架阅读与分屏核心问题：消除书内划词菜单 React #185 死循环与分屏新建笔记 React #310 崩溃，修复 `edgeever-book://` 深链在编辑器内被剥离导致无法回跳的问题，修复暗色主题色阶双重反转黑字黑底、Electron 桌面端书籍封面与书源代理图 401 裂图、PDF 文本层遮挡高亮点击，以及分屏右侧双顶栏套娃与方向键冲突。",
-      "全面打磨速记体验：修复速记与普通笔记列表缓存隔离、双击 Tab 首击焦点逃逸与全非模态视图可用、快捷弹窗隐藏不可用斜杠命令与 Esc/Tab 防跳焦、悬浮卡片缩窗防出屏、乐观本地 ID 同步重映射及转正自动取消悬浮，并接入速记看板统一顶栏。",
-      "全面修复离线 draw.io 与 XMind 思维导图关键缺陷：支持 draw.io `xmlsvg` deflate-raw 压缩解压与活画布直接导出（解决内嵌 draw.io 保存被误判空图清空与全文检索失效），补齐独立画布 2.5s 自动保存与离线保护，修复暗色三级导图节点编辑白底白字、支持 XMind 选中节点直接打字、消除内嵌块幽灵双弹窗复活，并补齐刷新后目录树图标与桌面侧车内部资源过滤。"
+      "修复新建 XMind 思维导图与 draw.io 工程图首次保存同步失败的问题（对齐新建回执校验值与版本号），并增加缩窗卸载保护与导图预览兜底。",
+      "大幅优化 TXT 书内搜索性能（5,100 处命中耗时由 788 ms 降至 16 ms，仅保留 1 个高亮节点），减少思维导图 SVG 布局测量约 44%，并修复全部笔记排序分页的 SQLite 索引选择问题（消除临时 B 树排序）。",
+      "修复 200 篇以上普通笔记与速记的分页/搜索漏项，区分标题搜索与全文搜索并展示正文命中摘要，修复搜索进入速记及窄屏返回/刷新路由，并修复 Windows 本地自托管静态资源路径与显式 Mermaid 主题覆盖问题。"
     ],
     "ja": [
-      "本棚リーダーの React #185/#310 クラッシュ、edgeever-book:// リンク消失、ダークモード反転、Electron 表紙 401、PDF ハイライトクリック不可、スプリット二重ヘッダーを修正しました。",
-      "クイックノートのキャッシュ分離、Tab ダブルタップのフォーカス移動対策、フローティングカードのリサイズ/ID リマップ、変換時の自動クローズを修正しました。",
-      "draw.io の deflate-raw xmlsvg 展開・ライブキャンバス書き出し、独立 draw.io/マインドマップの自動保存、ダークモード 3 階層ノード編集、ゴーストダイアログ復活を修正しました。"
+      "新規作成した XMind マインドマップおよび draw.io 図の初回保存同期を修正し、狭幅ウィンドウ時のアンマウント保護を追加しました。",
+      "TXT 検索を約 788ms から 16ms へ高速化し、マインドマップの SVG 計測回数を削減、さらに「すべてのノート」の SQLite 並び替えインデックス選択を修正しました。",
+      "200 件超のノート・クイックノートのページング漏れ、タイトル検索と全文検索の分離、クイックノートの戻る/リロード遷移、Windows 自前ホスト静的ファイル配信を修正しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Comprehensive reliability and UX polish across Quick Notes, Bookshelf split reading & citations, offline draw.io diagrams, and XMind mind maps."
+      "Fixed initial save sync for new mind maps and draw.io diagrams, accelerated TXT search, fixed 200+ note pagination and search scoping, and restored indexed SQLite sorting."
     ],
     "zh-CN": [
-      "全面修复并打磨速记、书架左右分屏双向引用、离线 draw.io 工程图与 XMind 思维导图的关键稳定性与体验细节。"
+      "修复新建导图与工程图首次保存同步、大幅提速 TXT 书内搜索、修复 200+ 笔记/速记分页与搜索范围，并优化全部笔记数据库排序索引。"
     ],
     "ja": [
-      "クイックノート・本棚スプリット読書・オフライン draw.io・XMind マインドマップの安定性と操作性を全面改善しました。"
+      "新規マインドマップ・draw.io の初回保存同期を修正し、TXT 検索の高速化と 200 件超のページング・検索・並び替え性能を改善しました。"
     ]
   }
 }

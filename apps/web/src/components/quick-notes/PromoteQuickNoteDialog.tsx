@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { buildNotebookTree, type NotebookNode } from "@/lib/utils";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { updateMemoSummaryInLists } from "@/lib/memo-list-cache";
 import { cacheMemoDetail, memoToSummary } from "@/lib/workspace-memo-cache";
 import { updateEditorTabMeta } from "@/lib/editor-tabs-store";
@@ -91,7 +92,7 @@ export const PromoteQuickNoteDialog = ({
   onPromoted: (memoId: string, notebookId: string) => void;
 }) => {
   const { t, i18n } = useTranslation();
-  const isZh = (i18n.resolvedLanguage ?? i18n.language ?? "").toLowerCase().startsWith("zh");
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const [title, setTitle] = useState("");
   const [titleTouched, setTitleTouched] = useState(false);
   const [targetNotebookId, setTargetNotebookId] = useState<string | null>(null);
@@ -144,7 +145,7 @@ export const PromoteQuickNoteDialog = ({
         const flushed = await onFlushPendingSave();
         if (!flushed) {
           setErrorMessage(
-            isZh ? "当前未保存的修改尚未保存成功，请先重试。" : "Failed to save pending editor changes. Please retry.",
+            preferZh ? "当前未保存的修改尚未保存成功，请先重试。" : "Failed to save pending editor changes. Please retry.",
           );
           return;
         }
@@ -182,7 +183,7 @@ export const PromoteQuickNoteDialog = ({
       setErrorMessage(
         error instanceof Error && error.message
           ? error.message
-          : (isZh ? "转为正式笔记失败，请稍后重试。" : "Failed to convert quick note. Please try again."),
+          : (preferZh ? "转为正式笔记失败，请稍后重试。" : "Failed to convert quick note. Please try again."),
       );
     } finally {
       setSubmitting(false);
