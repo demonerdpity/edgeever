@@ -49,6 +49,7 @@ type MemoRouteDependencies = {
       contentJson?: unknown;
       contentMarkdown?: string;
       tags?: string[];
+      isQuickNote?: boolean;
       createdAt?: string;
       updatedAt?: string;
     },
@@ -175,6 +176,7 @@ export const registerMemoRoutes = (
 
     const query = context.req.query("q");
     if (query?.trim()) scheduleSearchBackfillFromContext(context);
+    const kind = context.req.query("kind");
 
     return context.json(await dependencies.listMemos(context.env.storage.db, {
       workspaceId: getWorkspaceId(context),
@@ -187,6 +189,7 @@ export const registerMemoRoutes = (
       query,
       searchScope: context.req.query("searchScope"),
       tag: context.req.query("tag"),
+      kind: kind === "note" || kind === "quick" || kind === "all" ? kind : undefined,
       includeTrash: context.req.query("trash") === "1",
       sort: context.req.query("sort"),
       filter: context.req.query("filter"),

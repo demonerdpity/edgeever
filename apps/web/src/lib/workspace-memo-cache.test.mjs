@@ -220,6 +220,44 @@ describe("saved memo notebook count updates", () => {
     ]);
   });
 
+  test("quick notes do not shift ordinary notebook memo counts when removed or saved across notebooks", () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(["notebooks"], {
+      notebooks: [
+        { id: "nb-1", memoCount: 2 },
+        { id: "nb-2", memoCount: 1 },
+      ],
+    });
+    const quick = {
+      ...memo("quick-1", "nb-1"),
+      isQuickNote: true,
+      contentMarkdown: "",
+      contentText: "",
+      contentJson: { type: "doc", content: [] },
+    };
+    queryClient.setQueryData(["memo", "quick-1", "notebook"], { memo: quick });
+    applyMemoRemovalToCache(queryClient, new Set(["quick-1"]));
+    expect(queryClient.getQueryData(["notebooks"])).toEqual({
+      notebooks: [
+        { id: "nb-1", memoCount: 2 },
+        { id: "nb-2", memoCount: 1 },
+      ],
+    });
+
+    applySavedMemoToWorkspaceCache({
+      queryClient,
+      memo: { ...quick, notebookId: "nb-2", revision: 2 },
+      previousMemo: quick,
+      memoView: "notebook",
+    });
+    expect(queryClient.getQueryData(["notebooks"])).toEqual({
+      notebooks: [
+        { id: "nb-1", memoCount: 2 },
+        { id: "nb-2", memoCount: 1 },
+      ],
+    });
+  });
+
   test("ignores self-moves and clamps source notebook counts at zero", () => {
     const queryClient = new QueryClient();
     queryClient.setQueryData(["notebooks"], {

@@ -8,6 +8,8 @@ export type EditorTab = {
   memoId: string;
   title: string;
   notebookId: string | null;
+  /** Quick notes keep a distinct tab mark and never join the notebook note list. */
+  isQuickNote?: boolean;
   lastAccessedAt: number;
 };
 
@@ -88,7 +90,7 @@ const ensurePreferenceListener = () => {
 };
 
 export const openOrActivateEditorTab = (
-  memo: { memoId: string; title: string; notebookId: string | null },
+  memo: { memoId: string; title: string; notebookId: string | null; isQuickNote?: boolean },
   maxTabs?: number,
 ) => {
   ensurePreferenceListener();
@@ -97,7 +99,13 @@ export const openOrActivateEditorTab = (
   if (tabs.some((tab) => tab.memoId === memo.memoId)) {
     tabs = tabs.map((tab) => (
       tab.memoId === memo.memoId
-        ? { ...tab, title: memo.title, notebookId: memo.notebookId, lastAccessedAt: accessedAt }
+        ? {
+            ...tab,
+            title: memo.title,
+            notebookId: memo.notebookId,
+            isQuickNote: memo.isQuickNote ?? tab.isQuickNote,
+            lastAccessedAt: accessedAt,
+          }
         : tab
     ));
   } else {
@@ -127,14 +135,19 @@ export const closeEditorTab = (
 
 export const updateEditorTabMeta = (
   memoId: string,
-  meta: { title?: string; notebookId?: string | null },
+  meta: { title?: string; notebookId?: string | null; isQuickNote?: boolean },
 ) => {
   const existing = tabs.find((tab) => tab.memoId === memoId);
   if (!existing) return;
   const title = meta.title ?? existing.title;
   const notebookId = meta.notebookId !== undefined ? meta.notebookId : existing.notebookId;
-  if (title === existing.title && notebookId === existing.notebookId) return;
-  tabs = tabs.map((tab) => (tab.memoId === memoId ? { ...tab, title, notebookId } : tab));
+  const isQuickNote = meta.isQuickNote !== undefined ? meta.isQuickNote : existing.isQuickNote;
+  if (
+    title === existing.title
+    && notebookId === existing.notebookId
+    && isQuickNote === existing.isQuickNote
+  ) return;
+  tabs = tabs.map((tab) => (tab.memoId === memoId ? { ...tab, title, notebookId, isQuickNote } : tab));
   notify();
 };
 

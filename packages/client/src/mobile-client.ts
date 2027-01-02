@@ -8,6 +8,7 @@ import type {
   LoginInput,
   LoginMfaInput,
   MemoEditSession,
+  MemoKindFilter,
   MemoShare,
   MfaChallenge,
   NotebookUpdateInput,
@@ -296,6 +297,7 @@ export const createMobileEdgeEverClient = (options: EdgeEverClientOptions = {}) 
       includeDescendants?: boolean;
       q?: string;
       tag?: string;
+      kind?: MemoKindFilter;
       trash?: boolean;
       sort?: MemoSortMode;
       filter?: MemoFilterMode;
@@ -307,6 +309,7 @@ export const createMobileEdgeEverClient = (options: EdgeEverClientOptions = {}) 
       if (params.includeDescendants) search.set("includeDescendants", "1");
       if (params.q?.trim()) search.set("q", params.q.trim());
       if (params.tag?.trim()) search.set("tag", params.tag.trim());
+      if (params.kind) search.set("kind", params.kind);
       if (params.trash) search.set("trash", "1");
       if (params.sort) search.set("sort", params.sort);
       if (params.filter && params.filter !== "all") search.set("filter", params.filter);
@@ -322,6 +325,7 @@ export const createMobileEdgeEverClient = (options: EdgeEverClientOptions = {}) 
       contentJson?: TiptapDoc;
       contentMarkdown?: string;
       tags?: string[];
+      isQuickNote?: boolean;
       createdAt?: string;
       updatedAt?: string;
     }) =>
@@ -366,6 +370,7 @@ export const createMobileEdgeEverClient = (options: EdgeEverClientOptions = {}) 
         notebookId?: string;
         title?: string;
         isPinned?: boolean;
+        isQuickNote?: boolean;
         contentJson?: TiptapDoc;
         contentMarkdown?: string;
         tags?: string[];

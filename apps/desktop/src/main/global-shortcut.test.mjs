@@ -28,6 +28,7 @@ describe("desktop global shortcut", () => {
     expect(parseStoredGlobalShortcuts({ binding: oldBinding }, "win32")).toEqual({
       binding: oldBinding,
       screenshot: null,
+      quickCapture: null,
     });
     expect(parseStoredGlobalShortcuts({
       binding: oldBinding,
@@ -35,6 +36,16 @@ describe("desktop global shortcut", () => {
     }, "win32")).toEqual({
       binding: oldBinding,
       screenshot: { ...oldBinding, key: "a" },
+      quickCapture: null,
+    });
+    expect(parseStoredGlobalShortcuts({
+      binding: oldBinding,
+      screenshot: { ...oldBinding, key: "a" },
+      quickCapture: { ...oldBinding, key: "q" },
+    }, "win32")).toEqual({
+      binding: oldBinding,
+      screenshot: { ...oldBinding, key: "a" },
+      quickCapture: { ...oldBinding, key: "q" },
     });
     expect(parseStoredGlobalShortcuts({ binding: { ...oldBinding, key: "escape" } }, "win32").binding).toBeNull();
     expect(globalShortcutAcceleratorsConflict(oldBinding, { ...oldBinding })).toBe(true);

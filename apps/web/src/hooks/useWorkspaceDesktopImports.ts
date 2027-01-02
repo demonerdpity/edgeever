@@ -58,6 +58,7 @@ type UseWorkspaceDesktopImportsParams = {
   handleCreateNotebook: (parentId?: string | null) => void;
   handleGlobalSearch: () => void;
   handleOpenLinkedMemo: (memoId: string, options?: { heading?: string | null }) => void | Promise<void>;
+  onOpenQuickCapture: () => void;
   toggleDesktopFocusMode: () => void;
   runQueuedSync: () => Promise<unknown>;
   t: TFunction;
@@ -94,6 +95,7 @@ export function useWorkspaceDesktopImports({
   handleCreateNotebook,
   handleGlobalSearch,
   handleOpenLinkedMemo,
+  onOpenQuickCapture,
   toggleDesktopFocusMode,
   runQueuedSync,
   t,
@@ -343,6 +345,7 @@ export function useWorkspaceDesktopImports({
       if (command === "new-memo") handleCreateMemo();
       if (command === "new-notebook") handleCreateNotebook();
       if (command === "focus-search") handleGlobalSearch();
+      if (command === "open-quick-capture") onOpenQuickCapture();
       if (command === "toggle-focus-mode") toggleDesktopFocusMode();
       if (command === "sync-now") {
         void runQueuedSync();
@@ -391,6 +394,7 @@ export function useWorkspaceDesktopImports({
     handleGlobalSearch,
     handleOpenLinkedMemo,
     noteWindowCommandRef,
+    onOpenQuickCapture,
     runQueuedSync,
     toggleDesktopFocusMode,
   ]);

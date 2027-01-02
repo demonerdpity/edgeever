@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld("edgeeverDesktop", Object.freeze({
   globalShortcut: () => ipcRenderer.invoke("desktop:global-shortcut"),
   setGlobalShortcut: (binding) => ipcRenderer.invoke("desktop:set-global-shortcut", binding),
   setScreenshotShortcut: (binding) => ipcRenderer.invoke("desktop:set-screenshot-shortcut", binding),
+  setQuickCaptureShortcut: (binding) => ipcRenderer.invoke("desktop:set-quick-capture-shortcut", binding),
   loginItem: () => ipcRenderer.invoke("desktop:login-item"),
   setLoginItem: (patch) => ipcRenderer.invoke("desktop:set-login-item", patch),
   menuBar: () => ipcRenderer.invoke("desktop:menu-bar"),

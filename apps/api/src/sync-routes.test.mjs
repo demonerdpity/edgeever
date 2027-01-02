@@ -47,7 +47,7 @@ const createSyncIntegrationFixture = () => {
     CREATE TABLE memos (
       id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, notebook_id TEXT NOT NULL, title TEXT,
       excerpt TEXT NOT NULL DEFAULT '', tags_json TEXT NOT NULL DEFAULT '[]',
-      is_pinned INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
+      is_pinned INTEGER NOT NULL DEFAULT 0, is_quick_note INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
       is_deleted INTEGER NOT NULL DEFAULT 0, source_memo_ids TEXT NOT NULL DEFAULT '[]',
       merge_source_count INTEGER NOT NULL DEFAULT 0, merged_into_memo_id TEXT,
       row_table_id TEXT, row_record_id TEXT,
@@ -160,7 +160,7 @@ describe("sync route contracts", () => {
       CREATE TABLE memos (
         id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, notebook_id TEXT NOT NULL, title TEXT,
         excerpt TEXT NOT NULL DEFAULT '', tags_json TEXT NOT NULL DEFAULT '[]',
-        is_pinned INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
+        is_pinned INTEGER NOT NULL DEFAULT 0, is_quick_note INTEGER NOT NULL DEFAULT 0, is_archived INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0, source_memo_ids TEXT NOT NULL DEFAULT '[]',
         merge_source_count INTEGER NOT NULL DEFAULT 0, merged_into_memo_id TEXT,
         row_table_id TEXT, row_record_id TEXT,

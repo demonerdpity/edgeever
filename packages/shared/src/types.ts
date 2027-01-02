@@ -50,6 +50,7 @@ export type MemoSummary = {
   tags: string[];
   connectorProviders?: string[];
   isPinned: boolean;
+  isQuickNote?: boolean;
   isArchived: boolean;
   isDeleted: boolean;
   revision: number;
@@ -57,6 +58,8 @@ export type MemoSummary = {
   updatedAt: string;
   deletedAt: string | null;
 };
+
+export type MemoKindFilter = "note" | "quick" | "all";
 
 export type MemoDetail = MemoSummary & {
   contentJson: TiptapDoc;

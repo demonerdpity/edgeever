@@ -42,19 +42,20 @@ export const globalShortcutAcceleratorsConflict = (left, right) => {
   return Boolean(first && second && first === second);
 };
 
-// Older installs stored only the window shortcut. Keep that binding and treat a
-// missing screenshot shortcut as unset.
+// Older installs stored only the window shortcut. Keep that binding and treat
+// missing screenshot and quick capture shortcuts as unset.
 export const parseStoredGlobalShortcuts = (stored, platform = process.platform) => {
   const normalize = (value) => {
     const binding = normalizeGlobalShortcutBinding(value, platform);
     return binding === undefined ? null : binding;
   };
   if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
-    return { binding: null, screenshot: null };
+    return { binding: null, screenshot: null, quickCapture: null };
   }
   return {
     binding: normalize(stored.binding),
     screenshot: normalize(stored.screenshot),
+    quickCapture: normalize(stored.quickCapture),
   };
 };
 

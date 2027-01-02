@@ -18,7 +18,7 @@ const createFixture = () => {
     );
     CREATE TABLE memos (
       id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, notebook_id TEXT NOT NULL, title TEXT,
-      is_pinned INTEGER NOT NULL DEFAULT 0, is_deleted INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT NOT NULL
+      is_pinned INTEGER NOT NULL DEFAULT 0, is_quick_note INTEGER NOT NULL DEFAULT 0, is_deleted INTEGER NOT NULL DEFAULT 0, created_at TEXT, updated_at TEXT NOT NULL
     );
     CREATE TABLE audit_events (
       id TEXT PRIMARY KEY, actor_type TEXT NOT NULL, actor_id TEXT, action TEXT NOT NULL,

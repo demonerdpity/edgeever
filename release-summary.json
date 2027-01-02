@@ -1,28 +1,36 @@
 {
-  "version": "2.85.7",
+  "version": "2.85.8",
   "changes": {
     "en-US": [
-      "Added an auto-focused search input at the top of the / slash command menu so typing filters commands inside the popup without polluting the note body, supporting ArrowUp/ArrowDown/Enter/Esc and Backspace dismissal.",
-      "Replaced the overlapping Edit/Delete text buttons on margin annotation cards with clean side-aligned Pencil and Trash icons that never collide with annotation text."
+      "Added the Quick Notes module with a 44px leftmost activity rail (Notes, Quick Notes, Profile, Trash) and unified top tab bar compatibility.",
+      "Added Double-Tab Quick Capture modal (customizable shortcut + optional desktop global hotkey) featuring the full Tiptap rich editor, lazy image paste upload, Save & Float, and unsaved draft auto-recovery with smart list/code/table indentation guards.",
+      "Added the time-sorted Quick Notes card board with right-click Float, one-click Convert to Formal Note (move into a notebook with auto-extracted title), Pin, Copy Markdown, and Delete with Undo.",
+      "Added draggable, resizable Floating Sticky Cards that persist across module and note switches so you can reference, copy, or delete quick notes while editing target documents.",
+      "Added full cross-platform persistence and sync for Quick Notes across the server API, Rust desktop sidecar, Web offline mirror, and Android mobile mirror."
     ],
     "zh-CN": [
-      "「/」斜杠命令菜单顶部新增自动聚焦搜索框：输入「/」呼出后光标直接落在菜单搜索框内，支持中英文/别名/拼音实时筛选且不污染正文，支持方向键选择、回车执行、Esc 关闭及空框退格删除「/」。",
-      "左侧批注卡片的「编辑 / 删除」改为右侧独立排列的极简图标（铅笔与垃圾桶），彻底不与批注文字重叠打架。"
+      "新增「速记（Quick Notes）」完整模块与最左 44px 一级图标轨（笔记 / 速记 / 个人中心 / 回收站），并与顶部统一标签栏打通。",
+      "新增双击 Tab 快捷呼出速记弹窗（支持自定义快捷键与桌面端可选全局热键），内置完整 Tiptap 富文本编辑器、惰性粘贴图片上传、保存并悬浮、未保存草稿自动恢复，以及代码块/列表/表格智能防误触开关。",
+      "新增按时间倒序排布的速记卡片看板，支持点击进完整文档编辑与卡片右键「悬浮（贴边参考）」「转为正式笔记（移入笔记本）」「置顶」「复制 Markdown」「删除（可撤销）」。",
+      "新增跨页面常驻、可自由拖动与边角缩放的「悬浮速记卡片」，支持对照已有笔记复制改写、折叠、一键复制、完整打开与用完直接删除。",
+      "全链路打通服务端 SQLite/API、Windows 桌面 Rust 侧车、Web 离线镜像与 Android 移动端同步的速记隔离与一键转正。"
     ],
     "ja": [
-      "「/」スラッシュメニュー上部に自動フォーカスの検索欄を追加し、本文を汚さずにコマンドを絞り込めるようにしました。",
-      "注釈カードの編集・削除ボタンをテキストと重ならないアイコンボタンに変更しました。"
+      "「クイックノート（速記）」モジュールと左端 44px アクティビティレール（ノート / 速記 / プロフィール / ゴミ箱）を追加しました。",
+      "Tab ダブルタップで開くクイック記録モーダル（フル機能 Tiptap エディタ、画像貼り付け、保存してフローティング表示、下書き自動復元、コード・リスト誤爆防止）を追加しました。",
+      "時系列カードボードと右クリックメニュー（フローティング表示、正式ノートへの変換、ピン留め、Markdown コピー、元に戻せる削除）を追加しました。",
+      "移動・リサイズ可能で画面切替後も常駐するフローティングカードを追加し、サーバー・デスクトップ sidecar・Web・Android 間の同期に対応しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added auto-focused search to the / slash menu and clean icon actions on annotation cards."
+      "Added the complete Quick Notes suite: Double-Tab Quick Capture modal, time-sorted card board, one-click convert to note, and draggable/resizable floating sticky cards."
     ],
     "zh-CN": [
-      "「/」斜杠菜单新增默认聚焦搜索框，批注卡片编辑/删除改为不遮挡文字的独立图标。"
+      "新增完整「速记」模块：双击 Tab 快捷弹窗、时间流卡片看板、右键一键转为正式笔记，以及跨页常驻可拖拽缩放的悬浮速记卡片。"
     ],
     "ja": [
-      "スラッシュメニューに自動フォーカス検索を追加し、注釈カードの操作をアイコン化しました。"
+      "クイックノート一式（Tab ダブルタップ記録、カードボード、正式ノート変換、フローティングカード）を追加しました。"
     ]
   }
 }

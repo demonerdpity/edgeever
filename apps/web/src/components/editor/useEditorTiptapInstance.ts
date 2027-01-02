@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { useEditor, type Editor } from "@tiptap/react";
 import type { useEditorExtensionSetup } from "./useEditorExtensionSetup";
 import Placeholder from "@tiptap/extension-placeholder";
@@ -15,7 +15,11 @@ import {
   AI_SPACE_SHORTCUT_CHANGED_EVENT,
   readAiSpaceShortcutPreference,
 } from "@/lib/ai-space-shortcut-preference";
-import { isPrimaryModifierPressed } from "@/lib/app-helpers";
+import {
+  QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT,
+  QUICK_CAPTURE_UNDO_TAB_WINDOW_MS,
+  isPrimaryModifierPressed,
+} from "@/lib/app-helpers";
 import { codeBlockLowlight, EdgeEverCodeBlock } from "@/lib/code-block";
 import { editorClipboardTextSerializer } from "@/lib/editor-clipboard";
 import { activateHeadingAnchorClick } from "@/lib/editor-heading-anchor";
@@ -108,6 +112,8 @@ export function useEditorTiptapInstance({
     noteLinkSuggestionExtension,
     noteReferenceCardExtension,
   } = extensionSetup;
+  // Plain-text Tab inserted in the body; Double Tab undoes this one keystroke.
+  const plainTextTabRef = useRef<{ at: number; from: number } | null>(null);
   const editor = useEditor({
     extensions: [
       ...createEdgeEverDocumentExtensions({
@@ -180,8 +186,13 @@ export function useEditorTiptapInstance({
           return true;
         }
 
+        const tabCollapsed = view.state.selection.empty;
         if (event.key === "Tab" && applyPlainTextTab(view.state, view.dispatch, event.shiftKey)) {
           event.preventDefault();
+          // Only a single inserted tab is undoable; a selection indent is not.
+          if (!event.shiftKey && tabCollapsed) {
+            plainTextTabRef.current = { at: performance.now(), from: view.state.selection.from };
+          }
           return true;
         }
 
@@ -319,6 +330,24 @@ export function useEditorTiptapInstance({
       }
     };
   }, [editor, editorRef]);
+
+  useEffect(() => {
+    if (!editor) return;
+    // Double Tab opens Quick Capture; give back the indentation the first Tab
+    // inserted, and only within the window that pairs the two taps.
+    const undoFirstPlainTextTab = () => {
+      const pending = plainTextTabRef.current;
+      plainTextTabRef.current = null;
+      if (!pending || editor.isDestroyed) return;
+      if (performance.now() - pending.at > QUICK_CAPTURE_UNDO_TAB_WINDOW_MS) return;
+      const { from } = pending;
+      if (from <= 0 || from > editor.state.doc.content.size) return;
+      if (editor.state.doc.textBetween(from - 1, from) !== "\t") return;
+      editor.view.dispatch(editor.state.tr.delete(from - 1, from));
+    };
+    window.addEventListener(QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT, undoFirstPlainTextTab);
+    return () => window.removeEventListener(QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT, undoFirstPlainTextTab);
+  }, [editor]);
 
   useEffect(() => {
     const syncPreference = (event?: Event) => {

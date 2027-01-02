@@ -186,8 +186,8 @@ export const restoreJsonMemos = async (
         `INSERT INTO memos (
           id, workspace_id, notebook_id, title, excerpt, tags_json, is_pinned, is_archived, is_deleted,
           source_memo_ids, merge_source_count, merged_into_memo_id,
-          created_by, updated_by, created_at, updated_at, deleted_at, row_table_id, row_record_id, page_notebook_id
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, 'restore', 'restore', ?, ?, NULL, ?, ?, ?)
+          created_by, updated_by, created_at, updated_at, deleted_at, row_table_id, row_record_id, page_notebook_id, is_quick_note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, NULL, 'restore', 'restore', ?, ?, NULL, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           page_notebook_id = excluded.page_notebook_id,
           row_table_id = excluded.row_table_id,
@@ -198,6 +198,7 @@ export const restoreJsonMemos = async (
           tags_json = excluded.tags_json,
           is_pinned = excluded.is_pinned,
           is_archived = excluded.is_archived,
+          is_quick_note = excluded.is_quick_note,
           is_deleted = 0,
           source_memo_ids = excluded.source_memo_ids,
           merge_source_count = excluded.merge_source_count,
@@ -221,6 +222,7 @@ export const restoreJsonMemos = async (
         memo.rowPage?.tableId ?? null,
         memo.rowPage?.recordId ?? null,
         memo.pageNotebookId ?? null,
+        memo.isQuickNote ? 1 : 0,
       ),
       db.prepare(
         `INSERT INTO memo_contents (

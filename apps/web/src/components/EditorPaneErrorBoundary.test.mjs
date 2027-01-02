@@ -19,7 +19,9 @@ describe("note editor failure containment", () => {
     const rootBoundarySource = readFileSync(new URL("./DesktopRendererErrorBoundary.tsx", import.meta.url), "utf8");
 
     expect(rootBoundarySource).toContain("markRendererRecoveryRequired()");
-    expect(workspaceSource).toContain("rendererRecoveryMode ? null : selectedMemoId ?? memos[0]?.id ?? null");
+    // Recovery blocks the implicit first-note fallback, and the quick-notes board
+    // keeps no selection of its own, so neither auto-opens an editor.
+    expect(workspaceSource).toContain('selectedMemoId ?? (memoView === "quick" ? null : memos[0]?.id ?? null)');
     expect(workspaceSource).toContain("useMemoSelectionReconciliation({");
     expect(workspaceSource).toContain("<EditorRecoveryPane />");
   });

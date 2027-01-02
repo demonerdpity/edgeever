@@ -24,6 +24,7 @@ import {
   resolveMemoContentDoc,
   resolveMergedMemoTitle,
   type MemoDetail,
+  type MemoKindFilter,
   type MemoListScope,
   type MemoSummary,
   type Notebook,
@@ -89,6 +90,7 @@ export type LocalMemoListParams = {
   /** `title` matches note titles only; `content` matches titles, excerpts and bodies. */
   searchScope?: "all" | "title" | "content";
   tag?: string;
+  kind?: MemoKindFilter;
   trash?: boolean;
   sort?: MemoSortMode;
   filter?: MemoFilterMode;
@@ -138,6 +140,7 @@ const toSummary = (memo: MemoDetail): MemoSummary => ({
   ...getTableSummary(memo.contentMarkdown),
   tags: memo.tags,
   isPinned: memo.isPinned,
+  isQuickNote: Boolean(memo.isQuickNote),
   isArchived: memo.isArchived,
   isDeleted: memo.isDeleted,
   revision: memo.revision,
@@ -315,7 +318,10 @@ export const buildSearchSnippet = (text: string, query: string, contextChars = S
 export const listLocalMemos = async (
   scope: string, params: LocalMemoListParams, order?: LocalMemoOrder,
 ): Promise<LocalMemoListResponse> => {
-  const listScope = resolveMemoListScope(params);
+  const kind = params.kind;
+  // Quick notes ignore the All Notes hidden-notebook preference, like the server.
+  const quickOnly = !params.trash && kind === "quick";
+  const listScope = resolveMemoListScope(quickOnly ? { ...params, scope: undefined } : params);
   const notebooks = listScope ? await localDb.notebooks.where("scope").equals(scope).toArray() : [];
   const excluded = new Set(excludedNotebookIds(listScope, notebooks));
   const notebookIds = params.notebookIds ?? (params.notebookId ? [params.notebookId] : null);
@@ -344,8 +350,18 @@ export const listLocalMemos = async (
     nextCursor: offset + page.length < totalCount ? String(offset + page.length) : null,
   });
 
+  const excludedByKind = (memo: LocalMemo) => {
+    if (params.trash) return false;
+    const isQuickNote = Boolean(memo.isQuickNote);
+    if (kind === "quick") return !isQuickNote;
+    if (kind === "all") return false;
+    if (kind === "note") return isQuickNote;
+    return !params.q?.trim() && isQuickNote;
+  };
+
   const matches = (memo: LocalMemo) => {
     if (memo.isDeleted !== Boolean(params.trash)) return false;
+    if (excludedByKind(memo)) return false;
     if (hideRows && memo.rowPage && hasEntry(memo.rowPage.tableId)) return false;
     if (excluded.has(memo.notebookId)) return false;
     if (notebookIds?.length && !notebookIds.includes(memo.notebookId)) return false;
@@ -358,7 +374,7 @@ export const listLocalMemos = async (
 
   // Keep only the ordered IDs between pages. A first-page refresh always rebuilds the order.
   const orderKey = (listScope || hideRows)
-    && JSON.stringify([scope, listScope, notebookIds, params.sort, params.filter, params.searchScope, hideRows, ...excluded]);
+    && JSON.stringify([scope, listScope, notebookIds, params.kind, params.sort, params.filter, params.searchScope, hideRows, ...excluded]);
   if (order && order.key === orderKey && offset > 0) {
     const keys = order.ids.slice(offset, offset + limit).map((id): [string, string] => [scope, id]);
     const page = await localDb.memos.bulkGet(keys);
@@ -445,6 +461,7 @@ export const createLocalMemo = async (
     contentMarkdown?: string;
     contentJson?: TiptapDoc;
     tags?: string[];
+    isQuickNote?: boolean;
     createdAt?: string;
     updatedAt?: string;
   },
@@ -460,6 +477,7 @@ export const createLocalMemo = async (
     excerpt: createExcerpt(contentText),
     tags: input.tags ?? [],
     isPinned: false,
+    isQuickNote: Boolean(input.isQuickNote),
     isArchived: false,
     isDeleted: false,
     revision: 0,
@@ -568,7 +586,7 @@ export const replaceLocalMemoId = async (scope: string, temporaryId: string, mem
 export const putLocalMemoUpdate = async (
   scope: string,
   memo: MemoDetail,
-  input: { title: string; contentJson: TiptapDoc; contentMarkdown?: string; tags: string[] },
+  input: { title: string; contentJson: TiptapDoc; contentMarkdown?: string; tags: string[]; notebookId?: string; isQuickNote?: boolean },
 ) => {
   const contentText = docToText(input.contentJson);
   const updatedMemo: MemoDetail = {
@@ -576,6 +594,8 @@ export const putLocalMemoUpdate = async (
     title: input.title.trim() || null,
     excerpt: createExcerpt(contentText),
     tags: input.tags,
+    ...(input.notebookId === undefined ? {} : { notebookId: input.notebookId }),
+    ...(input.isQuickNote === undefined ? {} : { isQuickNote: input.isQuickNote }),
     contentJson: input.contentJson,
     contentMarkdown: input.contentMarkdown ?? docToMarkdown(input.contentJson),
     contentText,

@@ -873,4 +873,39 @@ describe("local mirror", () => {
       "untitled-body",
     ]);
   });
+
+  test("keeps quick notes out of ordinary local lists and isolates the quick kind", async () => {
+    const scope = createLocalDataScope("https://demo.edgeever.org", "user-quick");
+    const note = await createLocalMemo(scope, { notebookId: "nb-inbox", title: "Regular", contentMarkdown: "shared word bread" });
+    const quick = await createLocalMemo(scope, { notebookId: "nb-inbox", title: "Quick", contentMarkdown: "shared word milk", isQuickNote: true });
+
+    expect((await listLocalMemos(scope, { notebookId: "nb-inbox" })).memos.map((memo) => memo.id)).toEqual([note.id]);
+    expect((await listLocalMemos(scope, { kind: "note" })).memos.map((memo) => memo.id)).toEqual([note.id]);
+    const quickOnly = await listLocalMemos(scope, { kind: "quick" });
+    expect(quickOnly.memos.map((memo) => memo.id)).toEqual([quick.id]);
+    expect(quickOnly.memos[0]?.isQuickNote).toBe(true);
+    expect((await listLocalMemos(scope, { kind: "all" })).memos.map((memo) => memo.id).sort()).toEqual([note.id, quick.id].sort());
+    expect((await listLocalMemos(scope, { q: "shared" })).memos.map((memo) => memo.id).sort()).toEqual([note.id, quick.id].sort());
+    expect((await listLocalMemos(scope, { q: "milk" })).memos.map((memo) => memo.id)).toEqual([quick.id]);
+    expect((await listLocalMemos(scope, { q: "milk", kind: "note" })).memos).toEqual([]);
+
+    // Promoting a quick note moves it and clears the flag in one local write.
+    const updated = await putLocalMemoUpdate(scope, quick, {
+      title: quick.title ?? "",
+      contentJson: quick.contentJson,
+      contentMarkdown: quick.contentMarkdown,
+      tags: quick.tags,
+      notebookId: "nb-work",
+      isQuickNote: false,
+    });
+    expect(updated.isQuickNote).toBe(false);
+    expect(updated.notebookId).toBe("nb-work");
+    expect((await listLocalMemos(scope, { notebookId: "nb-work" })).memos.map((memo) => memo.id)).toEqual([quick.id]);
+    expect((await listLocalMemos(scope, { notebookId: "nb-inbox" })).memos.map((memo) => memo.id)).toEqual([note.id]);
+
+    await deleteLocalMemo(scope, note.id, false);
+    await deleteLocalMemo(scope, quick.id, false);
+    const trash = await listLocalMemos(scope, { trash: true, kind: "note" });
+    expect(trash.memos.map((memo) => memo.id).sort()).toEqual([note.id, quick.id].sort());
+  });
 });

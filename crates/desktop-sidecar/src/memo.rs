@@ -28,6 +28,7 @@ pub(super) fn summary_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Valu
         "excerpt": row.get::<_, String>("excerpt")?,
         "tags": tags_from_json(&tags),
         "isPinned": row.get::<_, i64>("is_pinned")? != 0,
+        "isQuickNote": row.get::<_, i64>("is_quick_note")? != 0,
         "isArchived": row.get::<_, i64>("is_archived")? != 0,
         "isDeleted": row.get::<_, i64>("is_deleted")? != 0,
         "revision": row.get::<_, i64>("revision")?,
@@ -54,6 +55,7 @@ fn memo_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Value> {
         "id": row.get::<_, String>("id")?, "notebookId": row.get::<_, String>("notebook_id")?,
         "title": row.get::<_, Option<String>>("title")?, "excerpt": row.get::<_, String>("excerpt")?,
         "tags": tags_from_json(&tags), "isPinned": row.get::<_, i64>("is_pinned")? != 0,
+        "isQuickNote": row.get::<_, i64>("is_quick_note")? != 0,
         "isArchived": row.get::<_, i64>("is_archived")? != 0, "isDeleted": row.get::<_, i64>("is_deleted")? != 0,
         "revision": row.get::<_, i64>("revision")?, "sharedTableRevision": row.get::<_, Option<i64>>("shared_table_revision")?, "createdAt": row.get::<_, String>("created_at")?,
         "updatedAt": row.get::<_, String>("updated_at")?, "deletedAt": row.get::<_, Option<String>>("deleted_at")?,
@@ -77,7 +79,7 @@ pub(crate) fn memo_value(
     include_deleted: bool,
 ) -> Result<Value, String> {
     let mut statement = database.prepare(
-        "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_archived, m.is_deleted,
+        "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note, m.is_archived, m.is_deleted,
                 m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id, m.created_at, m.updated_at, m.deleted_at,
                 c.content_json, c.content_markdown, c.content_text, c.content_hash, c.revision, c.shared_table_revision, m.row_table_id, m.row_record_id
            FROM memos m JOIN memo_contents c ON c.memo_id = m.id
@@ -125,7 +127,7 @@ pub(crate) fn acknowledge_move(database: &Connection, params: &Value) -> Result<
 pub(crate) fn list_todo_memos(database: &Connection) -> Result<Value, String> {
     let mut statement = database
         .prepare(
-            r#"SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_archived, m.is_deleted,
+            r#"SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note, m.is_archived, m.is_deleted,
                       m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id, m.created_at, m.updated_at, m.deleted_at,
                       c.content_json, c.content_markdown, c.content_text, c.content_hash, c.revision, c.shared_table_revision, m.row_table_id, m.row_record_id
                  FROM memos m JOIN memo_contents c ON c.memo_id = m.id
@@ -266,10 +268,11 @@ pub(crate) fn create_memo(database: &Connection, params: &Value) -> Result<Value
         .unwrap_or_else(|| markdown.lines().collect::<Vec<_>>().join(" "));
     let id = now_id("memo_local");
     let hash = content_hash(&markdown, &content_json_text);
+    let is_quick_note = bool_param(params, "isQuickNote", false);
     let tx = database
         .unchecked_transaction()
         .map_err(|e| e.to_string())?;
-    tx.execute("INSERT INTO memos (id, notebook_id, title, excerpt, tags_json, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, 'desktop', 'desktop')", rusqlite::params![id, notebook_id, if title.is_empty() { None } else { Some(title.clone()) }, text.chars().take(180).collect::<String>(), tags.to_string()]).map_err(|e| e.to_string())?;
+    tx.execute("INSERT INTO memos (id, notebook_id, title, excerpt, tags_json, is_quick_note, created_by, updated_by) VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'desktop', 'desktop')", rusqlite::params![id, notebook_id, if title.is_empty() { None } else { Some(title.clone()) }, text.chars().take(180).collect::<String>(), tags.to_string(), i64::from(is_quick_note)]).map_err(|e| e.to_string())?;
     tx.execute("INSERT INTO memo_contents (memo_id, content_json, content_markdown, content_text, content_hash) VALUES (?1, ?2, ?3, ?4, ?5)", rusqlite::params![id, content_json_text, markdown, text, hash]).map_err(|e| e.to_string())?;
     tx.commit().map_err(|e| e.to_string())?;
     let memo = memo_value(database, &id, true)?;
@@ -280,7 +283,8 @@ pub(crate) fn create_memo(database: &Connection, params: &Value) -> Result<Value
         &json!({
             "temporaryId": id, "notebookId": notebook_id, "title": title, "contentJson": content_json,
             "contentMarkdown": markdown,
-            "tags": tags, "createdAt": memo.get("createdAt").and_then(Value::as_str).unwrap_or(""),
+            "tags": tags, "isQuickNote": is_quick_note,
+            "createdAt": memo.get("createdAt").and_then(Value::as_str).unwrap_or(""),
             "updatedAt": memo.get("updatedAt").and_then(Value::as_str).unwrap_or("")
         }),
     )?;
@@ -338,6 +342,10 @@ pub(crate) fn update_memo(database: &Connection, params: &Value) -> Result<Value
         .unwrap_or(&markdown)
         .to_owned();
     let tags = params.get("tags").cloned().unwrap_or_else(|| json!([]));
+    // Converting a quick note into a regular one moves it and clears the flag
+    // in the same write, so the note never disappears from every feed.
+    let notebook_id = params.get("notebookId").and_then(Value::as_str);
+    let is_quick_note = params.get("isQuickNote").and_then(Value::as_bool);
     let hash = content_hash(&markdown, &content_json_text);
     let tx = database
         .unchecked_transaction()
@@ -377,7 +385,7 @@ pub(crate) fn update_memo(database: &Connection, params: &Value) -> Result<Value
         }
     }
     insert_revision(&tx, &previous, "desktop")?;
-    let changed = tx.execute("UPDATE memos SET title = ?2, excerpt = ?3, tags_json = ?4, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = 'desktop' WHERE id = ?1 AND is_deleted = 0", rusqlite::params![memo_id, if title.is_empty() { None } else { Some(title) }, text.chars().take(180).collect::<String>(), tags.to_string()]).map_err(|e| e.to_string())?;
+    let changed = tx.execute("UPDATE memos SET title = ?2, excerpt = ?3, tags_json = ?4, notebook_id = COALESCE(?5, notebook_id), is_quick_note = COALESCE(?6, is_quick_note), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), updated_by = 'desktop' WHERE id = ?1 AND is_deleted = 0", rusqlite::params![memo_id, if title.is_empty() { None } else { Some(title) }, text.chars().take(180).collect::<String>(), tags.to_string(), notebook_id, is_quick_note.map(i64::from)]).map_err(|e| e.to_string())?;
     if changed == 0 {
         return Err(format!("Memo not found or deleted: {memo_id}"));
     }
@@ -386,13 +394,21 @@ pub(crate) fn update_memo(database: &Connection, params: &Value) -> Result<Value
     // look newer than the cloud and produces a false revision conflict once
     // the coalesced outbox item is synced.
     tx.execute("UPDATE memo_contents SET content_json = ?2, content_markdown = ?3, content_text = ?4, content_hash = ?5, shared_table_revision = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE memo_id = ?1", rusqlite::params![memo_id, content_json_text, markdown, text, hash]).map_err(|e| e.to_string())?;
-    let payload = json!({
+    let mut payload = json!({
         "memoId": memo_id, "expectedRevision": expected_revision,
         "expectedContentHash": expected_content_hash,
         "title": params.get("title").and_then(Value::as_str).unwrap_or(""),
         "contentJson": content_json, "contentMarkdown": markdown, "tags": tags,
         "tableBase": params.get("tableBase")
     });
+    // Only an explicit change reaches the cloud; an absent field keeps the
+    // server's current placement and kind.
+    if let Some(notebook_id) = notebook_id {
+        payload["notebookId"] = json!(notebook_id);
+    }
+    if let Some(is_quick_note) = is_quick_note {
+        payload["isQuickNote"] = json!(is_quick_note);
+    }
     // Plugin edits commit the memo, history and outbox together. Ordinary editor
     // writes retain their established behavior.
     if guarded.is_some() {

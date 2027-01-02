@@ -13,6 +13,8 @@ import {
   getStartupNotebookTarget,
   type AuthUser,
   type CloudInstanceInfo,
+  type MemoDetail,
+  type MemoSummary,
   type Notebook,
   type StartupNotebookPreference,
 } from "@edgeever/shared";
@@ -36,6 +38,10 @@ import {
   resolveSelectionMoveTargetNotebookId,
 } from "@/lib/app-helpers";
 import { getPersistentDataScopeOrigin } from "@/lib/app-page-path";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { removeEditorTabsByIds } from "@/lib/editor-tabs-store";
+import { floatQuickNote, unfloatQuickNote } from "@/lib/floating-quick-notes-store";
+import { cacheMemoDetail } from "@/lib/workspace-memo-cache";
 import {
   readDesktopWorkspaceRestoreState,
   shouldRestoreDesktopWorkspace,
@@ -85,6 +91,10 @@ import {
 import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { MobileBottomNav, MobileNotebookPicker } from "./WorkspaceMobileChrome";
 import { WorkspaceMotionProvider } from "./WorkspaceMotionProvider";
+import { FloatingQuickNotesLayer } from "./quick-notes/FloatingQuickNotesLayer";
+import { PromoteQuickNoteDialog } from "./quick-notes/PromoteQuickNoteDialog";
+import { QuickCaptureModal } from "./quick-notes/QuickCaptureModal";
+import { WORKSPACE_ACTIVITY_RAIL_WIDTH_PX, WorkspaceActivityRail } from "./workspace/WorkspaceActivityRail";
 import { WorkspaceRightPane } from "./workspace/WorkspaceRightPane";
 import { WorkspaceSidebarAndList } from "./workspace/WorkspaceSidebarAndList";
 import { WorkspaceStatusOverlays } from "./workspace/WorkspaceStatusOverlays";
@@ -196,6 +206,13 @@ export const WorkspaceApp = ({
   const [pendingWeChatShareCount, setPendingWeChatShareCount] = useState(0);
   const [sharedFileImportsInProgress, setSharedFileImportsInProgress] = useState(0);
   const [demoResetConfirmationOpen, setDemoResetConfirmationOpen] = useState(false);
+  const [promoteQuickNoteId, setPromoteQuickNoteId] = useState<string | null>(null);
+  const [quickCaptureOpen, setQuickCaptureOpen] = useState(false);
+  const [quickNoteToast, setQuickNoteToast] = useState<{
+    id: number;
+    message: string;
+    undo: (() => void) | null;
+  } | null>(null);
 
   const [rightView, setRightView] = useState<WorkspaceRightView>(() =>
     route.isSettings
@@ -655,6 +672,92 @@ export const WorkspaceApp = ({
     t,
   });
 
+  const showQuickNoteToast = useCallback((message: string, undo: (() => void) | null = null) => {
+    setQuickNoteToast({ id: Date.now(), message, undo });
+  }, []);
+
+  useEffect(() => {
+    if (!quickNoteToast) return;
+    // Undo stays reachable longer than a plain confirmation.
+    const timer = window.setTimeout(() => setQuickNoteToast(null), quickNoteToast.undo ? 8000 : 3000);
+    return () => window.clearTimeout(timer);
+  }, [quickNoteToast]);
+
+  const invalidateQuickNoteQueries = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["memos"] }),
+      queryClient.invalidateQueries({ queryKey: ["notebooks"] }),
+    ]);
+  }, [queryClient]);
+
+  /** The capture dialog creates the note only when the user saves it. */
+  const handleOpenQuickCapture = useCallback(() => {
+    setQuickCaptureOpen(true);
+  }, []);
+
+  const handleQuickCaptureSaved = useCallback((memo: MemoDetail, options: { andFloat: boolean }) => {
+    cacheMemoDetail(queryClient, memo, "quick");
+    if (options.andFloat) floatQuickNote(memo.id);
+    void invalidateQuickNoteQueries();
+  }, [invalidateQuickNoteQueries, queryClient]);
+
+  const handleDeleteQuickNote = useCallback(async (memoId: string) => {
+    unfloatQuickNote(memoId);
+    try {
+      await repository.deleteMemo(memoId, false);
+      removeEditorTabsByIds([memoId]);
+      if (selection.selectedMemoIdRef.current === memoId) selection.setSelectedMemoId(null);
+      await invalidateQuickNoteQueries();
+      showQuickNoteToast(t("quickNotes.deletedUndo"), () => {
+        void repository.restoreMemo(memoId)
+          .then(() => invalidateQuickNoteQueries())
+          .catch((error) => console.error("Failed to restore the quick note", error));
+      });
+    } catch (error) {
+      console.error("Failed to delete the quick note", error);
+    }
+  }, [invalidateQuickNoteQueries, repository, selection, showQuickNoteToast, t]);
+
+  const handleCopyQuickNoteMarkdown = useCallback(async (memoId: string) => {
+    try {
+      const { memo } = await repository.getMemo(memoId);
+      const copied = await copyTextToClipboard(memo.contentMarkdown);
+      if (copied) showQuickNoteToast(t("quickNotes.copied"));
+    } catch (error) {
+      console.error("Failed to copy the quick note", error);
+    }
+  }, [repository, showQuickNoteToast, t]);
+
+  const handleToggleQuickNotePin = useCallback(async (memo: MemoSummary) => {
+    try {
+      await repository.pinMemos({ memoIds: [memo.id], isPinned: !memo.isPinned });
+      await invalidateQuickNoteQueries();
+    } catch (error) {
+      console.error("Failed to pin the quick note", error);
+    }
+  }, [invalidateQuickNoteQueries, repository]);
+
+  const handlePromoteQuickNote = useCallback((memoId: string) => {
+    setPromoteQuickNoteId(memoId);
+  }, []);
+
+  const handleQuickNotePromoted = useCallback((memoId: string) => {
+    if (selection.selectedMemoIdRef.current === memoId) selection.setSelectedMemoId(null);
+    showQuickNoteToast(t("quickNotes.promoteSuccess"));
+  }, [selection, showQuickNoteToast, t]);
+
+  const quickNotesHandlers = {
+    onOpenQuickCapture: handleOpenQuickCapture,
+    onOpenFull: (memo: MemoSummary) => nav.handleOpenQuickNote(memo.id),
+    onFloat: (memoId: string) => floatQuickNote(memoId),
+    onPromote: (memo: MemoSummary) => handlePromoteQuickNote(memo.id),
+    onPromoteId: handlePromoteQuickNote,
+    onTogglePin: (memo: MemoSummary) => { void handleToggleQuickNotePin(memo); },
+    onCopy: (memo: MemoSummary) => { void handleCopyQuickNoteMarkdown(memo.id); },
+    onDelete: (memo: MemoSummary) => { void handleDeleteQuickNote(memo.id); },
+    onOpenQuickNoteTab: (memoId: string) => nav.handleOpenQuickNote(memoId),
+  };
+
   const shortcuts = useWorkspaceShortcutsAndBack({
     isDesktop: runtime.isDesktop,
     desktopFocusModeActive,
@@ -684,6 +787,7 @@ export const WorkspaceApp = ({
     mobileSearchActive,
     templatesOpen,
     quickSwitcherOpen,
+    quickCaptureOpen,
     isDeletingNotebook: mutations.deleteNotebookMutation.isPending,
     isSavingNotebookName: mutations.createNotebookMutation.isPending || mutations.updateNotebookMutation.isPending,
     isDeletingMemo: mutations.deleteMemosMutation.isPending || mutations.deleteMemoMutation.isPending,
@@ -727,6 +831,7 @@ export const WorkspaceApp = ({
     handleGlobalSearch: nav.handleGlobalSearch,
     handleCreateNotebook: mutations.handleCreateNotebook,
     handleCreateMemo: mutations.handleCreateMemo,
+    onOpenQuickCapture: handleOpenQuickCapture,
   });
 
   const {
@@ -765,6 +870,7 @@ export const WorkspaceApp = ({
     handleCreateNotebook: mutations.handleCreateNotebook,
     handleGlobalSearch: nav.handleGlobalSearch,
     handleOpenLinkedMemo: nav.handleOpenLinkedMemo,
+    onOpenQuickCapture: handleOpenQuickCapture,
     toggleDesktopFocusMode: shortcuts.toggleDesktopFocusMode,
     runQueuedSync: queuedSync.runQueuedSync,
     t,
@@ -772,7 +878,14 @@ export const WorkspaceApp = ({
 
   const hasPluginSidebarViews = plugin.sidebarViews.length > 0;
   const desktopActivityBarVisible = Boolean(runtime.isDesktop && hasPluginSidebarViews && !desktopFocusModeActive);
-  const hideSidebarPane = Boolean(desktopFocusModeActive || (desktopActivityBarVisible && desktopNotebookSidebarCollapsed));
+  // The quick-notes board owns the full width until a quick note is opened.
+  const quickNotesBoardActive = memoView === "quick" && !selection.selectedMemoId;
+  const activityRailVisible = runtime.isDesktop;
+  const hideSidebarPane = Boolean(
+    desktopFocusModeActive
+      || quickNotesBoardActive
+      || (desktopActivityBarVisible && desktopNotebookSidebarCollapsed),
+  );
   const hideMemoListForPluginSidebar = Boolean(
     runtime.isDesktop
       && plugin.activeSidebarView
@@ -787,7 +900,12 @@ export const WorkspaceApp = ({
     : (hideMemoListPane ? "edgeever-workspace-grid--single-right" : "edgeever-workspace-grid--editor");
 
   const paneResize = useWorkspacePaneResize({
-    viewportWidth: Math.max(0, runtime.viewportWidth - (desktopActivityBarVisible ? PLUGIN_ACTIVITY_BAR_WIDTH_PX : 0)),
+    viewportWidth: Math.max(
+      0,
+      runtime.viewportWidth
+        - (desktopActivityBarVisible ? PLUGIN_ACTIVITY_BAR_WIDTH_PX : 0)
+        - (activityRailVisible ? WORKSPACE_ACTIVITY_RAIL_WIDTH_PX : 0),
+    ),
     rightView: hideMemoListPane ? "plugin-panel" : rightView,
     desktopNotebookSidebarCollapsed,
     notebookSidebarWidth: prefs.notebookSidebarWidth,
@@ -819,6 +937,19 @@ export const WorkspaceApp = ({
           isPullRefreshing={pullToRefresh.isPullRefreshing}
           pullToRefreshReady={pullToRefresh.pullToRefreshReady}
           pullToRefreshLabel={pullToRefresh.pullToRefreshLabel}
+        />
+        <WorkspaceActivityRail
+          memoView={memoView}
+          user={user}
+          updateNotice={deployedUpdateUnseen}
+          onOpenNotes={() => {
+            // Leaving the quick view drops a quick note it was showing.
+            selection.setSelectedMemoId(null);
+            nav.handleSelectAllMemos();
+          }}
+          onOpenQuickNotes={nav.handleOpenQuickNotes}
+          onOpenSettings={nav.handleOpenSettings}
+          onOpenTrash={nav.handleOpenTrash}
         />
         {hasPluginSidebarViews && !desktopFocusModeActive ? (
           <PluginSidebarActivityBar
@@ -988,6 +1119,7 @@ export const WorkspaceApp = ({
               onMobileDefaultEditConsumed={handleMobileDefaultEditConsumed}
               onRegisterPendingEditorSave={registerPendingEditorSave}
               onEditorMemoNotebookChanged={handleEditorMemoNotebookChanged}
+              quickNotes={quickNotesHandlers}
             />
           </main>
         </div>
@@ -1060,13 +1192,60 @@ export const WorkspaceApp = ({
           requestedPluginPanel={plugin.requestedPluginPanel}
           onClosePluginPanel={() => plugin.setRequestedPluginPanel(null)}
         />
-        {(visibleActivePane !== "editor" || showMobileSettingsNav) && !memoSelectionModeActive && (
+        <QuickCaptureModal
+          open={quickCaptureOpen}
+          onOpenChange={setQuickCaptureOpen}
+          repository={repository}
+          inboxNotebookId={queries.defaultMemoNotebookId}
+          imageCompressionEnabled={prefs.imageCompressionEnabled}
+          onSaved={handleQuickCaptureSaved}
+        />
+        <FloatingQuickNotesLayer
+          repository={repository}
+          onOpenFull={nav.handleOpenQuickNote}
+          onPromote={handlePromoteQuickNote}
+          onCopy={(memoId) => { void handleCopyQuickNoteMarkdown(memoId); }}
+          onDelete={(memoId) => { void handleDeleteQuickNote(memoId); }}
+        />
+        <PromoteQuickNoteDialog
+          memoId={promoteQuickNoteId}
+          repository={repository}
+          notebooks={queries.notebooks}
+          queryClient={queryClient}
+          onClose={() => setPromoteQuickNoteId(null)}
+          onPromoted={handleQuickNotePromoted}
+        />
+        {quickNoteToast ? (
+          <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
+            <div
+              role="status"
+              className="pointer-events-auto flex items-center gap-3 rounded-lg border border-[var(--workspace-divider)] bg-card px-3 py-2 text-xs text-slate-700 shadow-[0_12px_32px_rgba(15,23,42,0.16)]"
+            >
+              <span>{quickNoteToast.message}</span>
+              {quickNoteToast.undo ? (
+                <button
+                  type="button"
+                  className="font-semibold text-[var(--brand-green-text)] underline decoration-current/40 underline-offset-2 hover:decoration-current"
+                  onClick={() => {
+                    const undo = quickNoteToast.undo;
+                    setQuickNoteToast(null);
+                    undo?.();
+                  }}
+                >
+                  {t("quickNotes.undo")}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {(visibleActivePane !== "editor" || showMobileSettingsNav || quickNotesBoardActive) && !memoSelectionModeActive && (
           <MobileBottomNav
             activeItem={mobileBottomNavActive}
             canCreateMemo={queries.canCreateMemo && memoView === "notebook"}
             isCreating={mutations.createMemoMutation.isPending}
             onCreateMemo={mutations.handleCreateMemo}
             onHome={nav.handleMobileHome}
+            onOpenQuickNotes={nav.handleOpenQuickNotes}
             onOpenSettings={nav.handleOpenSettings}
           />
         )}

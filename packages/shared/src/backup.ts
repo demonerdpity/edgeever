@@ -147,6 +147,7 @@ export const BackupMemoDetailSchema = z.object({
   excerpt: z.string(),
   tags: z.array(z.string()),
   isPinned: z.boolean(),
+  isQuickNote: z.boolean().optional(),
   isArchived: z.boolean(),
   isDeleted: z.boolean(),
   revision: z.number().int().min(0),

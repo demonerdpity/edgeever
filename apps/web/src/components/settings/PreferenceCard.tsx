@@ -1,5 +1,5 @@
 import { SidebarSettingsItem, type SidebarSettingsProps } from "@/components/settings/SidebarSettingsItem";
-import { AlignLeft, AlignVerticalSpaceAround, AppWindow, BookOpenText, ChartNoAxesCombined, Check, ChevronsDownUp, Code2, Heading, Highlighter, Image, Languages, Layers, ListOrdered, ListTree, MousePointerClick, MoveHorizontal, Palette, Pilcrow, Quote, Rows3, Sparkles, SpellCheck, SunMoon, Type } from "lucide-react";
+import { AlignLeft, AlignVerticalSpaceAround, AppWindow, BookOpenText, ChartNoAxesCombined, Check, ChevronsDownUp, Code2, Heading, Highlighter, Image, Languages, Layers, ListOrdered, ListTree, MousePointerClick, MoveHorizontal, Palette, Pilcrow, Quote, Rows3, Sparkles, SpellCheck, SunMoon, Type, Zap } from "lucide-react";
 import { lazy, Suspense, useState, useEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type {
@@ -84,6 +84,10 @@ import {
   writeEditorMaxOpenTabsPreference,
 } from "@/lib/editor-tabs-preference";
 import { enforceEditorTabsLimit } from "@/lib/editor-tabs-store";
+import {
+  useQuickCaptureDoubleTabInEditorPreference,
+  writeQuickCaptureDoubleTabInEditorPreference,
+} from "@/lib/quick-capture-preference";
 import { LoginItemSettingsItem } from "./LoginItemSettingsItem";
 import { MenuBarSettingsItem } from "./MenuBarSettingsItem";
 import { PicGoSettingsItem } from "./PicGoSettingsItem";
@@ -150,6 +154,7 @@ export const PreferenceCard = ({
 }: PreferenceCardProps) => {
   const { t } = useTranslation();
   const showDescendantNotes = useShowDescendantNotesPreference();
+  const quickCaptureDoubleTabInEditor = useQuickCaptureDoubleTabInEditorPreference();
   const codeBlockCollapse = useCodeBlockCollapsePreference();
   const editorMaxOpenTabs = useEditorMaxOpenTabsPreference();
   const {
@@ -822,6 +827,23 @@ export const PreferenceCard = ({
                   setSpellcheckEnabled(enabled);
                 }}
                 aria-label={t("settings.spellcheckAria")}
+              />
+            </div>
+          </div>
+
+          <div className="flex min-h-16 flex-col items-start gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <Zap className={SETTINGS_ITEM_ICON_CLASSNAME} />
+              <div className="min-w-0">
+                <div className={SETTINGS_ITEM_TITLE_CLASSNAME}>{t("settings.quickCaptureDoubleTabInEditor")}</div>
+                <div className={SETTINGS_ITEM_DESCRIPTION_CLASSNAME}>{t("settings.quickCaptureDoubleTabInEditorHint")}</div>
+              </div>
+            </div>
+            <div className="flex w-full shrink-0 justify-start sm:w-44 sm:justify-end">
+              <Switch
+                checked={quickCaptureDoubleTabInEditor}
+                onCheckedChange={writeQuickCaptureDoubleTabInEditorPreference}
+                aria-label={t("settings.quickCaptureDoubleTabInEditor")}
               />
             </div>
           </div>

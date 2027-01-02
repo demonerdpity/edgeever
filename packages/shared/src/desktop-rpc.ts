@@ -2,7 +2,7 @@ import type { ClientSearchPlan } from "./search-segmentation";
 import type { MemoListScope } from "./notebooks";
 import type { NotebookUpdateInput } from "./schemas";
 import type { TableSyncBase } from "./table-sync";
-import type { MemoDetail, MemoSummary, MemoTemplate, Notebook, ResourceListItem, ResourceStorageSummary } from "./types";
+import type { MemoDetail, MemoKindFilter, MemoSummary, MemoTemplate, Notebook, ResourceListItem, ResourceStorageSummary } from "./types";
 import type { TiptapDoc } from "./content";
 
 export const DESKTOP_SIDECAR_PROTOCOL_VERSION = 2;
@@ -80,6 +80,7 @@ export type DesktopMemoListParams = {
   q?: string;
   searchPlan?: ClientSearchPlan;
   tag?: string;
+  kind?: MemoKindFilter;
   trash?: boolean;
   sort?: "updated-desc" | "updated-asc" | "created-desc" | "created-asc" | "title-asc" | "title-desc";
   filter?: "all" | "pinned" | "tagged" | "untagged";
@@ -94,6 +95,7 @@ export type DesktopMemoCreateParams = {
   contentMarkdown?: string;
   contentText?: string;
   tags?: string[];
+  isQuickNote?: boolean;
 };
 
 export type DesktopMemoUpdateParams = {
@@ -104,6 +106,8 @@ export type DesktopMemoUpdateParams = {
   contentJson: TiptapDoc;
   contentMarkdown?: string;
   tags: string[];
+  notebookId?: string;
+  isQuickNote?: boolean;
   tableBase?: TableSyncBase;
 };
 

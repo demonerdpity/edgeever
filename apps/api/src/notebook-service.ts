@@ -82,7 +82,7 @@ export const notebookSelectSql = (tail: string, visibility?: ReturnType<typeof n
          n.created_at,
          n.updated_at
   FROM notebooks n
-  LEFT JOIN memos m ON m.notebook_id = n.id AND m.is_deleted = 0
+  LEFT JOIN memos m ON m.notebook_id = n.id AND m.is_deleted = 0 AND m.is_quick_note = 0
   ${tail}
 `;
 

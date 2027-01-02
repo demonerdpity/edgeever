@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import type { ShortcutAction, ShortcutBinding, ShortcutSettings } from "@/lib/app-helpers";
 import {
   createDoubleTapTracker,
@@ -9,6 +10,7 @@ import {
   getShortcutActionOptions,
   getShortcutActionForEvent,
   handleDoubleTapKeyboardEvent,
+  QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
   resetDoubleTapTracker,
   resolvedShortcutModifiers,
   shortcutBindingFromKeyboardEvent,
@@ -24,7 +26,7 @@ interface ShortcutSettingsItemProps {
   onShortcutSettingsChange: (settings: ShortcutSettings) => void;
 }
 
-type GlobalShortcutTarget = "window" | "screenshot";
+type GlobalShortcutTarget = "window" | "screenshot" | "quickCapture";
 
 /** Two clean Shift taps record a Double Shift binding rather than a chord. */
 const DOUBLE_TAP_SHIFT_BINDING: ShortcutBinding = {
@@ -35,6 +37,29 @@ const DOUBLE_TAP_SHIFT_BINDING: ShortcutBinding = {
   shift: false,
   alt: false,
   doubleTap: true,
+};
+
+/** Two clean Tab taps record Double Tab, the Quick Capture default. */
+const DOUBLE_TAP_TAB_BINDING: ShortcutBinding = {
+  key: "Tab",
+  ctrlOrMeta: false,
+  ctrl: false,
+  meta: false,
+  shift: false,
+  alt: false,
+  doubleTap: true,
+};
+
+const globalShortcutLabel = (target: GlobalShortcutTarget, t: TFunction) => {
+  if (target === "window") return t("shortcuts.global.label");
+  if (target === "screenshot") return t("shortcuts.screenshot.label");
+  return t("settings.globalQuickCaptureShortcut");
+};
+
+const setDesktopGlobalShortcut = (target: GlobalShortcutTarget, binding: DesktopGlobalShortcutBinding | null) => {
+  if (target === "window") return window.edgeeverDesktop?.setGlobalShortcut(binding);
+  if (target === "screenshot") return window.edgeeverDesktop?.setScreenshotShortcut(binding);
+  return window.edgeeverDesktop?.setQuickCaptureShortcut?.(binding);
 };
 
 const getConflictAction = (
@@ -84,9 +109,35 @@ const globalBindingMatchesLocal = (global: DesktopGlobalShortcutBinding, local: 
 
 const devPreviewGlobalShortcutState = (): DesktopGlobalShortcutState | null => (
   import.meta.env.DEV && typeof window !== "undefined" && !window.edgeeverDesktop?.globalShortcut
-    ? { binding: null, registered: false, screenshot: null, screenshotRegistered: false }
+    ? {
+        binding: null,
+        registered: false,
+        screenshot: null,
+        screenshotRegistered: false,
+        quickCapture: null,
+        quickCaptureRegistered: false,
+      }
     : null
 );
+
+/** Replaces one slot of the preview state while keeping the other two intact. */
+const withGlobalShortcutBinding = (
+  state: DesktopGlobalShortcutState | null,
+  target: GlobalShortcutTarget,
+  binding: DesktopGlobalShortcutBinding | null,
+): DesktopGlobalShortcutState => {
+  const next = {
+    binding: state?.binding ?? null,
+    registered: Boolean(state?.registered),
+    screenshot: state?.screenshot ?? null,
+    screenshotRegistered: Boolean(state?.screenshotRegistered),
+    quickCapture: state?.quickCapture ?? null,
+    quickCaptureRegistered: Boolean(state?.quickCaptureRegistered),
+  };
+  if (target === "window") return { ...next, binding, registered: Boolean(binding) };
+  if (target === "screenshot") return { ...next, screenshot: binding, screenshotRegistered: Boolean(binding) };
+  return { ...next, quickCapture: binding, quickCaptureRegistered: Boolean(binding) };
+};
 
 export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChange }: ShortcutSettingsItemProps) => {
   const { t } = useTranslation();
@@ -101,6 +152,7 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
   );
   const captureButtonRef = useRef<HTMLButtonElement | null>(null);
   const doubleTapTrackerRef = useRef(createDoubleTapTracker());
+  const tabDoubleTapTrackerRef = useRef(createDoubleTapTracker());
   const shortcutActionOptions = useMemo(
     () => getShortcutActionOptions(t, { includeMenuBar: menuBarSupported }),
     [menuBarSupported, t],
@@ -132,11 +184,12 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
       if (window.edgeeverDesktop?.captureGlobalShortcut) {
         await window.edgeeverDesktop.captureGlobalShortcut(true);
       }
-      if (action === "window" || action === "screenshot") {
+      if (action === "window" || action === "screenshot" || action === "quickCapture") {
         setRecordingTarget(action);
         setGlobalMessage("");
       } else {
         resetDoubleTapTracker(doubleTapTrackerRef.current);
+        resetDoubleTapTracker(tabDoubleTapTrackerRef.current);
         setRecordingAction(action);
         setCaptureMessage("");
       }
@@ -147,6 +200,7 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
 
   const finishRecording = () => {
     resetDoubleTapTracker(doubleTapTrackerRef.current);
+    resetDoubleTapTracker(tabDoubleTapTrackerRef.current);
     setRecordingAction(null);
     setRecordingTarget(null);
     void window.edgeeverDesktop?.captureGlobalShortcut(false);
@@ -167,10 +221,16 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
         setGlobalMessage(t("shortcuts.global.requireModifiers"));
         return;
       }
-      const otherBinding = recordingTarget === "screenshot" ? globalShortcut?.binding : globalShortcut?.screenshot;
-      const otherLabel = recordingTarget === "screenshot" ? t("shortcuts.global.label") : t("shortcuts.screenshot.label");
-      if (globalBindingsEqual(binding, otherBinding)) {
-        setGlobalMessage(t("shortcuts.conflict", { label: otherLabel }));
+      const conflictingTarget = (["window", "screenshot", "quickCapture"] as const)
+        .filter((target) => target !== recordingTarget)
+        .find((target) => globalBindingsEqual(
+          binding,
+          target === "window" ? globalShortcut?.binding
+            : target === "screenshot" ? globalShortcut?.screenshot
+              : globalShortcut?.quickCapture,
+        ));
+      if (conflictingTarget) {
+        setGlobalMessage(t("shortcuts.conflict", { label: globalShortcutLabel(conflictingTarget, t) }));
         return;
       }
       const conflict = getShortcutActionForEvent(event, shortcutSettings, undefined, { includeMenuBar: menuBarSupported });
@@ -186,20 +246,12 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
         if (window.edgeeverDesktop?.captureGlobalShortcut) {
           await window.edgeeverDesktop.captureGlobalShortcut(false);
         }
-        const setter = target === "screenshot" ? window.edgeeverDesktop?.setScreenshotShortcut : window.edgeeverDesktop?.setGlobalShortcut;
-        if (setter) {
-          const state = await setter(binding);
-          if (state) {
-            setGlobalShortcut(state);
-            setGlobalMessage(state.error ? t(`shortcuts.global.${state.error}`) : "");
-          }
+        const state = await setDesktopGlobalShortcut(target, binding);
+        if (state) {
+          setGlobalShortcut(state);
+          setGlobalMessage(state.error ? t(`shortcuts.global.${state.error}`) : "");
         } else if (import.meta.env.DEV) {
-          setGlobalShortcut((prev) => ({
-            binding: target === "window" ? binding : (prev?.binding ?? null),
-            registered: true,
-            screenshot: target === "screenshot" ? binding : (prev?.screenshot ?? null),
-            screenshotRegistered: true,
-          }));
+          setGlobalShortcut((prev) => withGlobalShortcutBinding(prev, target, binding));
         }
       })().catch(() => setGlobalMessage(t("shortcuts.global.saveFailed"))).finally(() => setGlobalBusy(false));
     };
@@ -230,27 +282,38 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
         return;
       }
 
-      const isBareShift = event.key === "Shift" && !event.ctrlKey && !event.metaKey && !event.altKey;
-      const doubleTapped = isBareShift && handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, {
-        type: "keydown",
+      const tapEvent = {
+        type: "keydown" as const,
         key: event.key,
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
         altKey: event.altKey,
+        shiftKey: event.shiftKey,
         repeat: event.repeat,
         isComposing: event.isComposing,
         keyCode: event.keyCode,
         timeStamp: event.timeStamp,
+      };
+      const isBareShift = event.key === "Shift" && !event.ctrlKey && !event.metaKey && !event.altKey;
+      const isBareTab = event.key === "Tab" && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+      const doubleTappedShift = isBareShift && handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, tapEvent);
+      const doubleTappedTab = isBareTab && handleDoubleTapKeyboardEvent(tabDoubleTapTrackerRef.current, tapEvent, {
+        key: "Tab",
+        intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
       });
-      if (isBareShift) {
-        // The first Shift tap only arms the recorder; the second one completes it.
+      const doubleTapped = doubleTappedShift || doubleTappedTab;
+      if (isBareShift || isBareTab) {
+        // The first tap only arms the recorder; the second one completes it.
         if (!doubleTapped) return;
       } else {
         // Any other key starts a fresh count, and this keydown is not a tap.
         resetDoubleTapTracker(doubleTapTrackerRef.current);
+        resetDoubleTapTracker(tabDoubleTapTrackerRef.current);
       }
 
-      const nextBinding = doubleTapped ? DOUBLE_TAP_SHIFT_BINDING : shortcutBindingFromKeyboardEvent(event);
+      const nextBinding = doubleTappedShift
+        ? DOUBLE_TAP_SHIFT_BINDING
+        : doubleTappedTab ? DOUBLE_TAP_TAB_BINDING : shortcutBindingFromKeyboardEvent(event);
       if (!nextBinding) {
         setCaptureMessage(t("shortcuts.requireModifier"));
         return;
@@ -267,6 +330,10 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
       }
       if (globalShortcut?.screenshot && globalBindingMatchesLocal(globalShortcut.screenshot, nextBinding)) {
         setCaptureMessage(t("shortcuts.conflict", { label: t("shortcuts.screenshot.label") }));
+        return;
+      }
+      if (globalShortcut?.quickCapture && globalBindingMatchesLocal(globalShortcut.quickCapture, nextBinding)) {
+        setCaptureMessage(t("shortcuts.conflict", { label: t("settings.globalQuickCaptureShortcut") }));
         return;
       }
 
@@ -290,21 +357,16 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
 
   const disableGlobalShortcut = (target: GlobalShortcutTarget) => {
     setGlobalBusy(true);
-    const setter = target === "screenshot" ? window.edgeeverDesktop?.setScreenshotShortcut : window.edgeeverDesktop?.setGlobalShortcut;
-    if (setter) {
-      void setter(null).then((state) => {
+    const request = setDesktopGlobalShortcut(target, null);
+    if (request) {
+      void request.then((state) => {
         if (state) {
           setGlobalShortcut(state);
           setGlobalMessage(state.error ? t(`shortcuts.global.${state.error}`) : "");
         }
       }).catch(() => setGlobalMessage(t("shortcuts.global.saveFailed"))).finally(() => setGlobalBusy(false));
     } else if (import.meta.env.DEV) {
-      setGlobalShortcut((prev) => ({
-        binding: target === "window" ? null : (prev?.binding ?? null),
-        registered: target === "window" ? false : Boolean(prev?.registered),
-        screenshot: target === "screenshot" ? null : (prev?.screenshot ?? null),
-        screenshotRegistered: target === "screenshot" ? false : Boolean(prev?.screenshotRegistered),
-      }));
+      setGlobalShortcut((prev) => withGlobalShortcutBinding(prev, target, null));
       setGlobalBusy(false);
     }
   };
@@ -326,6 +388,12 @@ export const ShortcutSettingsItem = ({ shortcutSettings, onShortcutSettingsChang
       label: t("shortcuts.screenshot.label"),
       binding: globalShortcut?.screenshot,
       registered: Boolean(globalShortcut?.screenshotRegistered),
+    },
+    {
+      target: "quickCapture",
+      label: t("settings.globalQuickCaptureShortcut"),
+      binding: globalShortcut?.quickCapture,
+      registered: Boolean(globalShortcut?.quickCaptureRegistered),
     },
   ];
 

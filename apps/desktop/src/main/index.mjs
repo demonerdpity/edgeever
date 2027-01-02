@@ -260,11 +260,17 @@ const toggleWindowFromGlobalShortcut = () => toggleMainWindow({
   activateApp: process.platform === "darwin" ? () => app.show() : undefined,
 });
 const captureScreenFromGlobalShortcut = () => { void captureScreenshotToNote(); };
+// The window comes to the front first, so the capture dialog opens on screen.
+const openQuickCaptureFromGlobalShortcut = () => {
+  showWindow(windowsController.getMainWindow());
+  windowsController.sendDesktopCommand("open-quick-capture");
+};
 const globalShortcutController = createGlobalShortcutController({
   globalShortcut,
   getShortcutPath: globalShortcutPath,
   onToggleWindow: toggleWindowFromGlobalShortcut,
   onCaptureScreenshot: captureScreenFromGlobalShortcut,
+  onQuickCapture: openQuickCaptureFromGlobalShortcut,
   onRefreshTrayMenu: () => shellMenuController.refreshTrayMenu(),
   writeDiagnostic: (event, details) => writeDiagnostic(event, details),
 });

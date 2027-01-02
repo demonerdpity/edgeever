@@ -152,6 +152,22 @@ describe("editor tabs store", () => {
     expect(tabIds()).toEqual(["a", "b"]);
   });
 
+  test("marks quick-note tabs and clears the mark once promoted", () => {
+    openOrActivateEditorTab({ memoId: "q1", title: "Idea", notebookId: "nb_inbox", isQuickNote: true }, 10);
+    openTab("n1", 10);
+
+    expect(getEditorTabsSnapshot().tabs[0]).toMatchObject({ memoId: "q1", isQuickNote: true });
+    expect(getEditorTabsSnapshot().tabs[1].isQuickNote).toBeUndefined();
+
+    updateEditorTabMeta("q1", { title: "Promoted", isQuickNote: false });
+
+    expect(getEditorTabsSnapshot().tabs[0]).toMatchObject({
+      memoId: "q1",
+      title: "Promoted",
+      isQuickNote: false,
+    });
+  });
+
   test("removes tabs and view states for deleted memos", () => {
     openTab("a", 10);
     openTab("b", 10);

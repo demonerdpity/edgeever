@@ -275,6 +275,7 @@ describe("memo list service", () => {
           excerpt TEXT NOT NULL DEFAULT '',
           tags_json TEXT NOT NULL DEFAULT '[]',
           is_pinned INTEGER NOT NULL DEFAULT 0,
+          is_quick_note INTEGER NOT NULL DEFAULT 0,
           is_archived INTEGER NOT NULL DEFAULT 0,
           is_deleted INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL,
@@ -376,6 +377,57 @@ describe("memo list service", () => {
       ]);
     } finally {
       sqlite.close();
+    }
+  });
+
+  test("maps is_quick_note to isQuickNote", () => {
+    expect(mapMemoSummary(memoRow("m_quick", { is_quick_note: 1 })).isQuickNote).toBe(true);
+    expect(mapMemoSummary(memoRow("m_note", { is_quick_note: 0 })).isQuickNote).toBe(false);
+    expect(mapMemoSummary(memoRow("m_legacy")).isQuickNote).toBe(false);
+  });
+
+  test("keeps quick notes out of ordinary feeds and isolates the quick kind", async () => {
+    const defaultDatabase = createDatabase();
+    await listMemos(defaultDatabase, { workspaceId: "ws_1" });
+    expect(defaultDatabase.calls).toHaveLength(2);
+    for (const call of defaultDatabase.calls) {
+      expect(call.sql).toContain("m.is_quick_note = 0");
+    }
+
+    const noteDatabase = createDatabase();
+    await listMemos(noteDatabase, { workspaceId: "ws_1", scope: "all-notes", kind: "note" });
+    for (const call of noteDatabase.calls) {
+      expect(call.sql).toContain("m.is_quick_note = 0");
+    }
+
+    const quickDatabase = createDatabase();
+    await listMemos(quickDatabase, { workspaceId: "ws_1", scope: "all-notes", kind: "quick", userId: "usr_1" });
+    expect(quickDatabase.calls).toHaveLength(2);
+    for (const call of quickDatabase.calls) {
+      expect(call.sql).toContain("m.is_quick_note = 1");
+      expect(call.sql).not.toContain("all_notes_hidden_notebooks");
+    }
+
+    const allDatabase = createDatabase();
+    await listMemos(allDatabase, { workspaceId: "ws_1", kind: "all" });
+    for (const call of allDatabase.calls) {
+      expect(call.sql).not.toContain("m.is_quick_note =");
+    }
+
+    const trashDatabase = createDatabase();
+    await listMemos(trashDatabase, { workspaceId: "ws_1", includeTrash: true, kind: "quick" });
+    for (const call of trashDatabase.calls) {
+      expect(call.sql).not.toContain("m.is_quick_note =");
+    }
+
+    const searchDatabase = createDatabase();
+    await listMemos(searchDatabase, { workspaceId: "ws_1", query: "alpha" });
+    expect(searchDatabase.calls.some((call) => call.sql.includes("m.is_quick_note ="))).toBe(false);
+
+    const noteSearchDatabase = createDatabase();
+    await listMemos(noteSearchDatabase, { workspaceId: "ws_1", query: "alpha", kind: "note" });
+    for (const call of noteSearchDatabase.calls) {
+      expect(call.sql).toContain("m.is_quick_note = 0");
     }
   });
 });

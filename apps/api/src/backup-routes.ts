@@ -50,6 +50,7 @@ export type BackupMemoDetailRow = {
   excerpt: string;
   tags_json: string;
   is_pinned: number;
+  is_quick_note?: number | null;
   is_archived: number;
   is_deleted: number;
   created_at: string;
@@ -149,7 +150,7 @@ const sharedBackupBody = (alias: string, compact: boolean) => ["content_json", "
   compact ? `CASE WHEN ${alias}.shared_table_revision IS NULL THEN ${alias}.${column} ELSE '${column === "content_json" ? '{"type":"doc","content":[]}' : ""}' END AS ${column}` : `${alias}.${column}`,
 ).join(", ");
 const memoExportSelectSql = (compact = false) => `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
-            m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
+            m.is_quick_note, m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
             ${sharedBackupBody("mc", compact)}, mc.content_hash, mc.shared_table_revision,
             m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id, m.row_table_id, m.row_record_id, m.page_notebook_id${compact ? ", (mc.shared_table_revision IS NULL AND EXISTS(SELECT 1 FROM memo_revisions r WHERE r.memo_id = m.id)) AS has_history" : ""}
      FROM memos m

@@ -434,6 +434,7 @@ fn ordered_memo_page(
     database: &Connection,
     notebooks: Option<String>,
     hidden: bool,
+    quick_only: bool,
     filter: &str,
     order: &str,
     offset: i64,
@@ -448,6 +449,9 @@ fn ordered_memo_page(
     )?;
     let scope = if notebooks.is_some() {
         "m.notebook_id IN (SELECT value FROM json_each(?1))"
+    } else if quick_only {
+        // The quick feed spans every notebook, including ones hidden from All Notes.
+        "1"
     } else {
         "m.notebook_id NOT IN (SELECT notebook_id FROM all_notes_hidden_notebooks WHERE user_id = 'local')"
     };
@@ -500,7 +504,7 @@ fn ordered_memo_page(
         total
     };
     let mut stmt = database.prepare(
-        "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_archived, m.is_deleted,
+        "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note, m.is_archived, m.is_deleted,
                 c.revision, m.created_at, m.updated_at, m.deleted_at, c.content_markdown, p.id AS source_id, p.title AS source_title
            FROM all_notes_order o CROSS JOIN memos m ON m.id = o.id JOIN memo_contents c ON c.memo_id = m.id
           LEFT JOIN memos p ON p.id=m.row_table_id AND p.is_deleted=0 AND m.row_record_id IS NOT NULL
@@ -515,6 +519,21 @@ fn ordered_memo_page(
         result["totalCount"] = json!(total);
     }
     Ok(result)
+}
+
+/// Quick notes stay out of ordinary note feeds. Trash lists both kinds, an
+/// explicit kind wins, and a global search without a kind also finds them.
+fn quick_note_filter(kind: Option<&str>, trash: bool, q: &str) -> &'static str {
+    if trash {
+        return "";
+    }
+    match kind {
+        Some("quick") => " AND m.is_quick_note = 1",
+        Some("all") => "",
+        Some("note") => " AND m.is_quick_note = 0",
+        _ if q.is_empty() => " AND m.is_quick_note = 0",
+        _ => "",
+    }
 }
 
 pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value, String> {
@@ -545,6 +564,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         .unwrap_or("")
         .trim()
         .to_owned();
+    let kind = params.get("kind").and_then(Value::as_str);
     let all_notes = params.get("scope").and_then(Value::as_str) == Some("all-notes")
         && notebook_ids.is_empty()
         && notebook_id.is_none()
@@ -558,6 +578,8 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         Some("untagged") => " AND json_array_length(m.tags_json) = 0",
         _ => "",
     };
+    let quick_only = !trash && kind == Some("quick");
+    let filter = format!("{filter}{}", quick_note_filter(kind, trash, &q));
     let hidden = bool_param(params, "hideRowPages", false)
         && (all_notes || notebook_id.is_some() || notebook_ids_json != "[]")
         && !trash
@@ -598,7 +620,8 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
             database,
             scope,
             hidden,
-            filter,
+            quick_only,
+            &filter,
             order,
             offset,
             limit,
@@ -711,7 +734,7 @@ pub(crate) fn list_memos(database: &Connection, params: &Value) -> Result<Value,
         list_params.push(SqlValue::Integer(offset));
 
         let query = format!(
-            "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_archived, m.is_deleted,
+            "SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note, m.is_archived, m.is_deleted,
                     c.revision, m.created_at, m.updated_at, m.deleted_at, c.content_markdown, p.id AS source_id, p.title AS source_title
                {from_clause}
               LEFT JOIN memos p ON p.id=m.row_table_id AND p.is_deleted=0 AND m.row_record_id IS NOT NULL

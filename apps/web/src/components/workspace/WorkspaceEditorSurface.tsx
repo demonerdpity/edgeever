@@ -198,6 +198,12 @@ export type WorkspaceEditorSurfaceProps = {
   onOpenExecutionCenter: () => void;
   onOpenAiPrompts: () => void;
   onOpenPluginNote: (memoId: string, notebookId: string, options?: { search?: string; heading?: string | null }) => void;
+  /** Switches to a quick note already open in the tab strip without leaving the quick view. */
+  onOpenQuickNoteTab: (memoId: string) => void;
+  /** Opens the "turn into a note" dialog for a quick note. */
+  onPromoteQuickNote: (memoId: string) => void;
+  /** Floats a quick note as a sticky reference card. */
+  onFloatQuickNote: (memoId: string) => void;
   onOpenLinkedMemo: (memoId: string, options?: { heading?: string | null }) => void | Promise<void>;
   onMarkUserUrlNavigation: () => void;
   onSaveTableSnapshot: (memo: MemoDetail, syncPages?: boolean) => Promise<void>;
@@ -278,6 +284,9 @@ export const WorkspaceEditorSurface = ({
   onOpenExecutionCenter,
   onOpenAiPrompts,
   onOpenPluginNote,
+  onOpenQuickNoteTab,
+  onPromoteQuickNote,
+  onFloatQuickNote,
   onOpenLinkedMemo,
   onMarkUserUrlNavigation,
   onSaveTableSnapshot,
@@ -303,9 +312,10 @@ export const WorkspaceEditorSurface = ({
     selectedMemo && (memoView === "trash" || memoView === "shared" || selectedMemo.isDeleted || instanceReadOnly),
   );
 
-  // Only regular notebook notes become tabs; structured editors and trash stay out.
+  // Quick notes share the tab strip with notebook notes; structured editors and trash stay out.
+  const tabbedView = memoView === "notebook" || memoView === "quick";
   const openRichEditorMemo = selectedMemo
-    && memoView === "notebook"
+    && tabbedView
     && !selectedMemo.isDeleted
     && !selectedDiagram
     && !selectedPosterNote
@@ -351,7 +361,7 @@ export const WorkspaceEditorSurface = ({
   // Strip order is stable and keyed by memo id, so switching tabs never reorders
   // (or remounts) a slot's DOM. The list must not depend on the note detail that
   // is loading, otherwise every switch would tear the other slots down.
-  const tabSlots = memoView === "notebook"
+  const tabSlots = tabbedView
     ? [
         ...editorTabs
           .map((tab) => cachedTabMemosRef.current.get(tab.memoId))
@@ -363,7 +373,7 @@ export const WorkspaceEditorSurface = ({
     : [];
   // Switching to an already cached tab flips visibility in the same frame, even
   // while TanStack Query is still refetching the note in the background.
-  const activeTabMemoId = memoView === "notebook"
+  const activeTabMemoId = tabbedView
     && selectedMemoId
     && cachedTabMemosRef.current.has(selectedMemoId)
     ? selectedMemoId
@@ -411,11 +421,13 @@ export const WorkspaceEditorSurface = ({
   prevGlobalTokensRef.current = currentGlobalTokens;
 
   useEffect(() => {
-    setActiveEditorTabMemoId(memoView === "notebook" ? activeTabMemoId : null);
+    setActiveEditorTabMemoId(tabbedView ? activeTabMemoId : null);
     return () => {
-      // No-op per switch; leaving notebook view clears above.
+      // No-op per switch; leaving the tabbed views clears above.
     };
-  }, [memoView, activeTabMemoId]);
+  }, [tabbedView, activeTabMemoId]);
+
+  const openRichEditorMemoIsQuickNote = Boolean(openRichEditorMemo?.isQuickNote);
 
   // Every opened note joins the tab strip; switching tabs reuses this same editor.
   useEffect(() => {
@@ -424,6 +436,7 @@ export const WorkspaceEditorSurface = ({
       memoId: openRichEditorMemoId,
       title: openRichEditorMemoTitle,
       notebookId: openRichEditorMemoNotebookId,
+      isQuickNote: openRichEditorMemoIsQuickNote,
     });
     // Only opening a different note bumps its access time; edits are synced below.
   }, [openRichEditorMemoId]);
@@ -433,8 +446,9 @@ export const WorkspaceEditorSurface = ({
     updateEditorTabMeta(openRichEditorMemoId, {
       title: openRichEditorMemoTitle,
       notebookId: openRichEditorMemoNotebookId,
+      isQuickNote: openRichEditorMemoIsQuickNote,
     });
-  }, [openRichEditorMemoId, openRichEditorMemoTitle, openRichEditorMemoNotebookId]);
+  }, [openRichEditorMemoId, openRichEditorMemoIsQuickNote, openRichEditorMemoTitle, openRichEditorMemoNotebookId]);
 
   const activateTabMemoSynchronously = (memoId: string) => {
     const cached = cachedTabMemosRef.current.get(memoId);
@@ -443,8 +457,11 @@ export const WorkspaceEditorSurface = ({
         memoId: cached.id,
         title: cached.title ?? "",
         notebookId: cached.notebookId,
+        isQuickNote: Boolean(cached.isQuickNote),
       });
-      onOpenPluginNote(cached.id, cached.notebookId ?? "");
+      // A quick note must stay in the quick-notes view; a note opens in its notebook.
+      if (cached.isQuickNote) onOpenQuickNoteTab(cached.id);
+      else onOpenPluginNote(cached.id, cached.notebookId ?? "");
       return;
     }
     void onOpenLinkedMemo(memoId);
@@ -604,9 +621,11 @@ export const WorkspaceEditorSurface = ({
     onSaveAsTemplate,
     onDuplicateMemo,
     onOpenInNewWindow: noteWindowsAvailable && memoView === "notebook" ? onOpenMemoInNewWindow : undefined,
-    // Only the notebook view has a tab strip; trash/shared panes stay bar-free.
-    onSelectTabMemo: memoView === "notebook" ? handleSelectTabMemo : undefined,
-    onCloseTabMemo: memoView === "notebook" ? handleCloseTabMemo : undefined,
+    // Only the notebook and quick views have a tab strip; trash/shared panes stay bar-free.
+    onSelectTabMemo: tabbedView ? handleSelectTabMemo : undefined,
+    onCloseTabMemo: tabbedView ? handleCloseTabMemo : undefined,
+    onPromoteQuickNote,
+    onFloatQuickNote,
   };
 
   // The pane used outside the tab strip: trash/shared views, structured notes'
@@ -640,7 +659,7 @@ export const WorkspaceEditorSurface = ({
 
   return (
     <EditorPaneErrorBoundary
-      resetKey={memoView === "notebook" ? "notebook-tabs" : (selectedMemo?.id ?? selectedMemoId)}
+      resetKey={tabbedView ? "editor-tabs" : (selectedMemo?.id ?? selectedMemoId)}
       onBackToList={onErrorBoundaryBackToList}
     >
       {selectedMemo && selectedDiagram ? (

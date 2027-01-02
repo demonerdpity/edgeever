@@ -199,6 +199,7 @@ const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedRes
       contentJson: payload.contentJson as TiptapDoc | undefined,
       contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
       tags: Array.isArray(payload.tags) ? payload.tags.filter((tag): tag is string => typeof tag === "string") : [],
+      isQuickNote: typeof payload.isQuickNote === "boolean" ? payload.isQuickNote : undefined,
       createdAt: typeof payload.createdAt === "string" ? payload.createdAt : undefined,
       updatedAt: typeof payload.updatedAt === "string" ? payload.updatedAt : undefined,
     });
@@ -286,6 +287,8 @@ const syncOutboxItem = async (item: DesktopOutboxItem, stagedRewrites: StagedRes
       contentJson: payload.contentJson as TiptapDoc,
       contentMarkdown: typeof payload.contentMarkdown === "string" ? payload.contentMarkdown : undefined,
       tags: Array.isArray(payload.tags) ? payload.tags.filter((tag): tag is string => typeof tag === "string") : [],
+      notebookId: typeof payload.notebookId === "string" ? payload.notebookId : undefined,
+      isQuickNote: typeof payload.isQuickNote === "boolean" ? payload.isQuickNote : undefined,
     });
     const result = await acknowledge(item, data.memo);
     return result.memo ?? data.memo;

@@ -156,7 +156,7 @@ export function useWorkspaceRouteSync({
     clearPendingCreatedMemo();
     setCreatedMemoEditId(null);
     setRightView("editor");
-    setMobileBottomNavActive("home");
+    setMobileBottomNavActive(route.memoView === "quick" ? "quick" : "home");
     setMemoView(route.memoView);
     setSelectedNotebookId(route.memoView === "notebook" && !route.tag ? route.notebookId : null);
     setSelectedSharedNotebookId(route.memoView === "shared" ? route.sharedNotebookId : null);

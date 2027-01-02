@@ -42,6 +42,7 @@ export const memoToSummary = (memo: MemoDetail): MemoSummary => ({
   ...getTableSummary(memo.contentMarkdown),
   tags: memo.tags,
   isPinned: memo.isPinned,
+  isQuickNote: Boolean(memo.isQuickNote),
   isArchived: memo.isArchived,
   isDeleted: memo.isDeleted,
   revision: memo.revision,
@@ -52,6 +53,9 @@ export const memoToSummary = (memo: MemoDetail): MemoSummary => ({
 
 export const cacheMemoDetail = (queryClient: QueryClient, memo: MemoDetail, view: MemoView = memo.isDeleted ? "trash" : "notebook") => {
   queryClient.setQueryData(memoDetailQueryKey(memo.id, view), { memo });
+  if (queryClient.getQueryData(["quick-note-float", memo.id]) !== undefined) {
+    queryClient.setQueryData(["quick-note-float", memo.id], { memo });
+  }
 };
 
 export const evictIdleMemoDetails = (queryClient: QueryClient, keepMemoId: string | null) => {
@@ -163,7 +167,7 @@ export const decrementNotebookMemoCounts = (queryClient: QueryClient, removedMem
   const deltasByNotebook = new Map<string, number>();
 
   for (const memo of removedMemos) {
-    if (memo.isDeleted) {
+    if (memo.isDeleted || memo.isQuickNote) {
       continue;
     }
 
@@ -210,7 +214,7 @@ export const applySavedMemoToWorkspaceCache = ({
   cacheMemoDetail(queryClient, memo, memoView);
   updateMemoSummaryInLists(queryClient, memoToSummary(memo));
   if (movedNotebook && previousMemo) {
-    if (optimisticNotebookCounts && !memo.isDeleted) {
+    if (optimisticNotebookCounts && !memo.isDeleted && !memo.isQuickNote) {
       moveNotebookMemoCount(queryClient, previousMemo.notebookId, memo.notebookId);
     }
     onNotebookMoved?.({ id: memo.id, notebookId: memo.notebookId });

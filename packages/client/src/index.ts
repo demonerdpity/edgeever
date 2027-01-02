@@ -13,6 +13,7 @@ import type {
   McpOAuthClientMetadata,
   MemoDetail,
   MemoEditSession,
+  MemoKindFilter,
   MemoListScope,
   MfaChallenge,
   NotebookUpdateInput,
@@ -454,6 +455,7 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
       /** `title` matches note titles only; `content` keeps the full-text search. */
       searchScope?: "all" | "title" | "content";
       tag?: string;
+      kind?: MemoKindFilter;
       trash?: boolean;
       sort?: MemoSortMode;
       filter?: MemoFilterMode;
@@ -482,6 +484,10 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
 
       if (params.tag?.trim()) {
         search.set("tag", params.tag.trim());
+      }
+
+      if (params.kind) {
+        search.set("kind", params.kind);
       }
 
       if (params.trash) {
@@ -519,6 +525,7 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
       contentJson?: TiptapDoc;
       contentMarkdown?: string;
       tags?: string[];
+      isQuickNote?: boolean;
       createdAt?: string;
       updatedAt?: string;
     }) =>
@@ -752,6 +759,7 @@ export const createEdgeEverClient = (options: EdgeEverClientOptions = {}) => {
         notebookId?: string;
         title?: string;
         isPinned?: boolean;
+        isQuickNote?: boolean;
         contentJson?: TiptapDoc;
         contentMarkdown?: string;
         tags?: string[];

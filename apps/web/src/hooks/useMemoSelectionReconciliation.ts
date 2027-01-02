@@ -10,6 +10,7 @@ export const useMemoSelectionReconciliation = ({
   pendingCreatedMemoIdRef,
   pendingOpenedMemoIdRef,
   createdMemoEditId,
+  autoSelectFirst = true,
 }: {
   memos: ReadonlyArray<{ id: string }>;
   isLoadingMemos?: boolean;
@@ -20,6 +21,8 @@ export const useMemoSelectionReconciliation = ({
   pendingCreatedMemoIdRef: RefObject<string | null>;
   pendingOpenedMemoIdRef: RefObject<string | null>;
   createdMemoEditId: string | null;
+  /** The quick-notes board shows without a selection and must not auto-open the first card. */
+  autoSelectFirst?: boolean;
 }) => {
   // Call only for explicit list/notebook actions, never for a programmatic
   // note open: its guard must survive the destination list's first page.
@@ -48,8 +51,13 @@ export const useMemoSelectionReconciliation = ({
       setSelectedMemoId(null);
       return;
     }
+    if (!autoSelectFirst) {
+      // Only drop a selection whose quick note left the board (deleted or promoted).
+      if (selectedMemoId && !selectedMemoInList) setSelectedMemoId(null);
+      return;
+    }
     if (!selectedMemoId || !selectedMemoInList) setSelectedMemoId(memos[0].id);
-  }, [createdMemoEditId, creatingMemoSelectionRef, isLoadingMemos, memos, pendingCreatedMemoIdRef, pendingOpenedMemoIdRef, rendererRecoveryMode, selectedMemoId, setSelectedMemoId]);
+  }, [autoSelectFirst, createdMemoEditId, creatingMemoSelectionRef, isLoadingMemos, memos, pendingCreatedMemoIdRef, pendingOpenedMemoIdRef, rendererRecoveryMode, selectedMemoId, setSelectedMemoId]);
 
   return clearPendingMemoSelection;
 };

@@ -13,6 +13,7 @@ import {
   parseTableDocumentMetadata,
   tablePageEntryFromPrefix,
   resolveMemoListScope,
+  type MemoKindFilter,
   type MemoSummary,
 } from "@edgeever/shared";
 import { clampNumber, parseJsonArray } from "./entity-utils";
@@ -39,6 +40,7 @@ export type MemoSummaryRow = {
   tags_json: string;
   connector_providers_json?: string | null;
   is_pinned: number;
+  is_quick_note?: number | null;
   is_archived: number;
   is_deleted: number;
   created_at: string;
@@ -79,6 +81,7 @@ export type ListMemosInput = {
   /** `title` matches note titles only; `content` keeps the full-text search. */
   searchScope?: string;
   tag?: string;
+  kind?: MemoKindFilter;
   includeTrash?: boolean;
   sort?: string;
   filter?: string;
@@ -132,6 +135,7 @@ export const mapMemoSummary = (row: MemoSummaryRow): MemoSummary => {
     tags: parseJsonArray(row.tags_json),
     ...(connectorProviders.length > 0 ? { connectorProviders } : {}),
     isPinned: Boolean(row.is_pinned),
+    isQuickNote: Boolean(row.is_quick_note),
     isArchived: Boolean(row.is_archived),
     isDeleted: Boolean(row.is_deleted),
     revision: row.revision,
@@ -158,6 +162,9 @@ const normalizeMemoListFilter = (value: string | undefined): MemoListFilterMode 
 
 const normalizeMemoListSearchScope = (value: string | undefined): MemoListSearchScope =>
   value === "title" || value === "content" ? value : "all";
+
+const normalizeMemoKind = (value: string | undefined): MemoKindFilter | undefined =>
+  value === "note" || value === "quick" || value === "all" ? value : undefined;
 
 
 const encodeMemoListCursor = (
@@ -242,7 +249,17 @@ export const listMemos = async (
   const query = input.query?.trim();
   const tag = input.tag?.trim();
   const includeTrash = input.includeTrash === true;
-  const scope = resolveMemoListScope({ scope: input.scope, notebookId, q: query, tag, trash: includeTrash });
+  const kind = normalizeMemoKind(input.kind);
+  // Quick notes are always searched across every notebook, so they never
+  // inherit the All Notes hidden-notebook preference.
+  const quickOnly = !includeTrash && kind === "quick";
+  const scope = resolveMemoListScope({
+    scope: quickOnly ? undefined : input.scope,
+    notebookId,
+    q: query,
+    tag,
+    trash: includeTrash,
+  });
   const allNotesUserId = scope === "all-notes" ? input.userId : undefined;
   const sort = normalizeMemoListSort(input.sort);
   const filter = normalizeMemoListFilter(input.filter);
@@ -271,6 +288,24 @@ export const listMemos = async (
   if (allNotesUserId) {
     baseConditions.push(`m.notebook_id NOT IN (${allNotesHiddenIdsSql})`);
     baseBinds.push(allNotesUserId);
+  }
+
+  // Quick notes stay out of ordinary note feeds (notebooks and All Notes).
+  // Trash lists both kinds; an explicit kind wins; a global search without a
+  // kind also looks in both so quick notes remain discoverable.
+  const quickNoteFilter = includeTrash
+    ? undefined
+    : kind === "quick"
+      ? 1
+      : kind === "all"
+        ? undefined
+        : kind === "note"
+          ? 0
+          : query
+            ? undefined
+            : 0;
+  if (quickNoteFilter !== undefined) {
+    baseConditions.push(`m.is_quick_note = ${quickNoteFilter}`);
   }
 
   if (notebookId) {
@@ -502,7 +537,7 @@ export const listMemos = async (
                CROSS JOIN memos m ON m.id = s.memo_id
                WHERE m.workspace_id = ? AND ${deletedClause}
              )
-             SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+             SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                     m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
                     mc.content_text, mc.content_markdown,
                     CASE WHEN mc.shared_table_revision IS NOT NULL THEN (
@@ -579,7 +614,7 @@ export const listMemos = async (
            INNER JOIN memo_contents mc ON mc.memo_id = m.id
            WHERE ${searchConditions.join(" AND ")}
          )
-         SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+         SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                 m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
                 mc.content_text, mc.content_markdown,
                   CASE WHEN mc.shared_table_revision IS NOT NULL THEN (
@@ -647,7 +682,7 @@ export const listMemos = async (
 
   const readPage = (conditions: string[], binds: unknown[], rowLimit: number, ids?: string[]) =>
     database.prepare(
-      `SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+      `SELECT m.id, ${titleSelect} m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
               m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
               mc.content_text, mc.content_markdown,
                   CASE WHEN mc.shared_table_revision IS NOT NULL THEN (

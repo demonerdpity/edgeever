@@ -590,6 +590,8 @@ export const createDesktopRepository = (): EdgeEverRepository => ({
       contentText: docToText(portableContentJson),
       tableBase: input.tableBase,
       tags: input.tags,
+      notebookId: input.notebookId,
+      isQuickNote: input.isQuickNote,
     };
     let result;
     if (options?.guardLocalSnapshot) {

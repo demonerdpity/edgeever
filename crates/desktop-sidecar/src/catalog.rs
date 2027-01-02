@@ -33,7 +33,7 @@ pub(crate) fn list_notebooks(database: &Connection) -> Result<Value, String> {
                 MAX(CASE WHEN m.is_deleted = 0 THEN m.updated_at END) AS last_memo_updated_at,
                 n.id IN (SELECT notebook_id FROM all_notes_hidden_notebooks WHERE user_id = 'local') AS hidden_from_all_notes,
                 n.id IN (SELECT entity_id FROM _edgeever_sidecar_outbox WHERE kind = 'notebook.create') AS pending_creation
-           FROM notebooks n LEFT JOIN memos m ON m.notebook_id = n.id
+           FROM notebooks n LEFT JOIN memos m ON m.notebook_id = n.id AND m.is_quick_note = 0
           WHERE n.is_deleted = 0 GROUP BY n.id ORDER BY n.sort_order, n.name",
     ).map_err(|e| e.to_string())?;
     let rows = statement.query_map([], |row| Ok(json!({
@@ -65,7 +65,7 @@ fn notebook_value(
                 COUNT(CASE WHEN m.is_deleted = 0 THEN 1 END) AS memo_count,
                 MAX(CASE WHEN m.is_deleted = 0 THEN m.updated_at END) AS last_memo_updated_at,
                 n.id IN (SELECT notebook_id FROM all_notes_hidden_notebooks WHERE user_id = 'local') AS hidden_from_all_notes
-           FROM notebooks n LEFT JOIN memos m ON m.notebook_id = n.id
+           FROM notebooks n LEFT JOIN memos m ON m.notebook_id = n.id AND m.is_quick_note = 0
           WHERE n.id = ?1 AND (?2 OR n.is_deleted = 0) GROUP BY n.id",
     ).map_err(|e| e.to_string())?;
     statement.query_row(rusqlite::params![notebook_id, include_deleted as i64], |row| Ok(json!({

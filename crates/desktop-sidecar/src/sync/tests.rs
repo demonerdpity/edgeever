@@ -178,6 +178,7 @@ fn remote_memo_references_tolerate_bootstrap_order_and_deleted_notebooks() {
                excerpt TEXT NOT NULL,
                tags_json TEXT NOT NULL,
                is_pinned INTEGER NOT NULL,
+               is_quick_note INTEGER NOT NULL DEFAULT 0,
                is_archived INTEGER NOT NULL,
                is_deleted INTEGER NOT NULL,
                source_memo_ids TEXT NOT NULL,
@@ -314,6 +315,7 @@ fn sync_apply_recreates_inbox_and_orders_notebooks_before_memos() {
                excerpt TEXT NOT NULL,
                tags_json TEXT NOT NULL,
                is_pinned INTEGER NOT NULL,
+               is_quick_note INTEGER NOT NULL DEFAULT 0,
                is_archived INTEGER NOT NULL,
                is_deleted INTEGER NOT NULL,
                source_memo_ids TEXT NOT NULL,
@@ -492,6 +494,7 @@ fn sync_apply_falls_back_to_renamed_workspace_inbox() {
                excerpt TEXT NOT NULL,
                tags_json TEXT NOT NULL,
                is_pinned INTEGER NOT NULL,
+               is_quick_note INTEGER NOT NULL DEFAULT 0,
                is_archived INTEGER NOT NULL,
                is_deleted INTEGER NOT NULL,
                source_memo_ids TEXT NOT NULL,
@@ -619,6 +622,7 @@ fn sync_apply_does_not_revive_a_second_inbox() {
                excerpt TEXT NOT NULL,
                tags_json TEXT NOT NULL,
                is_pinned INTEGER NOT NULL,
+               is_quick_note INTEGER NOT NULL DEFAULT 0,
                is_archived INTEGER NOT NULL,
                is_deleted INTEGER NOT NULL,
                source_memo_ids TEXT NOT NULL,
@@ -727,4 +731,80 @@ fn sync_apply_does_not_revive_a_second_inbox() {
             .unwrap(),
         1
     );
+}
+
+#[test]
+fn sync_apply_caches_the_quick_note_flag() {
+    let root = std::env::temp_dir().join(crate::now_id("edgeever-quick-note-sync-test"));
+    let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations");
+    let database = crate::database::open_database(&root, &migrations).unwrap();
+    let inbox_id: String = database
+        .query_row(
+            "SELECT id FROM notebooks WHERE is_deleted = 0 ORDER BY sort_order LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let memo = |is_quick_note: bool| {
+        json!({
+            "id": "memo_quick_sync",
+            "notebookId": inbox_id,
+            "title": "Synced quick note",
+            "excerpt": "",
+            "tags": [],
+            "isPinned": false,
+            "isQuickNote": is_quick_note,
+            "isArchived": false,
+            "isDeleted": false,
+            "sourceMemoIds": [],
+            "mergeSourceCount": 0,
+            "mergedIntoMemoId": null,
+            "createdAt": "2026-12-31T00:00:00.000Z",
+            "updatedAt": "2026-12-31T00:00:00.000Z",
+            "deletedAt": null,
+            "contentJson": { "type": "doc", "content": [] },
+            "contentMarkdown": "synced body",
+            "contentText": "synced body",
+            "contentHash": "hash-quick",
+            "revision": 1
+        })
+    };
+    let stored_flag = || -> i64 {
+        database
+            .query_row(
+                "SELECT is_quick_note FROM memos WHERE id = 'memo_quick_sync'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    let upsert = |payload: Value| {
+        json!({ "changes": [{
+            "entityType": "memo",
+            "operation": "upsert",
+            "entityId": "memo_quick_sync",
+            "memo": payload
+        }] })
+    };
+
+    apply_sync_changes(&database, &upsert(memo(true))).unwrap();
+    assert_eq!(stored_flag(), 1);
+
+    // The synced quick note reaches the quick feed only.
+    let quick_feed = crate::memo::list_memos(&database, &json!({ "kind": "quick" })).unwrap();
+    assert_eq!(quick_feed["memos"][0]["id"], json!("memo_quick_sync"));
+    assert_eq!(quick_feed["memos"][0]["isQuickNote"], json!(true));
+    let note_feed = crate::memo::list_memos(&database, &json!({ "notebookId": inbox_id })).unwrap();
+    assert!(!note_feed["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|item| item["id"] == json!("memo_quick_sync")));
+
+    // A later cloud update that clears the flag is cached too.
+    apply_sync_changes(&database, &upsert(memo(false))).unwrap();
+    assert_eq!(stored_flag(), 0);
+
+    drop(database);
+    let _ = std::fs::remove_dir_all(&root);
 }

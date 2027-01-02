@@ -98,7 +98,13 @@ export const resolveWorkspaceRoute = (pathname: string, search: string): Workspa
 
   const rawView = isEditorRoute ? params.get(WORKSPACE_VIEW_PARAM) : null;
   const memoView: MemoView =
-    rawView === "trash" ? "trash" : rawView === "shared" ? "shared" : "notebook";
+    rawView === "trash"
+      ? "trash"
+      : rawView === "shared"
+        ? "shared"
+        : rawView === "quick"
+          ? "quick"
+          : "notebook";
   const isTrash = isEditorRoute && memoView === "trash";
   const isShared = isEditorRoute && memoView === "shared";
 
@@ -210,7 +216,9 @@ export const consumeIncomingWorkspaceRouteUrl = (
 export const buildWorkspaceEditorUrl = (location: Partial<WorkspaceEditorLocation>): string => {
   const memoId = normalizeNonEmpty(location.memoId);
   const memoView: MemoView =
-    location.memoView === "trash" || location.memoView === "shared" ? location.memoView : "notebook";
+    location.memoView === "trash" || location.memoView === "shared" || location.memoView === "quick"
+      ? location.memoView
+      : "notebook";
   const tag = memoView === "notebook" ? normalizeNonEmpty(location.tag) : null;
   const notebookId = memoView === "notebook" && !tag ? normalizeNonEmpty(location.notebookId) : null;
   const sharedNotebookId = memoView === "shared" ? normalizeNonEmpty(location.sharedNotebookId) : null;
@@ -221,6 +229,8 @@ export const buildWorkspaceEditorUrl = (location: Partial<WorkspaceEditorLocatio
 
   if (memoView === "trash") {
     params.set(WORKSPACE_VIEW_PARAM, "trash");
+  } else if (memoView === "quick") {
+    params.set(WORKSPACE_VIEW_PARAM, "quick");
   } else if (memoView === "shared") {
     params.set(WORKSPACE_VIEW_PARAM, "shared");
     if (sharedNotebookId) params.set(WORKSPACE_SHARED_NOTEBOOK_PARAM, sharedNotebookId);

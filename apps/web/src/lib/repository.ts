@@ -113,7 +113,7 @@ export type EdgeEverRepository = {
   getMemo(memoId: string, includeDeleted?: boolean): Promise<{ memo: MemoDetail }>;
   /** Local-first batch metadata and validity check for referenced memo links. */
   resolveMemoLinks?(memoIds: string[], options?: ResolveMemoLinksOptions): Promise<Record<string, NoteLinkResolution>>;
-  createMemo(input: { notebookId: string; title?: string; contentJson?: TiptapDoc; contentMarkdown?: string; tags?: string[] }): Promise<{ memo: MemoDetail }>;
+  createMemo(input: { notebookId: string; title?: string; contentJson?: TiptapDoc; contentMarkdown?: string; tags?: string[]; isQuickNote?: boolean }): Promise<{ memo: MemoDetail }>;
   updateMemo(memo: MemoDetail, input: Omit<MemoUpdateSyncPayload, "memoId">, options?: { guardLocalSnapshot?: boolean }): Promise<{ memo: MemoDetail; queued: true }>;
   /**
    * Drop the local conflicted draft for a note and replace the local copy with
@@ -639,6 +639,7 @@ export const createWebRepository = (scope: string): EdgeEverRepository => {
       q: params.q,
       searchScope: params.searchScope,
       tag: params.tag,
+      kind: params.kind,
       trash: params.trash,
       filter: params.filter,
       sort: params.sort,
@@ -806,6 +807,7 @@ export const createWebRepository = (scope: string): EdgeEverRepository => {
       contentJson: input.contentJson,
       contentMarkdown: input.contentMarkdown,
       tags: input.tags ?? [],
+      isQuickNote: input.isQuickNote,
       createdAt: memo.createdAt,
       updatedAt: memo.updatedAt,
     });

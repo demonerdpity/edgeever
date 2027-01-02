@@ -49,6 +49,7 @@ export const MemoCreateSchema = z.object({
   contentJson: z.unknown().optional(),
   contentMarkdown: z.string().optional(),
   tags: z.array(z.string()).optional(),
+  isQuickNote: z.boolean().optional(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 });
@@ -60,6 +61,7 @@ export const MemoUpdateSchema = z.object({
   notebookId: z.string().trim().min(1).optional(),
   title: z.string().trim().max(160).optional(),
   isPinned: z.boolean().optional(),
+  isQuickNote: z.boolean().optional(),
   contentJson: z.unknown().optional(),
   contentMarkdown: z.string().optional(),
   tags: z.array(z.string()).optional(),

@@ -263,11 +263,11 @@ export class ChunkedTableRestore {
         sql`INSERT INTO ee_table_assertion SELECT 0 FROM ee_table_restore_snapshots s JOIN memo_revisions r ON r.id = s.revision_id
           WHERE s.job_id = ${id} AND r.memo_id <> ${memoId} LIMIT 1`,
         sql`INSERT INTO memos(id,workspace_id,notebook_id,title,excerpt,tags_json,is_pinned,is_archived,is_deleted,source_memo_ids,merge_source_count,
-          created_by,updated_by,created_at,updated_at,page_notebook_id) VALUES(${memoId},${workspace},${memo.notebookId},${memo.title},${memo.excerpt},
+          created_by,updated_by,created_at,updated_at,page_notebook_id,is_quick_note) VALUES(${memoId},${workspace},${memo.notebookId},${memo.title},${memo.excerpt},
           ${JSON.stringify(normalizeTags(memo.tags))},${Number(memo.isPinned)},${Number(memo.isArchived)},0,${JSON.stringify(memo.sourceMemoIds)},
-          ${memo.mergeSourceCount},'restore','restore',${memo.createdAt},${memo.updatedAt},${memo.pageNotebookId ?? null})
+          ${memo.mergeSourceCount},'restore','restore',${memo.createdAt},${memo.updatedAt},${memo.pageNotebookId ?? null},${memo.isQuickNote ? 1 : 0})
           ON CONFLICT(id) DO UPDATE SET page_notebook_id = excluded.page_notebook_id,notebook_id = excluded.notebook_id,title = excluded.title,excerpt = excluded.excerpt,
-            tags_json = excluded.tags_json,is_pinned = excluded.is_pinned,is_archived = excluded.is_archived,is_deleted = 0,deleted_at = NULL,
+            tags_json = excluded.tags_json,is_pinned = excluded.is_pinned,is_archived = excluded.is_archived,is_quick_note = excluded.is_quick_note,is_deleted = 0,deleted_at = NULL,
             source_memo_ids = excluded.source_memo_ids,merge_source_count = excluded.merge_source_count,merged_into_memo_id = NULL,
             updated_by = 'restore',updated_at = excluded.updated_at`,
         sql`INSERT INTO ee_table_heads(workspace_id,table_id,revision,schema_revision,row_count,max_position,header_json,indexes_json,migration_run_id)

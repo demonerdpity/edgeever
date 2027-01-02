@@ -1,5 +1,5 @@
 import type { WheelEvent } from "react";
-import { FileCode2, FileText, Palette, X } from "lucide-react";
+import { FileCode2, FileText, Palette, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { EditorViewMode } from "@/components/EditorToolbar";
 import { MARKDOWN_THEME_PREFERENCES, useMarkdownTheme } from "@/components/ThemeProvider";
@@ -165,7 +165,7 @@ const EditorOpenTabsBarContent = ({
                 data-editor-tab={tab.memoId}
                 data-editor-tab-active={active ? "true" : undefined}
                 title={tab.title || undefined}
-                className="h-7 min-w-[84px] max-w-[190px] truncate rounded-[6px] pl-2.5 pr-6 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
+                className="flex h-7 min-w-[84px] max-w-[190px] items-center gap-1 rounded-[6px] pl-2.5 pr-6 text-left text-[12px] outline-none focus-visible:ring-2 focus-visible:ring-slate-300"
                 onClick={() => {
                   if (!active) onSelectTab(tab.memoId);
                 }}
@@ -175,7 +175,14 @@ const EditorOpenTabsBarContent = ({
                   onCloseTab(tab.memoId);
                 }}
               >
-                {tab.title || t("common.untitledMemo")}
+                {tab.isQuickNote ? (
+                  <Zap
+                    data-quick-note-tab="true"
+                    className="h-3 w-3 shrink-0 text-[var(--brand-green)]"
+                    aria-hidden="true"
+                  />
+                ) : null}
+                <span className="min-w-0 truncate">{tab.title || t("common.untitledMemo")}</span>
               </button>
               <button
                 type="button"

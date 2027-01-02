@@ -268,6 +268,10 @@ export const registerDesktopMainIpc = async ({
     if (event.sender !== getMainWindow()?.webContents) return null;
     return globalShortcutController.setScreenshot(binding);
   });
+  ipcMain.handle("desktop:set-quick-capture-shortcut", (event, binding) => {
+    if (event.sender !== getMainWindow()?.webContents) return null;
+    return globalShortcutController.setQuickCapture(binding);
+  });
   ipcMain.handle("desktop:capture-global-shortcut", (event, capturing) => {
     if (event.sender !== getMainWindow()?.webContents || typeof capturing !== "boolean") return false;
     globalShortcut.setSuspended(capturing);

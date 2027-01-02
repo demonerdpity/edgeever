@@ -88,7 +88,6 @@ import {
   SidebarRailButton,
   SidebarSectionLabel,
   SidebarShortcutButton,
-  SidebarTrashButton,
   SidebarTrashShortcut,
   renderPluginSidebarIcon,
 } from "./notebook-pane/SidebarPrimitives";
@@ -557,7 +556,9 @@ export const NotebookPane = ({
     { id: "trash", icon: <Trash2 className="h-4 w-4" />, label: t("notebookPane.trash"), onClick: onOpenTrash },
   ] as const, sidebar.shortcuts).filter(visible);
 
-  const desktopShortcuts = shortcuts.filter((entry) => entry.id === "tags" || entry.id === "trash");
+  // Desktop moves profile and trash into the 44px activity rail, so the rail here
+  // only keeps the shortcuts that have nowhere else to live.
+  const desktopShortcuts = shortcuts.filter((entry) => entry.id === "tags");
 
   const renderShortcuts = (rail: boolean) => (rail && isDesktop ? desktopShortcuts : shortcuts).map(entry => {
     if (rail) return <SidebarRailButton key={entry.id} active={entry.id === "trash" && view === "trash"} icon={entry.icon} label={entry.label} onClick={entry.onClick} />;
@@ -945,12 +946,14 @@ export const NotebookPane = ({
               />
               {renderShortcuts(true)}
               <div className="mt-auto flex flex-col items-center gap-1 border-t border-slate-200/80 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
-                <SidebarRailButton
-                  icon={profileIcon}
-                  label={t("notebookPane.profile")}
-                  notice={deployedUpdateUnseen}
-                  onClick={onOpenSettings}
-                />
+                {!isDesktop && (
+                  <SidebarRailButton
+                    icon={profileIcon}
+                    label={t("notebookPane.profile")}
+                    notice={deployedUpdateUnseen}
+                    onClick={onOpenSettings}
+                  />
+                )}
                 <SidebarCollapseButton collapsed onToggle={onToggleCollapsed} className="h-9 w-9" tooltipSide="right" shortcutLabel={collapseShortcutLabel} />
               </div>
             </nav>
@@ -1057,35 +1060,34 @@ export const NotebookPane = ({
             </DropdownMenu>
           )}
           <div className="flex items-center gap-1">
-            <button
-              onClick={onOpenSettings}
-              className="flex h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-3 text-left text-xs font-medium leading-5 text-slate-700 transition-colors duration-200 hover:bg-workspace-hover hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70"
-              type="button"
-              aria-label={t("notebookPane.profile")}
-            >
-              <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
-                {profileIcon}
-                {deployedUpdateUnseen ? <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-[var(--workspace-sidebar)]" /> : null}
-              </span>
-              <span className="min-w-0 flex-1 truncate">{t("notebookPane.profile")}</span>
-              {cloud && cloudTier && !showSidebarTrialLink ? (
-                <span
-                  data-cloud-badge="true"
-                  data-cloud-tier={cloudTier}
-                  title={cloudTier === "cloud" ? cloud.name : `${cloud.name} · ${cloudBadgeLabel}`}
-                  className={cn(
-                    "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",
-                    getCloudTierBadgeClassName(cloudTier),
-                  )}
-                >
-                  {cloudBadgeLabel}
+            {!isDesktop && (
+              <button
+                onClick={onOpenSettings}
+                className="flex h-9 min-w-0 flex-1 items-center gap-3 rounded-md px-3 text-left text-xs font-medium leading-5 text-slate-700 transition-colors duration-200 hover:bg-workspace-hover hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400/70"
+                type="button"
+                aria-label={t("notebookPane.profile")}
+              >
+                <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
+                  {profileIcon}
+                  {deployedUpdateUnseen ? <span className="absolute -right-1 -top-1 h-1.5 w-1.5 rounded-full bg-emerald-500 ring-2 ring-[var(--workspace-sidebar)]" /> : null}
                 </span>
-              ) : null}
-            </button>
+                <span className="min-w-0 flex-1 truncate">{t("notebookPane.profile")}</span>
+                {cloud && cloudTier && !showSidebarTrialLink ? (
+                  <span
+                    data-cloud-badge="true"
+                    data-cloud-tier={cloudTier}
+                    title={cloudTier === "cloud" ? cloud.name : `${cloud.name} · ${cloudBadgeLabel}`}
+                    className={cn(
+                      "inline-flex shrink-0 items-center rounded-full px-1.5 py-0.5 text-[10px] font-medium leading-none",
+                      getCloudTierBadgeClassName(cloudTier),
+                    )}
+                  >
+                    {cloudBadgeLabel}
+                  </span>
+                ) : null}
+              </button>
+            )}
             <DesktopUpdateNotice />
-            {isDesktop ? (
-              <SidebarTrashButton active={view === "trash"} onOpenTrash={onOpenTrash} onEmptyTrash={onEmptyTrash} />
-            ) : null}
             {!isDesktop && onToggleCollapsed ? (
               <SidebarCollapseButton collapsed={collapsed} onToggle={onToggleCollapsed} className="hidden lg:inline-flex" shortcutLabel={collapseShortcutLabel} />
             ) : null}

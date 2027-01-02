@@ -388,3 +388,252 @@ fn reconcile_orphans_heals_valid_local_memo_and_fails_missing_memo() {
     drop(db);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+fn open_migrated_test_database(prefix: &str) -> (std::path::PathBuf, Connection) {
+    let root = std::env::temp_dir().join(format!(
+        "{prefix}-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    let migrations = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("migrations");
+    (
+        root.clone(),
+        database::open_database(&root, &migrations).unwrap(),
+    )
+}
+
+fn listed_memo_ids(value: &Value) -> Vec<String> {
+    value["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|memo| memo["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[test]
+fn quick_notes_stay_outside_note_feeds_but_remain_searchable() {
+    let (root, database) = open_migrated_test_database("edgeever-quick-note-list-test");
+    database
+        .execute_batch(
+            "INSERT INTO notebooks (id, parent_id, name, sort_order) VALUES
+               ('nb_notes', NULL, 'Notes', 1),
+               ('nb_hidden', NULL, 'Hidden', 2);",
+        )
+        .unwrap();
+
+    let note = memo::create_memo(
+        &database,
+        &json!({
+            "notebookId": "nb_notes",
+            "title": "Ordinary note",
+            "contentMarkdown": "shared word",
+            "tags": []
+        }),
+    )
+    .unwrap();
+    let quick = memo::create_memo(
+        &database,
+        &json!({
+            "notebookId": "nb_notes",
+            "title": "Quick note",
+            "contentMarkdown": "shared word",
+            "tags": [],
+            "isQuickNote": true
+        }),
+    )
+    .unwrap();
+    let hidden_quick = memo::create_memo(
+        &database,
+        &json!({
+            "notebookId": "nb_hidden",
+            "title": "Hidden quick note",
+            "contentMarkdown": "shared word",
+            "tags": [],
+            "isQuickNote": true
+        }),
+    )
+    .unwrap();
+    let note_id = note["id"].as_str().unwrap().to_owned();
+    let quick_id = quick["id"].as_str().unwrap().to_owned();
+    let hidden_quick_id = hidden_quick["id"].as_str().unwrap().to_owned();
+    assert_eq!(quick["isQuickNote"], json!(true));
+    assert_eq!(note["isQuickNote"], json!(false));
+
+    // 1) An ordinary notebook feed hides quick notes.
+    let notebook_feed = memo::list_memos(&database, &json!({ "notebookId": "nb_notes" })).unwrap();
+    assert_eq!(listed_memo_ids(&notebook_feed), vec![note_id.clone()]);
+
+    // 2) The quick feed lists only quick notes and ignores the All Notes
+    //    hidden-notebook preference.
+    catalog::set_hidden_from_all_notes(&database, "nb_hidden", true).unwrap();
+    let quick_feed = memo::list_memos(
+        &database,
+        &json!({ "scope": "all-notes", "kind": "quick", "sort": "created-asc" }),
+    )
+    .unwrap();
+    let mut quick_ids = listed_memo_ids(&quick_feed);
+    quick_ids.sort();
+    let mut expected_quick_ids = vec![quick_id.clone(), hidden_quick_id.clone()];
+    expected_quick_ids.sort();
+    assert_eq!(quick_ids, expected_quick_ids);
+    assert!(quick_feed["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|memo| memo["isQuickNote"] == json!(true)));
+
+    // 3) `kind: "all"` lists both kinds; the default All Notes feed keeps
+    //    quick notes (and the hidden notebook) out.
+    let all_kinds = memo::list_memos(
+        &database,
+        &json!({ "kind": "all", "notebookIds": ["nb_notes", "nb_hidden"] }),
+    )
+    .unwrap();
+    assert_eq!(listed_memo_ids(&all_kinds).len(), 3);
+    let default_feed = memo::list_memos(&database, &json!({ "scope": "all-notes" })).unwrap();
+    let default_ids = listed_memo_ids(&default_feed);
+    assert!(default_ids.contains(&note_id));
+    assert!(!default_ids.contains(&quick_id));
+    assert!(!default_ids.contains(&hidden_quick_id));
+
+    // 4) A global search without a kind also finds quick notes.
+    let searched = memo::list_memos(
+        &database,
+        &json!({ "scope": "all-notes", "q": "shared word" }),
+    )
+    .unwrap();
+    let searched_ids = listed_memo_ids(&searched);
+    for expected in [&note_id, &quick_id, &hidden_quick_id] {
+        assert!(
+            searched_ids.contains(expected),
+            "a global search must include {expected}"
+        );
+    }
+    assert!(searched["memos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|memo| memo["isQuickNote"].is_boolean()));
+
+    // 5) Trash lists both kinds regardless of a kind filter.
+    memo::delete_memo(&database, &json!({ "memoId": quick_id.clone() })).unwrap();
+    let trash = memo::list_memos(&database, &json!({ "trash": true, "kind": "note" })).unwrap();
+    assert_eq!(listed_memo_ids(&trash), vec![quick_id.clone()]);
+
+    // 6) Notebook counts and "last updated" exclude quick notes.
+    let notebooks = catalog::list_notebooks(&database).unwrap();
+    let notes_notebook = notebooks["notebooks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|notebook| notebook["id"] == json!("nb_notes"))
+        .unwrap();
+    assert_eq!(notes_notebook["memoCount"], json!(1));
+    assert_eq!(notes_notebook["lastMemoUpdatedAt"], note["updatedAt"]);
+
+    drop(database);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn promoting_a_quick_note_moves_and_unmarks_it_in_one_update() {
+    let (root, database) = open_migrated_test_database("edgeever-quick-note-promote-test");
+    database
+        .execute_batch(
+            "INSERT INTO notebooks (id, parent_id, name, sort_order) VALUES
+               ('nb_notes', NULL, 'Notes', 1),
+               ('nb_target', NULL, 'Target', 2);",
+        )
+        .unwrap();
+
+    let quick = memo::create_memo(
+        &database,
+        &json!({
+            "notebookId": "nb_notes",
+            "title": "",
+            "contentMarkdown": "promote me",
+            "tags": [],
+            "isQuickNote": true
+        }),
+    )
+    .unwrap();
+    let quick_id = quick["id"].as_str().unwrap().to_owned();
+    let empty_feed = memo::list_memos(&database, &json!({ "notebookId": "nb_notes" })).unwrap();
+    assert!(listed_memo_ids(&empty_feed).is_empty());
+
+    let promoted = memo::update_memo(
+        &database,
+        &json!({
+            "memoId": quick_id,
+            "expectedRevision": 0,
+            "expectedContentHash": quick["contentHash"],
+            "title": "Promoted note",
+            "contentMarkdown": "promote me",
+            "tags": [],
+            "notebookId": "nb_target",
+            "isQuickNote": false
+        }),
+    )
+    .unwrap();
+    assert_eq!(promoted["title"], json!("Promoted note"));
+    assert_eq!(promoted["notebookId"], json!("nb_target"));
+    assert_eq!(promoted["isQuickNote"], json!(false));
+
+    // The note joins its new notebook's ordinary feed in the same write.
+    let target_feed = memo::list_memos(&database, &json!({ "notebookId": "nb_target" })).unwrap();
+    assert_eq!(listed_memo_ids(&target_feed), vec![quick_id.clone()]);
+    let quick_feed = memo::list_memos(&database, &json!({ "kind": "quick" })).unwrap();
+    assert!(listed_memo_ids(&quick_feed).is_empty());
+
+    // The queued update carries both fields so the cloud converts it too.
+    let payload: String = database
+        .query_row(
+            "SELECT payload_json FROM _edgeever_sidecar_outbox WHERE kind = 'memo.update' AND entity_id = ?1",
+            [&quick_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let payload: Value = serde_json::from_str(&payload).unwrap();
+    assert_eq!(payload["notebookId"], json!("nb_target"));
+    assert_eq!(payload["isQuickNote"], json!(false));
+
+    // A later autosave that only carries the document keeps the promotion queued.
+    memo::update_memo(
+        &database,
+        &json!({
+            "memoId": quick_id,
+            "expectedRevision": 0,
+            "expectedContentHash": promoted["contentHash"],
+            "title": "Promoted note",
+            "contentMarkdown": "promote me once more",
+            "tags": []
+        }),
+    )
+    .unwrap();
+    let pending_payload: String = database
+        .query_row(
+            "SELECT payload_json FROM _edgeever_sidecar_outbox WHERE kind = 'memo.update' AND entity_id = ?1",
+            [&quick_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let pending_payload: Value = serde_json::from_str(&pending_payload).unwrap();
+    assert_eq!(pending_payload["notebookId"], json!("nb_target"));
+    assert_eq!(pending_payload["isQuickNote"], json!(false));
+    assert_eq!(
+        pending_payload["contentMarkdown"],
+        json!("promote me once more")
+    );
+
+    drop(database);
+    let _ = std::fs::remove_dir_all(&root);
+}

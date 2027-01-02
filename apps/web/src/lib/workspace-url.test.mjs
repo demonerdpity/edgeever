@@ -37,6 +37,10 @@ describe("workspace URL codec", () => {
     expect(
       buildWorkspaceEditorUrl({ memoId: "m3", memoView: "shared", sharedNotebookId: "snb1" }),
     ).toBe("/notes/m3?view=shared&sharedNotebook=snb1");
+    expect(buildWorkspaceEditorUrl({ memoView: "quick" })).toBe("/?view=quick");
+    expect(buildWorkspaceEditorUrl({ memoId: "q1", memoView: "quick", notebookId: "nb1" })).toBe(
+      "/notes/q1?view=quick",
+    );
     expect(buildWorkspaceEditorUrl({ memoId: "m4", notebookId: "nb1", tag: "work/q4" })).toBe(
       "/notes/m4?tag=work%2Fq4",
     );
@@ -50,6 +54,8 @@ describe("workspace URL codec", () => {
       { memoId: "m1", memoView: "notebook", notebookId: "nb_1", sharedNotebookId: null, tag: null, tableViewId: "v_2" },
       { memoId: "m2", memoView: "trash", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
       { memoId: "m3", memoView: "shared", notebookId: null, sharedNotebookId: "snb_9", tag: null, tableViewId: "v_3" },
+      { memoId: null, memoView: "quick", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
+      { memoId: "q1", memoView: "quick", notebookId: null, sharedNotebookId: null, tag: null, tableViewId: null },
       { memoId: "m4", memoView: "notebook", notebookId: null, sharedNotebookId: null, tag: "项目/优先级", tableViewId: null },
       { memoId: null, memoView: "notebook", notebookId: "nb_2", sharedNotebookId: null, tag: null, tableViewId: null },
     ];
@@ -77,6 +83,8 @@ describe("workspace URL codec", () => {
     expect(resolveWorkspaceRoute("/", "?notebook=nb1").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/", "?view=trash").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/", "?view=shared").hasExplicitWorkspaceState).toBe(true);
+    expect(resolveWorkspaceRoute("/", "?view=quick").hasExplicitWorkspaceState).toBe(true);
+    expect(resolveWorkspaceRoute("/", "?view=quick")).toMatchObject({ memoView: "quick", isTrash: false, isShared: false });
     expect(resolveWorkspaceRoute("/", "?tag=todo").hasExplicitWorkspaceState).toBe(true);
     expect(resolveWorkspaceRoute("/assets", "")).toMatchObject({
       isAssets: true,

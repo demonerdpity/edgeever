@@ -867,6 +867,7 @@ const syncQueueItem = async (item: SyncQueueItem): Promise<SyncQueueResult> => {
       contentJson: payload.contentJson,
       contentMarkdown: payload.contentMarkdown,
       tags: payload.tags,
+      isQuickNote: payload.isQuickNote,
       createdAt: payload.createdAt,
       updatedAt: payload.updatedAt,
     });
@@ -1013,6 +1014,8 @@ const syncQueueItem = async (item: SyncQueueItem): Promise<SyncQueueResult> => {
     contentJson: payload.contentJson as TiptapDoc,
     contentMarkdown: payload.contentMarkdown,
     tags: payload.tags,
+    notebookId: payload.notebookId,
+    isQuickNote: payload.isQuickNote,
   });
 
   return data.memo;

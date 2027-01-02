@@ -36,6 +36,8 @@ export type MemoUpdateSyncPayload = {
   contentJson: TiptapDoc;
   contentMarkdown?: string;
   tags: string[];
+  notebookId?: string;
+  isQuickNote?: boolean;
   tableBase?: TableSyncBase;
 };
 
@@ -46,6 +48,7 @@ export type MemoCreateSyncPayload = {
   contentJson?: TiptapDoc;
   contentMarkdown?: string;
   tags: string[];
+  isQuickNote?: boolean;
   createdAt: string;
   updatedAt: string;
 };

@@ -6,6 +6,7 @@ import {
   isSyncMetadataInitialized,
   splitSyncBootstrapWriteBatches,
   type MemoDetail,
+  type MemoKindFilter,
   type MemoSummary,
   type Notebook,
   type SqliteSearchClause,
@@ -35,6 +36,7 @@ export type LocalMemoListParams = {
   notebookIds?: string[];
   q?: string;
   tag?: string;
+  kind?: MemoKindFilter;
   trash?: boolean;
   sort?: MemoSortMode;
   filter?: MemoFilterMode;
@@ -70,8 +72,8 @@ export const listLocalNotebooks = async (scope: string): Promise<{ notebooks: No
   const db = await getDatabase();
   const rows = await db.getAllAsync<StoredNotebookRow>(
     `SELECT n.data_json,
-            COUNT(CASE WHEN m.is_deleted = 0 THEN 1 END) AS memo_count,
-            MAX(CASE WHEN m.is_deleted = 0 THEN m.updated_at END) AS last_memo_updated_at
+            COUNT(CASE WHEN m.is_deleted = 0 AND coalesce(json_extract(m.data_json, '$.isQuickNote'), 0) = 0 THEN 1 END) AS memo_count,
+            MAX(CASE WHEN m.is_deleted = 0 AND coalesce(json_extract(m.data_json, '$.isQuickNote'), 0) = 0 THEN m.updated_at END) AS last_memo_updated_at
      FROM mobile_notebooks n
      LEFT JOIN mobile_memos m ON m.scope = n.scope AND m.notebook_id = n.id
      WHERE n.scope = ?
@@ -117,6 +119,18 @@ export const listLocalMemos = async (scope: string, params: LocalMemoListParams)
   const db = await getDatabase();
   const baseConditions = ["scope = ?", "is_deleted = ?"];
   const baseBinds: (string | number)[] = [scope, params.trash ? 1 : 0];
+
+  if (!params.trash) {
+    const quickNoteSql = "coalesce(json_extract(data_json, '$.isQuickNote'), 0)";
+    const kindSql = params.kind === "quick"
+      ? `${quickNoteSql} = 1`
+      : params.kind === "all"
+        ? null
+        : params.kind === "note" || !params.q?.trim()
+          ? `${quickNoteSql} = 0`
+          : null;
+    if (kindSql) baseConditions.push(kindSql);
+  }
 
   if (params.notebookIds?.length) {
     baseConditions.push(`notebook_id IN (${params.notebookIds.map(() => "?").join(", ")})`);
@@ -515,6 +529,7 @@ export const toMemoSummary = (memo: MemoDetail): MemoSummary => ({
   tags: memo.tags,
   ...(memo.connectorProviders?.length ? { connectorProviders: memo.connectorProviders } : {}),
   isPinned: memo.isPinned,
+  isQuickNote: Boolean(memo.isQuickNote),
   isArchived: memo.isArchived,
   isDeleted: memo.isDeleted,
   revision: memo.revision,

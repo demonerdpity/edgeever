@@ -9,6 +9,9 @@ import {
   handleDoubleTapKeyboardEvent,
   isCanvasTarget,
   isTextEntryTarget,
+  normalizeShortcutKey,
+  QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
+  QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT,
   resetDoubleTapTracker,
   type AppNoticeDialogState,
   type MemoDeleteConfirmation,
@@ -21,6 +24,7 @@ import {
 } from "@/lib/app-helpers";
 import { useBrowserBackLayer } from "@/lib/app-hooks";
 import { createFocusFullscreen } from "@/lib/focus-fullscreen";
+import { readQuickCaptureDoubleTabInEditorPreference } from "@/lib/quick-capture-preference";
 import { isDesktopViewport, runWorkspaceViewTransition } from "@/lib/workspace-shell";
 import type { WorkspaceRightView } from "./useWorkspaceRouteSync";
 
@@ -53,6 +57,7 @@ type UseWorkspaceShortcutsAndBackParams = {
   mobileSearchActive: boolean;
   templatesOpen: boolean;
   quickSwitcherOpen: boolean;
+  quickCaptureOpen: boolean;
   isDeletingNotebook: boolean;
   isSavingNotebookName: boolean;
   isDeletingMemo: boolean;
@@ -96,6 +101,7 @@ type UseWorkspaceShortcutsAndBackParams = {
   handleGlobalSearch: () => void;
   handleCreateNotebook: (parentId?: string | null) => void;
   handleCreateMemo: () => void;
+  onOpenQuickCapture: () => void;
 };
 
 export function useWorkspaceShortcutsAndBack({
@@ -127,6 +133,7 @@ export function useWorkspaceShortcutsAndBack({
   mobileSearchActive,
   templatesOpen,
   quickSwitcherOpen,
+  quickCaptureOpen,
   isDeletingNotebook,
   isSavingNotebookName,
   isDeletingMemo,
@@ -169,9 +176,12 @@ export function useWorkspaceShortcutsAndBack({
   handleMobileSearch,
   handleCreateNotebook,
   handleCreateMemo,
+  onOpenQuickCapture,
 }: UseWorkspaceShortcutsAndBackParams) {
   const [multiSelectKeyDown, setMultiSelectKeyDown] = useState(false);
   const doubleTapTrackerRef = useRef(createDoubleTapTracker());
+  // Tab keeps its own counter so Double Shift and Double Tab never share a tap.
+  const doubleTabTrackerRef = useRef(createDoubleTapTracker());
 
   useEffect(() => {
     const syncModifierFromPointer = (event: MouseEvent | PointerEvent) => {
@@ -213,11 +223,13 @@ export function useWorkspaceShortcutsAndBack({
     const handleBlur = () => {
       setMultiSelectKeyDown(false);
       resetDoubleTapTracker(doubleTapTrackerRef.current);
+      resetDoubleTapTracker(doubleTabTrackerRef.current);
     };
     const handleVisibilityChange = () => {
       if (document.visibilityState !== "visible") {
         setMultiSelectKeyDown(false);
         resetDoubleTapTracker(doubleTapTrackerRef.current);
+        resetDoubleTapTracker(doubleTabTrackerRef.current);
       }
     };
 
@@ -475,8 +487,18 @@ export function useWorkspaceShortcutsAndBack({
           notebookDeleteConfirmation ||
           notebookNameDialog ||
           templatesOpen ||
-          quickSwitcherOpen,
+          quickSwitcherOpen ||
+          quickCaptureOpen,
       );
+
+      if (action === "openQuickCapture") {
+        event.preventDefault();
+        if (event.repeat || event.isComposing || transientLayerOpen) {
+          return;
+        }
+        onOpenQuickCapture();
+        return;
+      }
 
       if (
         action === "openAiAssistant"
@@ -607,6 +629,7 @@ export function useWorkspaceShortcutsAndBack({
       ctrlKey: event.ctrlKey,
       metaKey: event.metaKey,
       altKey: event.altKey,
+      shiftKey: event.shiftKey,
       repeat: event.repeat,
       isComposing: event.isComposing,
       keyCode: event.keyCode,
@@ -627,6 +650,80 @@ export function useWorkspaceShortcutsAndBack({
 
     const handleDoubleTapKeyUp = (event: KeyboardEvent) => {
       handleDoubleTapKeyboardEvent(doubleTapTrackerRef.current, toDoubleTapEvent(event, "keyup"));
+      handleDoubleTapKeyboardEvent(doubleTabTrackerRef.current, toDoubleTapEvent(event, "keyup"), {
+        key: "Tab",
+        intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
+      });
+    };
+
+    // Inputs, menus and the Markdown source editor all use Tab themselves, so a
+    // Double Tab there would fight the control the user is typing in.
+    const isIgnoredTabTarget = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest(
+        "input, textarea, select, [role='menu'], [role='listbox'], [role='dialog'], .edgeever-markdown-source-editor",
+      ));
+
+    // Code blocks, lists and tables indent or jump on Tab; the caret's block decides.
+    const isSelectionInIndentedBlock = () => {
+      const anchor = window.getSelection()?.focusNode ?? null;
+      const element = anchor instanceof Element ? anchor : anchor?.parentElement ?? null;
+      return Boolean(element?.closest("pre, code, li, td, th, table"));
+    };
+
+    const handleDoubleTabKeyDown = (event: KeyboardEvent) => {
+      const tracker = doubleTabTrackerRef.current;
+      if (event.key !== "Tab") {
+        // Any other key restarts the count, exactly like Double Shift.
+        handleDoubleTapKeyboardEvent(tracker, toDoubleTapEvent(event, "keydown"), {
+          key: "Tab",
+          intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
+        });
+        return;
+      }
+
+      if (getDoubleTapShortcutAction(shortcutSettings, normalizeShortcutKey(event.key)) !== "openQuickCapture") {
+        return;
+      }
+
+      const blocked = quickCaptureOpen
+        || appNoticeDialog
+        || pendingCatalogTrustPluginIds.length > 0
+        || rightView !== "editor"
+        || memoDeleteConfirmation
+        || emptyTrashConfirmationOpen
+        || mobileNotebookPickerOpen
+        || notebookDeleteConfirmation
+        || notebookNameDialog
+        || templatesOpen
+        || quickSwitcherOpen;
+
+      if (blocked || event.repeat || event.isComposing || event.keyCode === 229
+        || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+        || isIgnoredTabTarget(event.target)) {
+        resetDoubleTapTracker(tracker);
+        return;
+      }
+
+      const editorElement = event.target instanceof Element ? event.target.closest(".ProseMirror") : null;
+      if (editorElement) {
+        // The body only opens capture when the preference allows it.
+        if (!readQuickCaptureDoubleTabInEditorPreference() || isSelectionInIndentedBlock()) {
+          resetDoubleTapTracker(tracker);
+          return;
+        }
+      }
+
+      if (!handleDoubleTapKeyboardEvent(tracker, toDoubleTapEvent(event, "keydown"), {
+        key: "Tab",
+        intervalMs: QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS,
+      })) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      if (editorElement) window.dispatchEvent(new Event(QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT));
+      onOpenQuickCapture();
     };
 
     const handleEditorModeShortcutCapture = (event: KeyboardEvent) => {
@@ -638,11 +735,14 @@ export function useWorkspaceShortcutsAndBack({
     };
 
     window.addEventListener("keydown", handleEditorModeShortcutCapture, true);
+    // Double Tab must win over the editor's own Tab before it inserts anything.
+    window.addEventListener("keydown", handleDoubleTabKeyDown, true);
     window.addEventListener("keydown", handleWorkspaceShortcut);
     window.addEventListener("keydown", handleDoubleTapKeyDown);
     window.addEventListener("keyup", handleDoubleTapKeyUp);
     return () => {
       window.removeEventListener("keydown", handleEditorModeShortcutCapture, true);
+      window.removeEventListener("keydown", handleDoubleTabKeyDown, true);
       window.removeEventListener("keydown", handleWorkspaceShortcut);
       window.removeEventListener("keydown", handleDoubleTapKeyDown);
       window.removeEventListener("keyup", handleDoubleTapKeyUp);
@@ -671,7 +771,9 @@ export function useWorkspaceShortcutsAndBack({
     notebookDeleteConfirmation,
     notebookNameDialog,
     nextMemoId,
+    onOpenQuickCapture,
     previousMemoId,
+    quickCaptureOpen,
     quickSwitcherOpen,
     selectedMemoId,
     setCreatedMemoEditId,

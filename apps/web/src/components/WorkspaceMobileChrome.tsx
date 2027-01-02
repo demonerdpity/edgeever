@@ -1,6 +1,6 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Globe, Home, MoreHorizontal, Plus, Search, UserRound, X } from "lucide-react";
+import { ChevronDown, ChevronRight, Globe, Home, MoreHorizontal, Plus, Search, UserRound, X, Zap } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { ClipboardCopyNotice } from "@/components/ClipboardCopyNotice";
@@ -77,6 +77,7 @@ export const MobileBottomNav = ({
   isCreating,
   onCreateMemo,
   onHome,
+  onOpenQuickNotes,
   onOpenSettings,
 }: {
   activeItem: MobileBottomNavItem;
@@ -84,6 +85,7 @@ export const MobileBottomNav = ({
   isCreating: boolean;
   onCreateMemo: (kind?: NoteCreateKind) => void;
   onHome: () => void;
+  onOpenQuickNotes: () => void;
   onOpenSettings: () => void;
 }) => {
   const { t } = useTranslation();
@@ -95,8 +97,14 @@ export const MobileBottomNav = ({
       className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-card/95 px-5 pb-[max(0.125rem,env(safe-area-inset-bottom))] pt-0 shadow-[0_-10px_30px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden"
       aria-label={t("nav.mobileMain")}
     >
-      <div className="relative grid h-mobile-bottom-nav grid-cols-3 items-center">
+      <div className="relative grid h-mobile-bottom-nav grid-cols-4 items-center">
         <MobileBottomNavButton active={activeItem === "home"} icon={<Home className="h-5 w-5" />} label={t("nav.home")} onClick={onHome} />
+        <MobileBottomNavButton
+          active={activeItem === "quick"}
+          icon={<Zap className="h-5 w-5" />}
+          label={t("quickNotes.navLabel")}
+          onClick={onOpenQuickNotes}
+        />
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

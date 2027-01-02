@@ -218,7 +218,7 @@ export const createMemoEditSession = async (c: AppContext, memoId: string): Prom
 export const createMemoRecord = retryAtTableCutover(async (
   db: DatabaseAdapter,
   workspaceId: string,
-  input: { notebookId: string; title?: string; contentJson?: unknown; contentMarkdown?: string; tags?: string[]; createdAt?: string; updatedAt?: string },
+  input: { notebookId: string; title?: string; contentJson?: unknown; contentMarkdown?: string; tags?: string[]; isQuickNote?: boolean; createdAt?: string; updatedAt?: string },
   actor: { actorType: "user" | "agent"; actorId: string | null },
   actorLabel: string,
   /** Statements committed in the same batch as the new memo. */
@@ -267,10 +267,10 @@ export const createMemoRecord = retryAtTableCutover(async (
     db
       .prepare(
         `INSERT INTO memos (
-          id, workspace_id, notebook_id, title, excerpt, tags_json, created_by, updated_by, created_at, updated_at
-        ) SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ? FROM notebooks WHERE id = ? AND workspace_id = ? AND is_deleted = 0`,
+          id, workspace_id, notebook_id, title, excerpt, tags_json, is_quick_note, created_by, updated_by, created_at, updated_at
+        ) SELECT ?, ?, id, ?, ?, ?, ?, ?, ?, ?, ? FROM notebooks WHERE id = ? AND workspace_id = ? AND is_deleted = 0`,
       )
-      .bind(id, workspaceId, title, excerpt, JSON.stringify(tags), actorLabel, actorLabel, createdAt, updatedAt, input.notebookId, workspaceId),
+      .bind(id, workspaceId, title, excerpt, JSON.stringify(tags), input.isQuickNote ? 1 : 0, actorLabel, actorLabel, createdAt, updatedAt, input.notebookId, workspaceId),
     db
       .prepare(
         `INSERT INTO memo_contents (
@@ -473,6 +473,9 @@ export const updateMemoRecord = retryAtTableCutover(async (
   }
 
   const isPinned = input.isPinned ?? Boolean(current.is_pinned);
+  const isQuickNote = input.isQuickNote ?? Boolean(current.is_quick_note);
+  const pinnedChanged = input.isPinned !== undefined && isPinned !== Boolean(current.is_pinned);
+  const quickNoteChanged = input.isQuickNote !== undefined && isQuickNote !== Boolean(current.is_quick_note);
   const hasContentUpdate =
     input.notebookId !== undefined ||
     input.title !== undefined ||
@@ -485,7 +488,7 @@ export const updateMemoRecord = retryAtTableCutover(async (
   const updatedAt = input.updatedAt ?? now;
 
   if (!hasContentUpdate) {
-    if (input.isPinned === undefined || isPinned === Boolean(current.is_pinned)) {
+    if (!pinnedChanged && !quickNoteChanged) {
       if (commit) await db.batch([...commit.before, ...commit.after(id)]);
       const memo = await getMemoDetail(db, workspaceId, id);
 
@@ -501,11 +504,19 @@ export const updateMemoRecord = retryAtTableCutover(async (
       db
         .prepare(
           `UPDATE memos
-           SET is_pinned = ?, updated_by = ?, updated_at = ?, created_at = COALESCE(?, created_at)
+           SET is_pinned = ?, is_quick_note = ?, updated_by = ?, updated_at = ?, created_at = COALESCE(?, created_at)
            WHERE id = ? AND workspace_id = ? AND is_deleted = 0`,
         )
-        .bind(isPinned ? 1 : 0, actorLabel, updatedAt, input.createdAt ?? null, id, workspaceId),
-      auditStatement(db, actor.actorType, actor.actorId, isPinned ? "memo.pin" : "memo.unpin", "memo", id, {}),
+        .bind(isPinned ? 1 : 0, isQuickNote ? 1 : 0, actorLabel, updatedAt, input.createdAt ?? null, id, workspaceId),
+      auditStatement(
+        db,
+        actor.actorType,
+        actor.actorId,
+        pinnedChanged ? (isPinned ? "memo.pin" : "memo.unpin") : "memo.update",
+        "memo",
+        id,
+        quickNoteChanged ? { isQuickNote } : {},
+      ),
       ...(commit?.after(id) ?? []),
     ]);
 
@@ -632,6 +643,7 @@ export const updateMemoRecord = retryAtTableCutover(async (
     && !titleChanged
     && JSON.stringify(tags) === current.tags_json
     && isPinned === Boolean(current.is_pinned)
+    && isQuickNote === Boolean(current.is_quick_note)
     && contentHash === current.content_hash
     && input.createdAt === undefined
     && input.updatedAt === undefined;
@@ -747,11 +759,11 @@ export const updateMemoRecord = retryAtTableCutover(async (
     db
       .prepare(
         `UPDATE memos
-         SET notebook_id = ?, title = ?, excerpt = ?, tags_json = ?, is_pinned = ?, updated_by = ?, updated_at = ?, created_at = COALESCE(?, created_at)
+         SET notebook_id = ?, title = ?, excerpt = ?, tags_json = ?, is_pinned = ?, is_quick_note = ?, updated_by = ?, updated_at = ?, created_at = COALESCE(?, created_at)
          WHERE id = ? AND workspace_id = ? AND is_deleted = 0
            AND EXISTS (SELECT 1 FROM notebooks n WHERE n.id = ? AND n.workspace_id = ? AND n.is_deleted = 0)`,
       )
-      .bind(notebookId, title, excerpt, JSON.stringify(tags), isPinned ? 1 : 0, actorLabel, updatedAt, input.createdAt ?? null, id, workspaceId, notebookId, workspaceId),
+      .bind(notebookId, title, excerpt, JSON.stringify(tags), isPinned ? 1 : 0, isQuickNote ? 1 : 0, actorLabel, updatedAt, input.createdAt ?? null, id, workspaceId, notebookId, workspaceId),
     db
       .prepare(
         `UPDATE memo_contents
@@ -849,7 +861,7 @@ export const updateMemoRecord = retryAtTableCutover(async (
   if (sharedRevision !== null) {
     return { memo: mapMemoDetail({
       ...current,
-      title, notebook_id: notebookId, tags_json: JSON.stringify(tags), excerpt, is_pinned: Number(isPinned),
+      title, notebook_id: notebookId, tags_json: JSON.stringify(tags), excerpt, is_pinned: Number(isPinned), is_quick_note: Number(isQuickNote),
       content_text: contentText, content_json: JSON.stringify(contentJson), content_markdown: contentMarkdown,
       content_hash: contentHash, revision: nextRevision, shared_table_revision: sharedRevision,
       updated_at: updatedAt, created_at: input.createdAt ?? current.created_at,

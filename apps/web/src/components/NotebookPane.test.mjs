@@ -109,9 +109,8 @@ test("groups create-menu entries consistently across desktop and mobile without 
 });
 
 describe("NotebookPane sidebar collapse", () => {
-  test("keeps the profile row minimal: the trash entry sits on its right and the collapse control stays off desktop", () => {
+  test("keeps the profile row minimal and leaves desktop profile/trash to the activity rail", () => {
     const profileRow = source.split('aria-label={t("notebookPane.profile")}')[1]?.split("</div>")[0] ?? "";
-    const desktopEntry = profileRow.split("{isDesktop ? (")[1]?.split(") : null}")[0] ?? "";
     const webEntry = profileRow.split("{!isDesktop && onToggleCollapsed ? (")[1]?.split(") : null}")[0] ?? "";
 
     expect(source).toContain("SidebarCollapseButton");
@@ -121,10 +120,11 @@ describe("NotebookPane sidebar collapse", () => {
     expect(source).toContain('collapsed && "hidden"');
     expect(source).toContain("<ChevronsLeft");
     expect(source).toContain("<ChevronsRight");
-    expect(desktopEntry).toContain("<SidebarTrashButton");
-    expect(desktopEntry).not.toContain("<SidebarCollapseButton");
+    // Desktop profile and trash now live in the 44px activity rail, so the
+    // sidebar footer keeps them only for the narrow layout.
+    expect(source).not.toContain("<SidebarTrashButton");
+    expect(source).toContain('const desktopShortcuts = shortcuts.filter((entry) => entry.id === "tags");');
     expect(webEntry).toContain("<SidebarCollapseButton");
-    expect(profileRow.indexOf('t("notebookPane.profile")')).toBeLessThan(profileRow.indexOf("<SidebarTrashButton"));
     expect(profileRow).toContain('data-cloud-badge="true"');
     expect(profileRow).toContain('data-cloud-tier={cloudTier}');
     expect(profileRow).toContain("{profileIcon}");

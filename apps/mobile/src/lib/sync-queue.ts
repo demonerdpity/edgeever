@@ -32,6 +32,7 @@ export type MobileMemoUpdateSyncPayload = {
   contentMarkdown: string;
   notebookId: string;
   tags: string[];
+  isQuickNote?: boolean;
 };
 
 export type MobileMemoCreateSyncPayload = {
@@ -41,6 +42,7 @@ export type MobileMemoCreateSyncPayload = {
   contentMarkdown: string;
   notebookId: string;
   tags: string[];
+  isQuickNote?: boolean;
   createdAt: string;
 };
 
@@ -119,6 +121,7 @@ export const queueMobileMemoUpdate = async (scope: string, payload: MobileMemoUp
           contentMarkdown: payload.contentMarkdown,
           notebookId: payload.notebookId,
           tags: payload.tags,
+          ...(payload.isQuickNote !== undefined ? { isQuickNote: payload.isQuickNote } : {}),
         },
         lastError: null,
         retryable: true,
@@ -430,6 +433,7 @@ const syncMobileQueueItem = async (client: ReturnType<typeof createMobileEdgeEve
       ...(item.payload.contentJson !== undefined ? { contentJson: item.payload.contentJson } : {}),
       contentMarkdown: item.payload.contentMarkdown,
       tags: item.payload.tags,
+      isQuickNote: item.payload.isQuickNote,
       createdAt: item.payload.createdAt,
       updatedAt: item.updatedAt,
     });
@@ -454,6 +458,7 @@ const syncMobileQueueItem = async (client: ReturnType<typeof createMobileEdgeEve
     contentMarkdown: item.payload.contentMarkdown,
     notebookId: item.payload.notebookId,
     tags: item.payload.tags,
+    isQuickNote: item.payload.isQuickNote,
   });
 
   return response.memo;
@@ -566,6 +571,7 @@ const promoteQueuedMemoCreate = async (
       contentText,
       excerpt: createExcerpt(contentText),
       tags: current.payload.tags,
+      ...(current.payload.isQuickNote !== undefined ? { isQuickNote: current.payload.isQuickNote } : {}),
       updatedAt: current.updatedAt || now,
     };
     const promotedItem: MobileMemoUpdateSyncQueueItem = {
@@ -582,6 +588,7 @@ const promoteQueuedMemoCreate = async (
         contentMarkdown: current.payload.contentMarkdown,
         notebookId: current.payload.notebookId,
         tags: current.payload.tags,
+        ...(current.payload.isQuickNote !== undefined ? { isQuickNote: current.payload.isQuickNote } : {}),
       },
       attemptCount: 0,
       lastError: null,

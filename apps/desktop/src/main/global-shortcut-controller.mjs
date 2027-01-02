@@ -12,6 +12,7 @@ export const createGlobalShortcutController = ({
   getShortcutPath,
   onToggleWindow,
   onCaptureScreenshot,
+  onQuickCapture,
   onRefreshTrayMenu,
   writeDiagnostic,
   readFileImpl = readFile,
@@ -19,10 +20,14 @@ export const createGlobalShortcutController = ({
   renameImpl = rename,
   unlinkImpl = unlink,
 }) => {
-  let configuredGlobalShortcut = null;
-  let registeredGlobalShortcut = null;
-  let configuredScreenshotShortcut = null;
-  let registeredScreenshotShortcut = null;
+  // Every optional global shortcut is one slot: the saved binding and the one
+  // Electron actually holds. All three share a single JSON file.
+  const slots = {
+    binding: { configured: null, registered: null, callback: onToggleWindow ?? (() => {}) },
+    screenshot: { configured: null, registered: null, callback: onCaptureScreenshot ?? (() => {}) },
+    quickCapture: { configured: null, registered: null, callback: onQuickCapture ?? (() => {}) },
+  };
+  const slotNames = Object.keys(slots);
   let globalShortcutUpdate = Promise.resolve();
 
   const shortcutIsRegistered = (binding) => Boolean(
@@ -30,19 +35,20 @@ export const createGlobalShortcutController = ({
   );
 
   const state = () => ({
-    binding: configuredGlobalShortcut,
-    registered: shortcutIsRegistered(registeredGlobalShortcut),
-    screenshot: configuredScreenshotShortcut,
-    screenshotRegistered: shortcutIsRegistered(registeredScreenshotShortcut),
+    binding: slots.binding.configured,
+    registered: shortcutIsRegistered(slots.binding.registered),
+    screenshot: slots.screenshot.configured,
+    screenshotRegistered: shortcutIsRegistered(slots.screenshot.registered),
+    quickCapture: slots.quickCapture.configured,
+    quickCaptureRegistered: shortcutIsRegistered(slots.quickCapture.registered),
   });
 
   const persistGlobalShortcutFile = async (slot, next) => {
     const targetPath = getShortcutPath();
     const temporaryPath = `${targetPath}.tmp`;
-    const payload = {
-      binding: slot === "binding" ? next : configuredGlobalShortcut,
-      screenshot: slot === "screenshot" ? next : configuredScreenshotShortcut,
-    };
+    const payload = Object.fromEntries(
+      slotNames.map((name) => [name, name === slot ? next : slots[name].configured]),
+    );
     try {
       await writeFileImpl(temporaryPath, JSON.stringify(payload), { mode: 0o600 });
       await renameImpl(temporaryPath, targetPath);
@@ -52,13 +58,12 @@ export const createGlobalShortcutController = ({
     }
   };
 
-  const registerLoadedShortcut = (slot, binding, callback) => {
+  const registerLoadedShortcut = (slot, binding) => {
     const accelerator = globalShortcutAccelerator(binding);
     if (!accelerator) return;
     try {
-      if (globalShortcut.register(accelerator, callback)) {
-        if (slot === "screenshot") registeredScreenshotShortcut = binding;
-        else registeredGlobalShortcut = binding;
+      if (globalShortcut.register(accelerator, slots[slot].callback)) {
+        slots[slot].registered = binding;
         void writeDiagnostic("global-shortcut.registered", { slot, accelerator });
       } else {
         void writeDiagnostic("global-shortcut.registration-failed", { slot, accelerator });
@@ -77,44 +82,38 @@ export const createGlobalShortcutController = ({
     try {
       const stored = JSON.parse(await readFileImpl(getShortcutPath(), "utf8"));
       const parsed = parseStoredGlobalShortcuts(stored);
-      configuredGlobalShortcut = parsed.binding;
-      configuredScreenshotShortcut = parsed.screenshot;
+      for (const name of slotNames) slots[name].configured = parsed[name] ?? null;
     } catch {
-      configuredGlobalShortcut = null;
-      configuredScreenshotShortcut = null;
+      for (const name of slotNames) slots[name].configured = null;
     }
-    registerLoadedShortcut("binding", configuredGlobalShortcut, onToggleWindow);
-    registerLoadedShortcut("screenshot", configuredScreenshotShortcut, onCaptureScreenshot);
+    for (const name of slotNames) registerLoadedShortcut(name, slots[name].configured);
     onRefreshTrayMenu?.();
   };
 
-  const setNamedGlobalShortcut = (slot, value, callback) => {
+  const setNamedGlobalShortcut = (slot, value) => {
     const next = normalizeGlobalShortcutBinding(value);
     if (next === undefined) return Promise.resolve({ ...state(), error: "invalid" });
-    const other = slot === "screenshot" ? configuredGlobalShortcut : configuredScreenshotShortcut;
-    if (globalShortcutAcceleratorsConflict(next, other)) {
+    const conflicts = slotNames
+      .filter((name) => name !== slot)
+      .some((name) => globalShortcutAcceleratorsConflict(next, slots[name].configured));
+    if (conflicts) {
       return Promise.resolve({ ...state(), error: "unavailable" });
     }
-    const previous = slot === "screenshot" ? registeredScreenshotShortcut : registeredGlobalShortcut;
+    const entry = slots[slot];
     const update = async () => {
       const result = await replaceGlobalShortcut({
         globalShortcut,
-        previous,
+        previous: entry.registered,
         next,
-        callback,
+        callback: entry.callback,
         persist: (binding) => persistGlobalShortcutFile(slot, binding),
       });
       if (!result.ok) {
         void writeDiagnostic("global-shortcut.update-failed", { slot, reason: result.reason });
         return { ...state(), error: result.reason };
       }
-      if (slot === "screenshot") {
-        configuredScreenshotShortcut = next;
-        registeredScreenshotShortcut = next;
-      } else {
-        configuredGlobalShortcut = next;
-        registeredGlobalShortcut = next;
-      }
+      entry.configured = next;
+      entry.registered = next;
       onRefreshTrayMenu?.();
       return state();
     };
@@ -125,9 +124,11 @@ export const createGlobalShortcutController = ({
 
   return {
     state,
-    getScreenshotShortcut: () => configuredScreenshotShortcut,
+    getScreenshotShortcut: () => slots.screenshot.configured,
+    getQuickCaptureShortcut: () => slots.quickCapture.configured,
     load,
-    setGlobal: (value) => setNamedGlobalShortcut("binding", value, onToggleWindow),
-    setScreenshot: (value) => setNamedGlobalShortcut("screenshot", value, onCaptureScreenshot),
+    setGlobal: (value) => setNamedGlobalShortcut("binding", value),
+    setScreenshot: (value) => setNamedGlobalShortcut("screenshot", value),
+    setQuickCapture: (value) => setNamedGlobalShortcut("quickCapture", value),
   };
 };

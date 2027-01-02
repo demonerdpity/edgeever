@@ -215,12 +215,82 @@ export function useWorkspaceNavigation({
     setActivePane("memos");
   };
 
+  /** Always returns to the quick-notes board, even from inside a quick note's editor. */
+  const handleOpenQuickNotes = useCallback(() => {
+    clearPendingMemoSelection();
+    markUserUrlNavigation();
+    setMemoView("quick");
+    setSelectedTag(null);
+    setSelectedNotebookId(null);
+    setSelectedSharedNotebookId(null);
+    setSearch("");
+    setRightView("editor");
+    setMobileBottomNavActive("quick");
+    clearMemoSelection();
+    clearPendingCreatedMemo();
+    setCreatedMemoEditId(null);
+    setSelectedMemoId(null);
+    setMobileNotebookPickerOpen(false);
+    setActivePane("editor");
+  }, [
+    clearMemoSelection,
+    clearPendingCreatedMemo,
+    clearPendingMemoSelection,
+    markUserUrlNavigation,
+    setActivePane,
+    setCreatedMemoEditId,
+    setMemoView,
+    setMobileBottomNavActive,
+    setMobileNotebookPickerOpen,
+    setRightView,
+    setSearch,
+    setSelectedMemoId,
+    setSelectedNotebookId,
+    setSelectedSharedNotebookId,
+    setSelectedTag,
+  ]);
+
+  /** Opens one quick note in the full editor while staying in the quick-notes view. */
+  const handleOpenQuickNote = useCallback((memoId: string) => {
+    clearPendingMemoSelection();
+    markUserUrlNavigation();
+    setMemoView("quick");
+    setSelectedTag(null);
+    setSelectedNotebookId(null);
+    setSelectedSharedNotebookId(null);
+    setSearch("");
+    setRightView("editor");
+    setMobileBottomNavActive("quick");
+    clearMemoSelection();
+    clearPendingCreatedMemo();
+    setCreatedMemoEditId(null);
+    pendingQuickSwitcherMemoIdRef.current = memoId;
+    setSelectedMemoId(memoId);
+    setActivePane("editor");
+  }, [
+    clearMemoSelection,
+    clearPendingCreatedMemo,
+    clearPendingMemoSelection,
+    markUserUrlNavigation,
+    pendingQuickSwitcherMemoIdRef,
+    setActivePane,
+    setCreatedMemoEditId,
+    setMemoView,
+    setMobileBottomNavActive,
+    setRightView,
+    setSearch,
+    setSelectedMemoId,
+    setSelectedNotebookId,
+    setSelectedSharedNotebookId,
+    setSelectedTag,
+  ]);
+
   const handleMobileHome = () => {
     setStartupNotebookTarget(null);
     if (memoView === "notebook" && !selectedTag) rememberWorkspaceNotebook(preferenceScope, null);
     clearPendingMemoSelection();
     markUserUrlNavigation();
-    if (memoView === "trash") {
+    if (memoView === "trash" || memoView === "quick") {
       setMemoView("notebook");
     }
     setMobileBottomNavActive("home");
@@ -633,6 +703,8 @@ export function useWorkspaceNavigation({
     handleSelectAllMemos,
     handleOpenSharedWithMe,
     handleOpenTrash,
+    handleOpenQuickNotes,
+    handleOpenQuickNote,
     handleMobileHome,
     handleSelectTag,
     handleMobileSearch,

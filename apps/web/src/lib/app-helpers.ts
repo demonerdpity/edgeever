@@ -89,7 +89,7 @@ export {
 } from "./app-preferences";
 
 export type Pane = "notebooks" | "memos" | "editor";
-export type MemoView = "notebook" | "trash" | "shared";
+export type MemoView = "notebook" | "quick" | "trash" | "shared";
 export type { MemoFilterMode, MemoSortMode } from "@edgeever/client";
 export type ShortcutAction =
   | "createMemo"
@@ -98,6 +98,7 @@ export type ShortcutAction =
   | "focusGlobalSearch"
   | "focusReplace"
   | "openQuickSwitcher"
+  | "openQuickCapture"
   | "openPreviousMemo"
   | "openNextMemo"
   | "openAiAssistant"
@@ -125,7 +126,7 @@ export type ShortcutBinding = {
 export type ShortcutSettings = Record<ShortcutAction, ShortcutBinding>;
 /** File-name search from Double Shift, full-text search from the global search shortcut. */
 export type WorkspaceQuickSwitcherMode = "title" | "content";
-export type MobileBottomNavItem = "home" | "search" | "templates" | "settings";
+export type MobileBottomNavItem = "home" | "quick" | "search" | "templates" | "settings";
 export type MemoContextMenuState = { memo: MemoSummary; x: number; y: number };
 export type MemoDocumentAction =
   | "share"
@@ -249,6 +250,7 @@ export const getShortcutActionOptions = (
     { value: "focusGlobalSearch", label: t("shortcuts.actions.focusGlobalSearch.label") },
     { value: "focusReplace", label: t("shortcuts.actions.focusReplace.label") },
     { value: "openQuickSwitcher", label: t("shortcuts.actions.openQuickSwitcher.label") },
+    { value: "openQuickCapture", label: t("shortcuts.openQuickCapture") },
     { value: "openPreviousMemo", label: t("shortcuts.actions.openPreviousMemo.label") },
     { value: "openNextMemo", label: t("shortcuts.actions.openNextMemo.label") },
     { value: "openAiAssistant", label: t("shortcuts.actions.openAiAssistant.label") },
@@ -271,6 +273,7 @@ export const DEFAULT_SHORTCUT_SETTINGS: ShortcutSettings = {
   focusGlobalSearch: { key: "f", ctrlOrMeta: true, shift: true, alt: false },
   focusReplace: { key: "h", ctrlOrMeta: true, shift: false, alt: false },
   openQuickSwitcher: { key: "Shift", ctrlOrMeta: false, shift: false, alt: false, doubleTap: true },
+  openQuickCapture: { key: "Tab", ctrlOrMeta: false, shift: false, alt: false, doubleTap: true },
   openPreviousMemo: { key: "[", ctrlOrMeta: true, shift: false, alt: false },
   openNextMemo: { key: "]", ctrlOrMeta: true, shift: false, alt: false },
   openAiAssistant: { key: "j", ctrlOrMeta: true, shift: false, alt: false },
@@ -311,6 +314,7 @@ const SHORTCUT_ACTION_VALUES: ShortcutAction[] = [
   "focusGlobalSearch",
   "focusReplace",
   "openQuickSwitcher",
+  "openQuickCapture",
   "openPreviousMemo",
   "openNextMemo",
   "openAiAssistant",
@@ -460,8 +464,10 @@ export const writeShortcutSettingsPreference = (settings: ShortcutSettings) => {
 export const formatShortcutBinding = (binding: ShortcutBinding, platform = readShortcutPlatform()) => {
   const apple = isAppleShortcutPlatform(platform);
   if (binding.doubleTap) {
-    const label = normalizeShortcutKey(binding.key) === "shift"
+    const normalizedKey = normalizeShortcutKey(binding.key);
+    const label = normalizedKey === "shift"
       ? (apple ? "⇧" : "Shift")
+      : normalizedKey === "tab" ? "Tab"
       : binding.key.length === 1 ? binding.key.toUpperCase() : binding.key;
     return `${label} ×2`;
   }
@@ -533,6 +539,11 @@ export const shortcutBindingsEqual = (
 };
 
 export const DOUBLE_TAP_INTERVAL_MS = 350;
+/** Double Tab opens Quick Capture, so it counts taps faster than Double Shift. */
+export const QUICK_CAPTURE_DOUBLE_TAP_INTERVAL_MS = 280;
+/** Undo the plain-text Tab an editor just inserted when the second tab opens capture. */
+export const QUICK_CAPTURE_UNDO_TAB_WINDOW_MS = 320;
+export const QUICK_CAPTURE_UNDO_FIRST_TAB_EVENT = "edgeever:quick-capture-undo-first-tab";
 
 export type DoubleTapTracker = {
   lastTapAt: number | null;
@@ -545,6 +556,7 @@ export type DoubleTapKeyboardEvent = {
   ctrlKey: boolean;
   metaKey?: boolean;
   altKey: boolean;
+  shiftKey?: boolean;
   repeat?: boolean;
   isComposing?: boolean;
   keyCode?: number;
@@ -583,7 +595,8 @@ export const handleDoubleTapKeyboardEvent = (
   if (key === normalizeShortcutKey(options?.key ?? "Shift")) {
     if (event.repeat) return false;
     // Ctrl+Shift+F or Shift held together with another key is not a plain tap.
-    if (event.ctrlKey || event.metaKey || event.altKey || tracker.pressedKeys.size > 0) {
+    // For Tab, Shift+Tab is reverse indentation and must never count either.
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey === true && key !== "shift") || tracker.pressedKeys.size > 0) {
       tracker.lastTapAt = null;
       return false;
     }

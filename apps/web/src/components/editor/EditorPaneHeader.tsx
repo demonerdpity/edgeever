@@ -6,6 +6,7 @@ import {
   Check,
   ChevronLeft,
   CircleAlert,
+  FolderInput,
   Globe,
   LoaderCircle,
   Lock,
@@ -13,6 +14,7 @@ import {
   Mic,
   Paperclip,
   Pencil,
+  PictureInPicture2,
   Share2,
   Table2,
   Type,
@@ -231,6 +233,9 @@ export type EditorPaneHeaderProps = {
   /** Open-notes bar handlers; absent in note windows and read-only views. */
   onSelectTabMemo?: (memoId: string) => void;
   onCloseTabMemo?: (memoId: string) => void;
+  /** Quick-note rows offer a one-click promotion and a floating reference card. */
+  onPromoteQuickNote?: () => void;
+  onFloatQuickNote?: () => void;
 };
 
 export const EditorPaneHeader = ({
@@ -379,8 +384,11 @@ export const EditorPaneHeader = ({
   onRetrySave,
   onSelectTabMemo,
   onCloseTabMemo,
+  onPromoteQuickNote,
+  onFloatQuickNote,
 }: EditorPaneHeaderProps) => {
   const { t } = useTranslation();
+  const showQuickNoteActions = memo.isQuickNote === true && Boolean(onPromoteQuickNote || onFloatQuickNote);
 
   return (
     <header className="relative shrink-0 border-b border-[var(--workspace-divider)] bg-transparent">
@@ -461,6 +469,37 @@ export const EditorPaneHeader = ({
                           <span className="edgeever-editor-row-table-label min-w-0 truncate">{rowTableLink.title}</span>
                         </button>
                       </IconTooltip>
+                    ) : null}
+                    {showQuickNoteActions ? (
+                      <>
+                        {onPromoteQuickNote ? (
+                          <IconTooltip label={t("quickNotes.promoteToNote")}>
+                            <button
+                              type="button"
+                              data-quick-note-promote="true"
+                              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-md border border-[var(--brand-green-border)] bg-[var(--brand-green-soft)] px-2 text-xs font-medium text-[var(--brand-green-text)] outline-none transition-colors hover:bg-[var(--brand-green-muted)] focus-visible:ring-2 focus-visible:ring-slate-900/10"
+                              aria-label={t("quickNotes.promoteToNote")}
+                              onClick={onPromoteQuickNote}
+                            >
+                              <FolderInput className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span className="hidden md:inline">{t("quickNotes.promoteTitle")}</span>
+                            </button>
+                          </IconTooltip>
+                        ) : null}
+                        {onFloatQuickNote ? (
+                          <IconTooltip label={t("quickNotes.floatCard")}>
+                            <button
+                              type="button"
+                              data-quick-note-float="true"
+                              className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-transparent text-slate-500 outline-none transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-2 focus-visible:ring-slate-900/10"
+                              aria-label={t("quickNotes.floatCard")}
+                              onClick={onFloatQuickNote}
+                            >
+                              <PictureInPicture2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </IconTooltip>
+                        ) : null}
+                      </>
                     ) : null}
                     {!readOnly && (
                       <IconTooltip label={`${t(desktopReadingProtection ? "editor.disableReadingProtection" : "editor.enableReadingProtection")} (${formatShortcutBinding(shortcutSettings.toggleReadingProtection)})`}>

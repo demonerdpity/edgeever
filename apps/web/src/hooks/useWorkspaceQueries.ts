@@ -59,6 +59,8 @@ import { useMemoSelectionReconciliation } from "./useMemoSelectionReconciliation
 import type { WorkspaceRightView } from "./useWorkspaceRouteSync";
 
 const NOTEBOOK_TREE_MEMO_LIMIT = 2000;
+// Quick notes are short and few; one page keeps the board's count card-accurate.
+const QUICK_NOTES_BOARD_LIMIT = 200;
 
 const findInboxNotebookId = (notebooks: Notebook[]) =>
   notebooks.find((notebook) => notebook.id === "nb_inbox" || notebook.slug === "inbox" || notebook.name === "等待分类")?.id ?? null;
@@ -313,11 +315,16 @@ export function useWorkspaceQueries({
         cursor: pageParam,
         notebookId: memoView === "notebook" && !selectedTag ? selectedNotebookId : null,
         notebookIds: memoView === "notebook" && !selectedTag ? selectedNotebookScopeIds : undefined,
-        q: search,
+        // The quick-notes board filters in place, so the workspace search box must not narrow it.
+        q: memoView === "quick" ? undefined : search,
         tag: memoView === "notebook" ? selectedTag ?? undefined : undefined,
+        // The quick-notes board lists every quick note regardless of notebook,
+        // newest first, and never includes trashed notes.
+        kind: memoView === "quick" ? "quick" : undefined,
         trash: memoView === "trash",
-        filter: memoFilterMode,
-        sort: memoSortMode,
+        filter: memoView === "quick" ? "all" : memoFilterMode,
+        sort: memoView === "quick" ? "created-desc" : memoSortMode,
+        limit: memoView === "quick" ? QUICK_NOTES_BOARD_LIMIT : undefined,
         offset: pageParam ? Number(pageParam) : 0,
       });
     },
@@ -411,7 +418,11 @@ export function useWorkspaceQueries({
   const previousMemoId = selectedMemoIndex > 0 ? memos[selectedMemoIndex - 1]?.id : null;
   const nextMemoId =
     selectedMemoIndex >= 0 && selectedMemoIndex < memos.length - 1 ? memos[selectedMemoIndex + 1]?.id : null;
-  const detailMemoId = rendererRecoveryMode ? null : selectedMemoId ?? memos[0]?.id ?? null;
+  // The quick-notes board owns the right pane until a card is opened, so it
+  // neither auto-selects nor preloads the newest quick note.
+  const detailMemoId = rendererRecoveryMode
+    ? null
+    : selectedMemoId ?? (memoView === "quick" ? null : memos[0]?.id ?? null);
 
   const clearPendingMemoSelection = useMemoSelectionReconciliation({
     memos,
@@ -423,6 +434,7 @@ export function useWorkspaceQueries({
     pendingCreatedMemoIdRef,
     pendingOpenedMemoIdRef: pendingQuickSwitcherMemoIdRef,
     createdMemoEditId,
+    autoSelectFirst: memoView !== "quick",
   });
 
   useEffect(() => {

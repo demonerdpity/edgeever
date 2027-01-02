@@ -114,6 +114,8 @@ const RichEditorPane = ({
   onSaveAsTemplate,
   onDuplicateMemo,
   onOpenInNewWindow,
+  onPromoteQuickNote,
+  onFloatQuickNote,
   onRegisterPendingSave,
   onCreatePoster,
   searchFocusToken,
@@ -877,6 +879,8 @@ const RichEditorPane = ({
           onRetrySave={persistence.mutateSave}
           onSelectTabMemo={onSelectTabMemo}
           onCloseTabMemo={onCloseTabMemo}
+          onPromoteQuickNote={onPromoteQuickNote ? () => onPromoteQuickNote(memo.id) : undefined}
+          onFloatQuickNote={onFloatQuickNote ? () => onFloatQuickNote(memo.id) : undefined}
         />
 
         <EditorPaneCanvas

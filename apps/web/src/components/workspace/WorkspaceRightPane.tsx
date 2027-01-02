@@ -28,6 +28,7 @@ import type { useWorkspaceRuntimeEffects } from "@/hooks/useWorkspaceRuntimeEffe
 import type { useWorkspaceSelection } from "@/hooks/useWorkspaceSelection";
 import type { useWorkspaceSelectionActions } from "@/hooks/useWorkspaceSelectionActions";
 import type { useWorkspaceShortcutsAndBack } from "@/hooks/useWorkspaceShortcutsAndBack";
+import type { MemoSummary } from "@edgeever/shared";
 import type {
   MemoDeleteConfirmation,
   MemoDocumentActionRequest,
@@ -37,6 +38,7 @@ import type {
   NotebookMoveOption,
   Pane,
 } from "@/lib/app-helpers";
+import { QuickNotesBoard } from "@/components/quick-notes/QuickNotesBoard";
 import { lazyWithRetry } from "@/lib/lazy-with-retry";
 import { paneEnterMotion } from "@/lib/motion";
 import type { usePinnedTags } from "@/lib/pinned-tags";
@@ -133,6 +135,19 @@ type WorkspaceRightPaneProps = {
   onMobileDefaultEditConsumed: () => void;
   onRegisterPendingEditorSave: (save: (() => Promise<boolean>) | null) => void;
   onEditorMemoNotebookChanged: (memo: { id: string; notebookId: string }) => void;
+  /** Board and card actions owned by the workspace shell (create, float, promote, delete…). */
+  quickNotes: {
+    onOpenQuickCapture: () => void;
+    onOpenFull: (memo: MemoSummary) => void;
+    onFloat: (memoId: string) => void;
+    onPromote: (memo: MemoSummary) => void;
+    /** Promote by id, for the editor header and floating cards. */
+    onPromoteId: (memoId: string) => void;
+    onTogglePin: (memo: MemoSummary) => void;
+    onCopy: (memo: MemoSummary) => void;
+    onDelete: (memo: MemoSummary) => void;
+    onOpenQuickNoteTab: (memoId: string) => void;
+  };
 };
 
 export const WorkspaceRightPane = ({
@@ -202,6 +217,7 @@ export const WorkspaceRightPane = ({
   onMobileDefaultEditConsumed,
   onRegisterPendingEditorSave,
   onEditorMemoNotebookChanged,
+  quickNotes,
 }: WorkspaceRightPaneProps) => {
   const { t } = useTranslation();
 
@@ -291,7 +307,8 @@ export const WorkspaceRightPane = ({
       className={cn(
         "edgeever-workspace-editor relative min-h-0 min-w-0 lg:block",
         visibleActivePane === "editor" ? "block" : "hidden",
-        showMobileSettingsNav && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
+        (showMobileSettingsNav || (memoView === "quick" && !selection.selectedMemoId))
+          && "pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0",
       )}
     >
       {shouldRenderRightPane && (
@@ -407,6 +424,19 @@ export const WorkspaceRightPane = ({
               />
             ) : rendererRecoveryMode ? (
               <EditorRecoveryPane />
+            ) : memoView === "quick" && !selection.selectedMemoId ? (
+              <QuickNotesBoard
+                memos={queries.memos}
+                totalCount={queries.totalMemoCount}
+                isLoading={queries.memosQuery.isLoading}
+                onOpenFull={quickNotes.onOpenFull}
+                onFloat={quickNotes.onFloat}
+                onPromote={quickNotes.onPromote}
+                onTogglePin={quickNotes.onTogglePin}
+                onCopy={quickNotes.onCopy}
+                onDelete={quickNotes.onDelete}
+                onOpenQuickCapture={quickNotes.onOpenQuickCapture}
+              />
             ) : memoSelectionModeActive ? (
               <div className="flex h-full min-w-0 flex-col bg-transparent">
                 {memoSelectionActionBar}
@@ -498,6 +528,9 @@ export const WorkspaceRightPane = ({
                 onOpenExecutionCenter={nav.handleOpenExecutionCenter}
                 onOpenAiPrompts={nav.handleOpenAiPrompts}
                 onOpenPluginNote={nav.handleOpenPluginNote}
+                onOpenQuickNoteTab={quickNotes.onOpenQuickNoteTab}
+                onPromoteQuickNote={quickNotes.onPromoteId}
+                onFloatQuickNote={quickNotes.onFloat}
                 onOpenLinkedMemo={nav.handleOpenLinkedMemo}
                 onMarkUserUrlNavigation={markUserUrlNavigation}
                 onSaveTableSnapshot={queries.saveTableSnapshot}

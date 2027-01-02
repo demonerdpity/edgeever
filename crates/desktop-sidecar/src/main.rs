@@ -53,6 +53,15 @@ fn enqueue_change(
                         merged_object.remove(key);
                     }
                 }
+                // A promotion or notebook move stays queued across the later
+                // autosaves that only carry the document.
+                for key in ["notebookId", "isQuickNote"] {
+                    if merged_object.get(key).is_none() {
+                        if let Some(value) = previous_object.get(key) {
+                            merged_object.insert(key.to_owned(), value.clone());
+                        }
+                    }
+                }
             }
             database
                 .execute(

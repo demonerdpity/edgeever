@@ -23,6 +23,7 @@ export type SyncMemoDetailRow = {
   excerpt: string;
   tags_json: string;
   is_pinned: number;
+  is_quick_note?: number | null;
   is_archived: number;
   is_deleted: number;
   created_at: string;
@@ -174,7 +175,7 @@ export const registerSyncRoutes = (
         `SELECT n.id, ${visibility.select} ${syncNotebookParentIdSql} AS parent_id, n.name, n.slug, n.icon, n.color, n.text_color, n.color_target, n.is_bold, n.icon_inverted, n.row_inverted, n.sort_order,
                 n.created_at, n.updated_at, COUNT(m.id) AS memo_count, MAX(m.updated_at) AS last_memo_updated_at
          FROM notebooks n
-         LEFT JOIN memos m ON m.notebook_id = n.id AND m.workspace_id = n.workspace_id AND m.is_deleted = 0
+         LEFT JOIN memos m ON m.notebook_id = n.id AND m.workspace_id = n.workspace_id AND m.is_deleted = 0 AND m.is_quick_note = 0
          WHERE n.workspace_id = ? AND n.is_deleted = 0
          GROUP BY n.id, n.parent_id, n.name, n.slug, n.icon, n.color, n.text_color, n.color_target, n.is_bold, n.icon_inverted, n.row_inverted, n.sort_order, n.created_at, n.updated_at
          ORDER BY n.sort_order ASC, n.name ASC`,
@@ -214,7 +215,7 @@ export const registerSyncRoutes = (
     for (const batch of splitSyncDetailIds(budgeted.map((row) => row.id))) {
       const placeholders = batch.map(() => "?").join(", ");
       const details = await context.env.storage.db.prepare(
-        `SELECT m.id, ${syncMemoNotebookIdSql} AS notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+        `SELECT m.id, ${syncMemoNotebookIdSql} AS notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                 m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
                 mc.content_json, mc.content_markdown, mc.content_text, mc.content_hash, mc.shared_table_revision,
                 m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id, m.row_table_id, m.row_record_id
@@ -328,7 +329,7 @@ export const registerSyncRoutes = (
       Promise.all(splitSyncDetailIds(memoIds).map((batch) => {
         const placeholders = batch.map(() => "?").join(", ");
         return context.env.storage.db.prepare(
-          `SELECT m.id, ${syncMemoNotebookIdSql} AS notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+          `SELECT m.id, ${syncMemoNotebookIdSql} AS notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                   m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, mc.revision,
                   mc.content_json, mc.content_markdown, mc.content_text, mc.content_hash, mc.shared_table_revision,
                   m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id, m.row_table_id, m.row_record_id
@@ -343,7 +344,7 @@ export const registerSyncRoutes = (
           `SELECT n.id, ${visibility.select} ${syncNotebookParentIdSql} AS parent_id, n.name, n.slug, n.icon, n.color, n.text_color, n.color_target, n.is_bold, n.icon_inverted, n.row_inverted, n.sort_order,
                   n.created_at, n.updated_at, COUNT(m.id) AS memo_count, MAX(m.updated_at) AS last_memo_updated_at
            FROM notebooks n
-           LEFT JOIN memos m ON m.notebook_id = n.id AND m.workspace_id = n.workspace_id AND m.is_deleted = 0
+           LEFT JOIN memos m ON m.notebook_id = n.id AND m.workspace_id = n.workspace_id AND m.is_deleted = 0 AND m.is_quick_note = 0
            WHERE n.workspace_id = ? AND n.is_deleted = 0 AND n.id IN (${placeholders})
          GROUP BY n.id, n.parent_id, n.name, n.slug, n.icon, n.color, n.text_color, n.color_target, n.is_bold, n.icon_inverted, n.row_inverted, n.sort_order, n.created_at, n.updated_at`,
         ).bind(...visibility.binds, workspaceId, ...batch).all<NotebookRow>();

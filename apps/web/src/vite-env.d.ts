@@ -26,6 +26,8 @@ interface DesktopGlobalShortcutState {
   registered: boolean;
   screenshot: DesktopGlobalShortcutBinding | null;
   screenshotRegistered: boolean;
+  quickCapture: DesktopGlobalShortcutBinding | null;
+  quickCaptureRegistered: boolean;
   error?: "invalid" | "unavailable" | "saveFailed";
 }
 
@@ -170,6 +172,7 @@ interface EdgeEverDesktopBridge {
   globalShortcut(): Promise<DesktopGlobalShortcutState>;
   setGlobalShortcut(binding: DesktopGlobalShortcutBinding | null): Promise<DesktopGlobalShortcutState>;
   setScreenshotShortcut(binding: DesktopGlobalShortcutBinding | null): Promise<DesktopGlobalShortcutState>;
+  setQuickCaptureShortcut?(binding: DesktopGlobalShortcutBinding | null): Promise<DesktopGlobalShortcutState>;
   loginItem(): Promise<DesktopLoginItemState | null>;
   setLoginItem(patch: { openAtLogin?: boolean; launchMode?: "window" | "tray" }): Promise<DesktopLoginItemState | null>;
   menuBar?(): Promise<DesktopMenuBarState | null>;

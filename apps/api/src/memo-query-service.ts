@@ -309,7 +309,7 @@ export const searchMemoSummaries = async (
                FROM raw_matches
                GROUP BY memo_id
              )
-             SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+             SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                     m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
                     c.content_text, (instr(c.content_markdown, '<!-- edgeever-poster-v1:') > 0) AS is_poster, (instr(c.content_markdown, '<!-- edgeever-whiteboard-v1:') > 0) AS is_whiteboard,
                     ${coverageSql} AS coverage
@@ -340,7 +340,7 @@ export const searchMemoSummaries = async (
 
     const fallbackRows = await db
       .prepare(
-        `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+        `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                 m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
                 c.content_text, (instr(c.content_markdown, '<!-- edgeever-poster-v1:') > 0) AS is_poster, (instr(c.content_markdown, '<!-- edgeever-whiteboard-v1:') > 0) AS is_whiteboard
          FROM memos m
@@ -361,7 +361,7 @@ export const searchMemoSummaries = async (
 
   const rows = await db
     .prepare(
-      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
               m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
               c.content_text, (instr(c.content_markdown, '<!-- edgeever-poster-v1:') > 0) AS is_poster, (instr(c.content_markdown, '<!-- edgeever-whiteboard-v1:') > 0) AS is_whiteboard
        FROM memos m
@@ -398,7 +398,7 @@ export const listMemosForMcp = async (
   if (options.includeContent) {
     const rows = await db
       .prepare(
-        `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+        `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
                 m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
                 c.content_json, c.content_markdown, c.content_text, c.content_hash, c.shared_table_revision,
                 m.source_memo_ids, m.merge_source_count, m.merged_into_memo_id
@@ -429,7 +429,7 @@ export const listMemosForMcp = async (
 
   const rows = await db
     .prepare(
-      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
               m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
               c.content_text, (instr(c.content_markdown, '<!-- edgeever-poster-v1:') > 0) AS is_poster, (instr(c.content_markdown, '<!-- edgeever-whiteboard-v1:') > 0) AS is_whiteboard
        FROM memos m
@@ -556,7 +556,7 @@ export const getMemosForBulkAction = async (
   const placeholders = uniqueMemoIds.map(() => "?").join(", ");
   const rows = await db
     .prepare(
-      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned,
+      `SELECT m.id, m.notebook_id, m.title, m.excerpt, m.tags_json, m.is_pinned, m.is_quick_note,
               m.is_archived, m.is_deleted, m.created_at, m.updated_at, m.deleted_at, c.revision,
               c.content_text
        FROM memos m

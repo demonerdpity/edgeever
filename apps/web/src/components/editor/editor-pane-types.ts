@@ -65,6 +65,10 @@ export type EditorPaneProps = {
   pluginHost: EdgeEverPluginHost;
   pluginNavigationRequest?: { id: number; noteId: string; search?: string; heading?: string | null } | null;
   onOpenExecutionCenter: () => void;
+  /** Quick notes only: open the "turn into a note" dialog. */
+  onPromoteQuickNote?: (memoId: string) => void;
+  /** Quick notes only: float the note as a sticky reference card. */
+  onFloatQuickNote?: (memoId: string) => void;
   /** Switches the editor to a note that already has an open tab. */
   onSelectTabMemo?: (memoId: string) => void;
   /** Closes a note tab; the caller decides whether to switch to the next tab. */
