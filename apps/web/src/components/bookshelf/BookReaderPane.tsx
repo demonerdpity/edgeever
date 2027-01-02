@@ -1,10 +1,12 @@
 import type { BookAnnotation, BookAnnotationColor, BookRecord } from "@edgeever/shared";
+import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Bookmark,
   ChevronLeft,
   ChevronRight,
   Columns2,
+  FileText,
   Loader2,
   Minus,
   PanelLeft,
@@ -27,9 +29,10 @@ import {
   writeBookReaderPreferences,
   type BookReaderLayoutMode,
 } from "@/lib/books/book-reader-preferences";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { cn } from "@/lib/utils";
 import type { BookMarkKind } from "./BookSelectionMenu";
-import { BookSidebarPane, type BookTocNode } from "./BookSidebarPane";
+import { BookSidebarPane, type BookSidebarTab, type BookTocNode } from "./BookSidebarPane";
 import { EpubReaderView, type ReaderLocationReport } from "./EpubReaderView";
 import { PdfBookReaderView } from "./PdfBookReaderView";
 import { TxtReaderView } from "./TxtReaderView";
@@ -47,6 +50,8 @@ export interface BookReaderPaneProps {
     loc: string;
   }) => void;
   onToggleSplitMode: () => void;
+  onOpenBacklinkMemo?: (memoId: string) => void;
+  onOpenBacklinkInSplit?: (memoId: string) => void;
   onSelectBook?: (book: BookRecord) => void;
   onBackToShelf?: () => void;
 }
@@ -64,10 +69,13 @@ export const BookReaderPane = ({
   onJumpConsumed,
   onCiteToNote,
   onToggleSplitMode,
+  onOpenBacklinkMemo,
+  onOpenBacklinkInSplit,
   onSelectBook,
   onBackToShelf,
 }: BookReaderPaneProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const preferences = useBookReaderPreferences();
 
   const [book, setBook] = useState<BookRecord | null>(null);
@@ -77,7 +85,16 @@ export const BookReaderPane = ({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState(!inSplitMode);
+  const [requestedSidebarTab, setRequestedSidebarTab] = useState<{ tab: BookSidebarTab; nonce: number } | null>(null);
   const [toc, setToc] = useState<BookTocNode[]>([]);
+
+  const backlinksQuery = useQuery({
+    queryKey: ["book-backlinks", bookId],
+    queryFn: () => api.listBookBacklinks(bookId),
+    enabled: Boolean(bookId),
+    staleTime: 15_000,
+  });
+  const backlinks = backlinksQuery.data?.memos ?? [];
   const [pdfZoom, setPdfZoom] = useState(1);
 
   const [searchOpen, setSearchOpen] = useState(false);
@@ -679,6 +696,25 @@ export const BookReaderPane = ({
             </PopoverContent>
           </Popover>
 
+          {backlinks.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSidebarOpen(true);
+                setRequestedSidebarTab({ tab: "notes", nonce: Date.now() });
+              }}
+              title={preferZh ? "查看引用本书的关联笔记" : "View linked notes citing this book"}
+              aria-label={preferZh ? "查看引用本书的关联笔记" : "View linked notes citing this book"}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-slate-600 transition hover:bg-[var(--workspace-hover)] hover:text-slate-900"
+            >
+              <FileText className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">{preferZh ? "关联笔记" : "Notes"}</span>
+              <span className="rounded-full bg-[var(--workspace-selection)] px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-slate-800">
+                {backlinks.length}
+              </span>
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={onToggleSplitMode}
@@ -774,11 +810,16 @@ export const BookReaderPane = ({
             currentChapterIndex={locationState?.chapterIndex}
             currentPage={locationState?.pageNumber}
             annotations={annotations}
+            backlinks={backlinks}
+            requestedTab={requestedSidebarTab}
             onNavigateToc={(node) => triggerLocalJump(node.location)}
             onJumpAnnotation={(ann) => triggerLocalJump(ann.anchor)}
+            onJumpLocation={(loc) => triggerLocalJump(loc)}
             onCiteAnnotation={handleCiteAnnotation}
             onUpdateAnnotationNote={(ann, note) => handleUpdateAnnotation(ann, { note })}
             onDeleteAnnotation={handleDeleteAnnotation}
+            onOpenBacklinkMemo={onOpenBacklinkMemo}
+            onOpenBacklinkInSplit={onOpenBacklinkInSplit}
             onSelectBook={onSelectBook}
             onBackToShelf={onBackToShelf}
             onClose={() => setSidebarOpen(false)}

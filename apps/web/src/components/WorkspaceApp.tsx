@@ -1135,6 +1135,20 @@ export const WorkspaceApp = ({
     onExitSplit: closeBookSplit,
     onCiteToNote: handleCiteBookToNote,
     onOpenBookLink: handleOpenBookLink,
+    onOpenNoteFromBook: (memoId: string) => {
+      closeBookSplit();
+      void nav.handleOpenLinkedMemo(memoId);
+    },
+    onOpenNoteInSplitFromBook: (bookId: string, memoId: string) => {
+      const matchedBook = workspaceBooksRef.current.find((item) => item.id === bookId);
+      openOrActivateBookTab({
+        bookId,
+        title: matchedBook?.title ?? bookId,
+      });
+      setRightView("editor");
+      setActivePane("editor");
+      openBookSplit(bookId, { memoId });
+    },
     activeWorkspaceTabId,
     onSelectWorkspaceTab: handleSelectWorkspaceTab,
     onCloseWorkspaceTab: handleCloseWorkspaceTab,

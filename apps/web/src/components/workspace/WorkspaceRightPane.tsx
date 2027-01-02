@@ -189,6 +189,8 @@ type WorkspaceRightPaneProps = {
       loc: string;
     }) => void;
     onOpenBookLink: (bookId: string, loc: string | null) => void;
+    onOpenNoteFromBook: (memoId: string) => void;
+    onOpenNoteInSplitFromBook: (bookId: string, memoId: string) => void;
     activeWorkspaceTabId: string | null;
     onSelectWorkspaceTab: (tab: EditorTab) => void;
     onCloseWorkspaceTab: (tab: EditorTab) => void;
@@ -490,6 +492,7 @@ export const WorkspaceRightPane = ({
                 onExitSplit={bookshelf.onExitSplit}
                 onCiteToNote={bookshelf.onCiteToNote}
                 onOpenBookLink={bookshelf.onOpenBookLink}
+                onOpenNoteStandalone={bookshelf.onOpenNoteFromBook}
                 repository={repository}
                 queryClient={queryClient}
                 localDataScope={localDataScope}
@@ -549,6 +552,8 @@ export const WorkspaceRightPane = ({
                       inSplitMode={false}
                       onCiteToNote={bookshelf.onCiteToNote}
                       onToggleSplitMode={() => bookshelf.onEnterSplitForBook(bookshelf.selectedBookId!)}
+                      onOpenBacklinkMemo={bookshelf.onOpenNoteFromBook}
+                      onOpenBacklinkInSplit={(memoId) => bookshelf.onOpenNoteInSplitFromBook(bookshelf.selectedBookId!, memoId)}
                       onSelectBook={bookshelf.onOpenBook}
                       onBackToShelf={bookshelf.onBackToShelf}
                     />

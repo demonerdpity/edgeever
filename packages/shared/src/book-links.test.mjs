@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   BOOK_LINK_SCHEME,
   createBookLinkHref,
+  extractBookCitationsFromMarkdown,
   formatBookQuoteMarkdown,
   isBookLinkHref,
   parseBookLinkHref,
@@ -84,5 +85,31 @@ describe("book quote markdown", () => {
     });
 
     expect(markdown).toBe("> Quote\n> — [《Notes \\[draft\\]》](edgeever-book://book/book_3)");
+  });
+
+  test("extracts citations for one book and ignores other books", () => {
+    const first = formatBookQuoteMarkdown({
+      quote: "First passage",
+      bookId: "book_1",
+      bookTitle: "Book [One]",
+      locationLabel: "Ch.1",
+      loc: "chapter:0",
+    });
+    const other = formatBookQuoteMarkdown({
+      quote: "Other book",
+      bookId: "book_10",
+      bookTitle: "Book Ten",
+      locationLabel: "Ch.2",
+      loc: "chapter:1",
+    });
+    const md = `${first}\n\nInline [jump](edgeever-book://book/book_1?loc=page%3A5)\n\n${other}`;
+
+    expect(extractBookCitationsFromMarkdown(md, "book_1")).toEqual([
+      { loc: "chapter:0", label: "《Book [One]》· Ch.1", quote: "First passage" },
+      { loc: "page:5", label: "jump", quote: "" },
+    ]);
+    expect(extractBookCitationsFromMarkdown(md, "book_10")).toEqual([
+      { loc: "chapter:1", label: "《Book Ten》· Ch.2", quote: "Other book" },
+    ]);
   });
 });

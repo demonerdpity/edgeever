@@ -86,3 +86,50 @@ export const formatBookQuoteMarkdown = (input: BookQuoteMarkdownInput): string =
 
   return `${quoteBlock}\n> — [${caption.replaceAll("[", "\\[").replaceAll("]", "\\]")}](${href})`;
 };
+
+const MARKDOWN_BOOK_LINK_RE = /\[((?:\\.|[^\]])+)\]\((edgeever-book:\/\/[^)\s]+)\)/gi;
+
+/** Extracts all citations targeting `bookId` from a note's Markdown content. */
+export const extractBookCitationsFromMarkdown = (
+  markdown: string,
+  bookId: string,
+): Array<{ loc: string | null; label: string; quote: string }> => {
+  const normalizedBookId = bookId.trim();
+  if (!markdown || !normalizedBookId) return [];
+
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const citations: Array<{ loc: string | null; label: string; quote: string }> = [];
+
+  for (let lineIndex = 0; lineIndex < lines.length; lineIndex++) {
+    const line = lines[lineIndex];
+    if (!line.toLowerCase().includes(BOOK_LINK_SCHEME)) continue;
+
+    MARKDOWN_BOOK_LINK_RE.lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = MARKDOWN_BOOK_LINK_RE.exec(line)) !== null) {
+      const target = parseBookLinkHref(match[2]);
+      if (!target || target.bookId !== normalizedBookId) continue;
+
+      const label = match[1].replace(/\\([[\]])/g, "$1").trim();
+      const quoteLines: string[] = [];
+      if (line.trimStart().startsWith(">")) {
+        for (let prev = lineIndex - 1; prev >= 0 && quoteLines.length < 4; prev--) {
+          const trimmed = lines[prev].trimStart();
+          if (!trimmed.startsWith(">")) break;
+          const body = trimmed.replace(/^>\s?/, "").trim();
+          if (!body) continue;
+          if (body.toLowerCase().includes(BOOK_LINK_SCHEME)) break;
+          quoteLines.unshift(body);
+        }
+      }
+
+      citations.push({
+        loc: target.loc,
+        label,
+        quote: quoteLines.join(" ").slice(0, 220),
+      });
+    }
+  }
+
+  return citations;
+};

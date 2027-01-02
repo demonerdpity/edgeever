@@ -123,6 +123,25 @@ export type BookDetailResult = {
   annotations: BookAnnotation[];
 };
 
+export type BookBacklinkCitation = {
+  loc: string | null;
+  label: string;
+  quote: string;
+};
+
+export type BookBacklinkMemo = {
+  memoId: string;
+  title: string;
+  notebookId: string;
+  updatedAt: string;
+  excerpt: string;
+  citations: BookBacklinkCitation[];
+};
+
+export type BookBacklinksResult = {
+  memos: BookBacklinkMemo[];
+};
+
 export type BookSourceListResult = {
   sources: BookSourceRecord[];
 };

@@ -1,10 +1,13 @@
-import type {
-  BookAnnotation,
-  BookAnnotationColor,
-  BookAnnotationKind,
-  BookFormat,
-  BookReadingStatus,
-  BookRecord,
+import {
+  DEFAULT_MEMO_TITLE,
+  extractBookCitationsFromMarkdown,
+  type BookAnnotation,
+  type BookAnnotationColor,
+  type BookAnnotationKind,
+  type BookBacklinkMemo,
+  type BookFormat,
+  type BookReadingStatus,
+  type BookRecord,
 } from "@edgeever/shared";
 import { createId, isoNow } from "./entity-utils";
 import { sha256Bytes } from "./hash-utils";
@@ -418,4 +421,47 @@ export const deleteAnnotationRow = async (db: DatabaseAdapter, workspaceId: stri
     .bind(workspaceId, bookId, annotationId)
     .run();
   return Number(result.meta.changes ?? 0) > 0;
+};
+
+type BookBacklinkRow = {
+  id: string;
+  title: string | null;
+  notebook_id: string;
+  updated_at: string;
+  excerpt: string | null;
+  content_markdown: string | null;
+};
+
+/** Finds active notes in the workspace that link to `bookId` via `edgeever-book://`. */
+export const listBookBacklinks = async (
+  db: DatabaseAdapter,
+  workspaceId: string,
+  bookId: string,
+): Promise<BookBacklinkMemo[]> => {
+  const encodedId = encodeURIComponent(bookId.trim());
+  const pattern = `%edgeever-book://book/${escapeLike(encodedId)}%`;
+  const result = await db.prepare(
+    `SELECT m.id, m.title, m.notebook_id, m.updated_at, m.excerpt, mc.content_markdown
+     FROM memos m
+     INNER JOIN memo_contents mc ON mc.memo_id = m.id
+     WHERE m.workspace_id = ? AND m.is_deleted = 0
+       AND mc.content_markdown LIKE ? ESCAPE '\\'
+     ORDER BY m.updated_at DESC
+     LIMIT 100`,
+  ).bind(workspaceId, pattern).all<BookBacklinkRow>();
+
+  const backlinks: BookBacklinkMemo[] = [];
+  for (const row of result.results) {
+    const citations = extractBookCitationsFromMarkdown(row.content_markdown ?? "", bookId);
+    if (citations.length === 0) continue;
+    backlinks.push({
+      memoId: row.id,
+      title: row.title?.trim() || DEFAULT_MEMO_TITLE,
+      notebookId: row.notebook_id,
+      updatedAt: row.updated_at,
+      excerpt: row.excerpt?.trim() || citations[0]?.quote || "",
+      citations,
+    });
+  }
+  return backlinks;
 };

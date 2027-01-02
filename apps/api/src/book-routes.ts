@@ -23,6 +23,7 @@ import {
   getBookObject,
   getBookRow,
   listAnnotationRows,
+  listBookBacklinks,
   listBookCollections,
   listBookRows,
   mapAnnotation,
@@ -242,6 +243,17 @@ export const registerBookRoutes = (app: Hono<AppEnv>) => {
     headers.set("Cache-Control", "private, max-age=86400");
     if (object.httpEtag) headers.set("ETag", object.httpEtag);
     return new Response(bytes, { headers });
+  });
+
+  app.get("/api/v1/books/:id/backlinks", async (context) => {
+    const denied = requireScopes(context, "read:resources", "read:memos");
+    if (denied) return denied;
+
+    const workspaceId = getWorkspaceId(context);
+    const book = await getBookRow(context.env.storage.db, workspaceId, context.req.param("id"));
+    if (!book) return notFound(context, "Book not found.");
+    const memos = await listBookBacklinks(context.env.storage.db, workspaceId, book.id);
+    return context.json({ memos });
   });
 
   app.get("/api/v1/books/:id/annotations", async (context) => {

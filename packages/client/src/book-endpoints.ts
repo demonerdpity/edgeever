@@ -2,6 +2,7 @@ import type {
   BookAnnotation,
   BookAnnotationColor,
   BookAnnotationKind,
+  BookBacklinksResult,
   BookDetailResult,
   BookFormat,
   BookImportResult,
@@ -113,6 +114,8 @@ export const createBookEndpoints = (transport: ReturnType<typeof createRequestTr
     },
 
     getBook: (bookId: string) => request<BookDetailResult>(bookPath(bookId)),
+
+    listBookBacklinks: (bookId: string) => request<BookBacklinksResult>(`${bookPath(bookId)}/backlinks`),
 
     updateBook: (bookId: string, input: BookUpdateInput) =>
       request<{ book: BookRecord }>(bookPath(bookId), { method: "PATCH", body: JSON.stringify(input) }),

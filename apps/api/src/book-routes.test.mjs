@@ -293,4 +293,32 @@ describe("book annotations", () => {
     expect(await readdir(bookDirectory)).toEqual([]);
     expect((await call(`/api/v1/books/${book.id}`)).status).toBe(404);
   });
+
+  test("lists active notes citing a book as backlinks", async () => {
+    const { book } = await uploadBookJson(new TextEncoder().encode("backlink test"), "backlink.txt", { title: "Backlink Book" });
+    const now = new Date().toISOString();
+    database.exec(`
+      INSERT INTO notebooks (id, workspace_id, name, created_at, updated_at)
+      VALUES ('nb_test', 'ws_default', 'Test', '${now}', '${now}');
+      INSERT INTO memos (id, workspace_id, notebook_id, title, excerpt, tags_json, is_pinned, is_archived, is_deleted, created_at, updated_at)
+      VALUES
+        ('memo_citing', 'ws_default', 'nb_test', 'Reading Notes', 'Notes excerpt', '[]', 0, 0, 0, '${now}', '${now}'),
+        ('memo_deleted', 'ws_default', 'nb_test', 'Deleted Notes', 'Deleted', '[]', 0, 0, 1, '${now}', '${now}');
+      INSERT INTO memo_contents (memo_id, content_json, content_markdown, content_text, content_hash)
+      VALUES
+        ('memo_citing', '{}', '> Key insight from book\n> — [《Backlink Book》· 第一章](edgeever-book://book/${book.id}?loc=chapter%3A0)', 'Key insight from book', 'h1'),
+        ('memo_deleted', '{}', '[Deleted link](edgeever-book://book/${book.id})', 'Deleted link', 'h2');
+    `);
+
+    const response = await callJson(`/api/v1/books/${book.id}/backlinks`);
+    expect(response.memos).toHaveLength(1);
+    expect(response.memos[0]).toMatchObject({
+      memoId: "memo_citing",
+      title: "Reading Notes",
+      notebookId: "nb_test",
+      citations: [
+        { loc: "chapter:0", label: "《Backlink Book》· 第一章", quote: "Key insight from book" },
+      ],
+    });
+  });
 });

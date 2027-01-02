@@ -243,6 +243,7 @@ export const invalidateSavedMemoWorkspaceQueries = (
       queryKey: ["notebooks"],
       refetchType: movedNotebook ? "active" : "inactive",
     }),
+    queryClient.invalidateQueries({ queryKey: ["book-backlinks"], refetchType: "active" }),
     ...extraInvalidations,
   ]);
 

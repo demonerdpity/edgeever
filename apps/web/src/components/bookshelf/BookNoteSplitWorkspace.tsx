@@ -53,6 +53,7 @@ export type BookNoteSplitWorkspaceProps = {
     loc: string;
   }) => void;
   onOpenBookLink: (bookId: string, loc: string | null) => void;
+  onOpenNoteStandalone?: (memoId: string) => void;
   repository: EdgeEverRepository;
   queryClient: QueryClient;
   localDataScope: string;
@@ -96,6 +97,7 @@ export const BookNoteSplitWorkspace = ({
   onExitSplit,
   onCiteToNote,
   onOpenBookLink,
+  onOpenNoteStandalone,
   repository,
   queryClient,
   localDataScope,
@@ -328,6 +330,11 @@ export const BookNoteSplitWorkspace = ({
             setMobilePane("note");
           }}
           onToggleSplitMode={onExitSplit}
+          onOpenBacklinkMemo={onOpenNoteStandalone}
+          onOpenBacklinkInSplit={(targetMemoId) => {
+            onSelectMemo(targetMemoId);
+            setMobilePane("note");
+          }}
           onSelectBook={onSelectBook}
         />
       </div>

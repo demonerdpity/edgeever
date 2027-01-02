@@ -1,4 +1,4 @@
-import type { BookAnnotation, BookRecord } from "@edgeever/shared";
+import type { BookAnnotation, BookBacklinkMemo, BookRecord } from "@edgeever/shared";
 import {
   ArrowLeft,
   BookOpen,
@@ -6,6 +6,9 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Columns2,
+  ExternalLink,
+  FileText,
   Highlighter,
   Library,
   ListTree,
@@ -14,8 +17,9 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { prefersChineseContent } from "@/lib/bilingual-content-locale";
 import { cn } from "@/lib/utils";
 import { BOOK_ANNOTATION_SWATCHES } from "./BookSelectionMenu";
 
@@ -29,7 +33,7 @@ export interface BookTocNode {
   children?: BookTocNode[];
 }
 
-export type BookSidebarTab = "toc" | "highlights" | "bookmarks" | "books";
+export type BookSidebarTab = "toc" | "highlights" | "bookmarks" | "notes" | "books";
 
 export interface BookSidebarPaneProps {
   book: BookRecord;
@@ -38,11 +42,16 @@ export interface BookSidebarPaneProps {
   currentChapterIndex?: number;
   currentPage?: number;
   annotations: BookAnnotation[];
+  backlinks?: BookBacklinkMemo[];
+  requestedTab?: { tab: BookSidebarTab; nonce: number } | null;
   onNavigateToc: (node: BookTocNode) => void;
   onJumpAnnotation: (annotation: BookAnnotation) => void;
+  onJumpLocation?: (loc: string) => void;
   onCiteAnnotation: (annotation: BookAnnotation) => void;
   onUpdateAnnotationNote: (annotation: BookAnnotation, note: string) => void | Promise<void>;
   onDeleteAnnotation: (annotationId: string) => void | Promise<void>;
+  onOpenBacklinkMemo?: (memoId: string) => void;
+  onOpenBacklinkInSplit?: (memoId: string) => void;
   onSelectBook?: (book: BookRecord) => void;
   onBackToShelf?: () => void;
   onClose?: () => void;
@@ -141,19 +150,31 @@ export const BookSidebarPane = ({
   currentChapterIndex,
   currentPage,
   annotations,
+  backlinks = [],
+  requestedTab = null,
   onNavigateToc,
   onJumpAnnotation,
+  onJumpLocation,
   onCiteAnnotation,
   onUpdateAnnotationNote,
   onDeleteAnnotation,
+  onOpenBacklinkMemo,
+  onOpenBacklinkInSplit,
   onSelectBook,
   onBackToShelf,
   onClose,
   className,
 }: BookSidebarPaneProps) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const preferZh = prefersChineseContent(i18n.resolvedLanguage ?? i18n.language);
   const hasBookList = Boolean(books && books.length > 0 && onSelectBook);
   const [activeTab, setActiveTab] = useState<BookSidebarTab>("toc");
+
+  useEffect(() => {
+    if (requestedTab?.tab) {
+      setActiveTab(requestedTab.tab);
+    }
+  }, [requestedTab]);
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() => new Set());
   const [editingNoteId, setEditingNoteId] = useState<string | null>(null);
   const [noteDraft, setNoteDraft] = useState("");
@@ -201,6 +222,7 @@ export const BookSidebarPane = ({
     { id: "toc", label: t("bookshelf.toc"), icon: ListTree },
     { id: "highlights", label: t("bookshelf.highlights"), icon: Highlighter, count: highlights.length },
     { id: "bookmarks", label: t("bookshelf.bookmarks"), icon: Bookmark, count: bookmarks.length },
+    { id: "notes", label: preferZh ? "关联笔记" : "Linked notes", icon: FileText, count: backlinks.length },
   ];
   if (hasBookList) {
     tabs.push({ id: "books", label: t("bookshelf.allBooks"), icon: Library, count: books?.length });
@@ -433,6 +455,102 @@ export const BookSidebarPane = ({
                   >
                     <Trash2 className="h-3 w-3" />
                   </button>
+                </li>
+              ))}
+            </ul>
+          )
+        ) : null}
+
+        {activeTab === "notes" ? (
+          backlinks.length === 0 ? (
+            <p className="px-2 py-8 text-center text-xs leading-relaxed text-slate-400">
+              {preferZh
+                ? "暂无关联笔记。在书内划词点击「引用到笔记」后，引用本书的笔记会显示在这里，支持双向跳转。"
+                : "No linked notes yet. Cite a passage to a note and linked notes will appear here for bidirectional jumping."}
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {backlinks.map((item) => (
+                <li
+                  key={item.memoId}
+                  className="rounded-lg border border-[var(--workspace-divider)] bg-[var(--workspace-editor)] p-2.5 transition hover:border-slate-300"
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onOpenBacklinkInSplit) onOpenBacklinkInSplit(item.memoId);
+                        else onOpenBacklinkMemo?.(item.memoId);
+                      }}
+                      title={item.title}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <p className="truncate text-xs font-medium text-slate-800 hover:underline">
+                        {item.title}
+                      </p>
+                    </button>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {onOpenBacklinkInSplit ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenBacklinkInSplit(item.memoId)}
+                          title={preferZh ? "在右侧分屏打开笔记" : "Open note in split view"}
+                          aria-label={preferZh ? "在右侧分屏打开笔记" : "Open note in split view"}
+                          className="flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800"
+                        >
+                          <Columns2 className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                      {onOpenBacklinkMemo ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenBacklinkMemo(item.memoId)}
+                          title={preferZh ? "直接跳转到此笔记" : "Jump to note"}
+                          aria-label={preferZh ? "直接跳转到此笔记" : "Jump to note"}
+                          className="flex h-6 w-6 items-center justify-center rounded text-slate-400 transition hover:bg-[var(--workspace-hover)] hover:text-slate-800"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {item.citations.length > 0 ? (
+                    <div className="mt-2 space-y-1.5">
+                      {item.citations.map((citation, index) => (
+                        <button
+                          key={`${item.memoId}-${index}`}
+                          type="button"
+                          disabled={!citation.loc || !onJumpLocation}
+                          onClick={() => {
+                            if (citation.loc && onJumpLocation) onJumpLocation(citation.loc);
+                          }}
+                          title={citation.loc
+                            ? (preferZh ? "跳转到书内对应位置" : "Jump to passage in book")
+                            : citation.label}
+                          className={cn(
+                            "block w-full rounded-md bg-[var(--workspace-memo-list)] px-2 py-1.5 text-left transition",
+                            citation.loc && onJumpLocation
+                              ? "hover:bg-[var(--workspace-hover)]"
+                              : "cursor-default",
+                          )}
+                        >
+                          {citation.quote ? (
+                            <p className="line-clamp-2 text-[11px] leading-relaxed text-slate-700">
+                              {citation.quote}
+                            </p>
+                          ) : null}
+                          <p className="mt-0.5 truncate text-[10px] text-slate-400">
+                            {citation.label}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                  ) : item.excerpt ? (
+                    <p className="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">
+                      {item.excerpt}
+                    </p>
+                  ) : null}
                 </li>
               ))}
             </ul>
