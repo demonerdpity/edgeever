@@ -102,6 +102,8 @@ const buildSlashCommandLabels = (t: TFunction): SlashCommandLabels => ({
     "external-link": t("editorToolbar.externalLink"),
     "bookmark-card": t("slashMenu.items.bookmarkCard"),
     "embedded-whiteboard": t("editorToolbar.embeddedWhiteboard"),
+    "embedded-drawio": t("editorToolbar.embeddedDrawio"),
+    "embedded-mindmap": t("editorToolbar.embeddedMindmap"),
     "mermaid-flowchart": t("editorToolbar.diagramFlowchart"),
     "mermaid-sequence": t("editorToolbar.diagramSequence"),
     "mermaid-mindmap": t("editorToolbar.diagramMindmap"),
@@ -148,6 +150,8 @@ const QuickCaptureDialog = ({
       openNoteLinkPicker: noop,
       openMathFormula: noop,
       insertEmbeddedWhiteboard: noop,
+      insertEmbeddedDrawio: noop,
+      insertEmbeddedMindMap: noop,
     },
     getLabels: () => slashCommandLabelsRef.current,
   }), []);

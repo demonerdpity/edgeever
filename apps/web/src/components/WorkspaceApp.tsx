@@ -118,12 +118,17 @@ import { WorkspaceDialogs } from "./WorkspaceDialogs";
 import { MobileBottomNav, MobileNotebookPicker } from "./WorkspaceMobileChrome";
 import { WorkspaceMotionProvider } from "./WorkspaceMotionProvider";
 import { FloatingQuickNotesLayer } from "./quick-notes/FloatingQuickNotesLayer";
-import { PromoteQuickNoteDialog } from "./quick-notes/PromoteQuickNoteDialog";
-import { QuickCaptureModal } from "./quick-notes/QuickCaptureModal";
 import { WORKSPACE_ACTIVITY_RAIL_WIDTH_PX, WorkspaceActivityRail } from "./workspace/WorkspaceActivityRail";
 import { WorkspaceRightPane } from "./workspace/WorkspaceRightPane";
 import { WorkspaceSidebarAndList } from "./workspace/WorkspaceSidebarAndList";
 import { WorkspaceStatusOverlays } from "./workspace/WorkspaceStatusOverlays";
+
+const PromoteQuickNoteDialog = lazyWithRetry(() =>
+  import("./quick-notes/PromoteQuickNoteDialog").then((module) => ({ default: module.PromoteQuickNoteDialog }))
+);
+const QuickCaptureModal = lazyWithRetry(() =>
+  import("./quick-notes/QuickCaptureModal").then((module) => ({ default: module.QuickCaptureModal }))
+);
 
 const WeChatImportSetupNotice = lazyWithRetry(() =>
   import("./settings/WeChatImportSetup").then((module) => ({ default: module.WeChatImportSetupNotice }))
@@ -1538,14 +1543,18 @@ export const WorkspaceApp = ({
           requestedPluginPanel={plugin.requestedPluginPanel}
           onClosePluginPanel={() => plugin.setRequestedPluginPanel(null)}
         />
-        <QuickCaptureModal
-          open={quickCaptureOpen}
-          onOpenChange={setQuickCaptureOpen}
-          repository={repository}
-          inboxNotebookId={queries.defaultMemoNotebookId}
-          imageCompressionEnabled={prefs.imageCompressionEnabled}
-          onSaved={handleQuickCaptureSaved}
-        />
+        {quickCaptureOpen ? (
+          <Suspense fallback={null}>
+            <QuickCaptureModal
+              open={quickCaptureOpen}
+              onOpenChange={setQuickCaptureOpen}
+              repository={repository}
+              inboxNotebookId={queries.defaultMemoNotebookId}
+              imageCompressionEnabled={prefs.imageCompressionEnabled}
+              onSaved={handleQuickCaptureSaved}
+            />
+          </Suspense>
+        ) : null}
         <FloatingQuickNotesLayer
           repository={repository}
           onOpenFull={nav.handleOpenQuickNote}
@@ -1553,14 +1562,18 @@ export const WorkspaceApp = ({
           onCopy={(memoId) => { void handleCopyQuickNoteMarkdown(memoId); }}
           onDelete={(memoId) => { void handleDeleteQuickNote(memoId); }}
         />
-        <PromoteQuickNoteDialog
-          memoId={promoteQuickNoteId}
-          repository={repository}
-          notebooks={queries.notebooks}
-          queryClient={queryClient}
-          onClose={() => setPromoteQuickNoteId(null)}
-          onPromoted={handleQuickNotePromoted}
-        />
+        {promoteQuickNoteId ? (
+          <Suspense fallback={null}>
+            <PromoteQuickNoteDialog
+              memoId={promoteQuickNoteId}
+              repository={repository}
+              notebooks={queries.notebooks}
+              queryClient={queryClient}
+              onClose={() => setPromoteQuickNoteId(null)}
+              onPromoted={handleQuickNotePromoted}
+            />
+          </Suspense>
+        ) : null}
         {quickNoteToast ? (
           <div className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4">
             <div

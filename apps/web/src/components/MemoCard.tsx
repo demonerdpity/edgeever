@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, type DragEvent, type MouseEvent, type PointerEvent as ReactPointerEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { Component, GitFork, Image as ImageIcon, PenTool, PieChart, Table2, Workflow, Star, Check, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
+import { BrainCircuit, Component, GitFork, Image as ImageIcon, PenTool, PieChart, Shapes, Table2, Workflow, Star, Check, MoreHorizontal, RotateCcw, Trash2 } from "lucide-react";
 import { getMemoDisplayTitle, getMemoDisplayTitleWithCreatedAt, getMemoListTimestamp, type MemoSummary } from "@edgeever/shared";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ConnectorProviderIcon, formatConnectorProviderShortName } from "@/components/settings/ConnectorProviderIcon";
@@ -364,13 +364,17 @@ export const MemoCard = ({
     ? DiagramIcon
     : tableLabel
       ? Table2
-      : memo.poster
-        ? ImageIcon
-        : memo.whiteboard
-          ? PenTool
-          : memo.infographic
-            ? PieChart
-            : null;
+      : memo.mindmap
+        ? BrainCircuit
+        : memo.drawio
+          ? Shapes
+          : memo.poster
+            ? ImageIcon
+            : memo.whiteboard
+              ? PenTool
+              : memo.infographic
+                ? PieChart
+                : null;
   const compactSummary = diagramLabel
     ? memo.diagramPreview
       ? t("diagram.listCounts", { nodes: memo.diagramPreview.nodeCount, edges: memo.diagramPreview.edgeCount })
@@ -379,13 +383,17 @@ export const MemoCard = ({
       ? memo.tablePreview
         ? t("structuredTable.listCounts", { records: memo.tablePreview.recordCount, fields: memo.tablePreview.fieldCount })
         : tableLabel
-      : memo.poster
-        ? t("poster.name")
-        : memo.whiteboard
-          ? t("whiteboard.name")
-          : memo.infographic
-            ? t("infographic.name")
-            : memoExcerpt;
+      : memo.mindmap
+        ? t("mindmap.title")
+        : memo.drawio
+          ? t("drawio.title")
+          : memo.poster
+            ? t("poster.name")
+            : memo.whiteboard
+              ? t("whiteboard.name")
+              : memo.infographic
+                ? t("infographic.name")
+                : memoExcerpt;
   const connectorProviders = memo.connectorProviders ?? [];
   const connectorBadges = connectorProviders.length > 0 ? (
     <Tooltip>
@@ -532,6 +540,16 @@ export const MemoCard = ({
               {memo.diagramPreview?.labels.length ? (
                 <div className="line-clamp-2 text-xs leading-relaxed text-slate-600">{memo.diagramPreview.labels.join(" · ")}</div>
               ) : null}
+            </div>
+          ) : memo.mindmap ? (
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <BrainCircuit className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t("mindmap.title")}</span>
+            </div>
+          ) : memo.drawio ? (
+            <div className="flex items-center gap-1.5 text-xs text-slate-500">
+              <Shapes className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{t("drawio.title")}</span>
             </div>
           ) : memo.poster ? (
             <div className="flex items-center gap-1.5 text-xs text-slate-500"><ImageIcon className="h-3.5 w-3.5" aria-hidden="true" /><span>{t("poster.name")}</span></div>

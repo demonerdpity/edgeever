@@ -2,6 +2,7 @@ import { lazy, Suspense, useState, useEffect, useRef, type DragEvent } from "rea
 import { useTranslation } from "react-i18next";
 import * as m from "motion/react-m";
 import {
+  BrainCircuit,
   ChevronDown,
   Component,
   Copy,
@@ -20,6 +21,7 @@ import {
   PinOff,
   Plus,
   Pencil,
+  Shapes,
   Share2,
   Star,
   Table2,
@@ -66,21 +68,25 @@ const countLiveMemos = (node: NotebookNode, memosByNotebook: ReadonlyMap<string,
 };
 
 export const MemoTypeIcon = ({ memo, className }: { memo: MemoSummary; className?: string }) => {
-  const Icon = memo.diagramKind === "mind-map"
-    ? GitFork
-    : memo.diagramKind === "architecture"
-      ? Component
-      : memo.diagramKind
-        ? Workflow
-        : memo.structuredTable
-          ? Table2
-          : memo.poster
-            ? ImageIcon
-            : memo.whiteboard
-              ? PenTool
-              : memo.infographic
-                ? PieChart
-                : FileText;
+  const Icon = memo.mindmap
+    ? BrainCircuit
+    : memo.drawio
+      ? Shapes
+      : memo.diagramKind === "mind-map"
+        ? GitFork
+        : memo.diagramKind === "architecture"
+          ? Component
+          : memo.diagramKind
+            ? Workflow
+            : memo.structuredTable
+              ? Table2
+              : memo.poster
+                ? ImageIcon
+                : memo.whiteboard
+                  ? PenTool
+                  : memo.infographic
+                    ? PieChart
+                    : FileText;
 
   return <Icon className={cn("h-3.5 w-3.5 shrink-0", className)} aria-hidden="true" />;
 };

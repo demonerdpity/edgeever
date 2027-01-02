@@ -5,7 +5,9 @@ import {
   docToText,
   markdownToDoc,
   getDiagramSummary,
+  getDrawioSummary,
   getInfographicSummary,
+  getMindMapSummary,
   getPosterSummary,
   getWhiteboardSummary,
   getTableSummary,
@@ -35,6 +37,8 @@ export type MemoSummaryRow = {
   content_text?: string | null;
   is_poster?: number;
   is_whiteboard?: number;
+  is_drawio?: number;
+  is_mindmap?: number;
   shared_table_count?: number | null;
   content_markdown?: string | null;
   tags_json: string;
@@ -131,6 +135,10 @@ export const mapMemoSummary = (row: MemoSummaryRow): MemoSummary => {
     ...(row.is_poster !== undefined ? { poster: Boolean(row.is_poster) } : {}),
     ...getWhiteboardSummary(row.content_markdown),
     ...(row.is_whiteboard !== undefined ? { whiteboard: Boolean(row.is_whiteboard) } : {}),
+    ...getDrawioSummary(row.content_markdown),
+    ...(row.is_drawio !== undefined ? { drawio: Boolean(row.is_drawio) } : {}),
+    ...getMindMapSummary(row.content_markdown),
+    ...(row.is_mindmap !== undefined ? { mindmap: Boolean(row.is_mindmap) } : {}),
     ...memoTableSummary(row),
     tags: parseJsonArray(row.tags_json),
     ...(connectorProviders.length > 0 ? { connectorProviders } : {}),

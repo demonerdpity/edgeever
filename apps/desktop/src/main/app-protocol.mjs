@@ -35,6 +35,7 @@ const CONTENT_TYPES = new Map([
   [".webp", "image/webp"],
   [".woff", "font/woff"],
   [".woff2", "font/woff2"],
+  [".xml", "application/xml; charset=utf-8"],
 ]);
 
 const isInside = (root, candidate) => {

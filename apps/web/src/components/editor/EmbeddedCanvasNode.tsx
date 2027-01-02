@@ -3,6 +3,9 @@ import {
   EmbeddedCanvas as BaseEmbeddedCanvas,
   EMBEDDED_CANVAS_PREVIEW_FILENAME,
   EMBEDDED_CANVAS_SCENE_FILENAME,
+  EMBEDDED_DRAWIO_SVG_FILENAME,
+  EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+  EMBEDDED_MINDMAP_SCENE_FILENAME,
   normalizeEmbeddedCanvasAttributes,
   resolveEmbeddedCanvasPreviewSrc,
   type EmbeddedCanvasAttributes,
@@ -10,8 +13,10 @@ import {
 } from "@edgeever/shared";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
+  BrainCircuit,
   Check,
   GitFork,
   LoaderCircle,
@@ -20,22 +25,31 @@ import {
   Network,
   Pencil,
   PenTool,
+  Shapes,
   Sparkles,
   Trash2,
   Workflow,
   X,
+  ZoomIn,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { isDesktopResourceRuntime, toDesktopResourceUrl } from "@/lib/desktop-resources";
 import type { EdgeEverRepository } from "@/lib/repository";
 import { validateWhiteboardSceneBlob } from "@/lib/whiteboard-save";
+import type { EmbeddedDrawioPanelHandle } from "./EmbeddedDrawioPanel";
 import type { EmbeddedExcalidrawHandle } from "./EmbeddedExcalidrawPanel";
+import type { EmbeddedMindMapPanelHandle } from "./EmbeddedMindMapPanel";
 
 const EmbeddedExcalidrawPanel = lazy(() => import("./EmbeddedExcalidrawPanel"));
+const EmbeddedDrawioPanel = lazy(() => import("./EmbeddedDrawioPanel"));
+const EmbeddedMindMapPanel = lazy(() => import("./EmbeddedMindMapPanel"));
 
 const DEFAULT_CANVAS_HEIGHT = 420;
 const EXPANDED_CANVAS_HEIGHT = 600;
+
+const isMobilePreviewViewport = () =>
+  typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
 
 let autoOpenNextEmptyCanvas = false;
 
@@ -45,6 +59,10 @@ export const requestAutoEditNextEmbeddedCanvas = () => {
 
 const kindIcon = (kind: EmbeddedCanvasKind) => {
   switch (kind) {
+    case "drawio":
+      return Shapes;
+    case "mindmap":
+      return BrainCircuit;
     case "mind-map":
       return Network;
     case "flowchart":
@@ -90,24 +108,37 @@ export const EmbeddedCanvasCard = ({
     [node.attrs],
   );
   const editable = Boolean(editor?.isEditable);
-  const canEditWhiteboard = editable && attributes.kind === "whiteboard" && Boolean(repository);
+  const isWhiteboard = attributes.kind === "whiteboard";
+  const isDrawio = attributes.kind === "drawio";
+  const isMindMap = attributes.kind === "mindmap";
+  const isModalDiagram = isDrawio || isMindMap;
+  const canEditWhiteboard = editable && isWhiteboard && Boolean(repository);
+  const canEditModalDiagram = editable && isModalDiagram && Boolean(repository);
+  const canEditCurrent = canEditWhiteboard || canEditModalDiagram;
 
   const [editing, setEditing] = useState(() => {
-    if (autoOpenNextEmptyCanvas && canEditWhiteboard && !attributes.resourceId && !attributes.previewResourceId) {
+    if (autoOpenNextEmptyCanvas && canEditCurrent && !attributes.resourceId && !attributes.previewResourceId) {
       autoOpenNextEmptyCanvas = false;
       return true;
     }
     return false;
   });
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState(attributes.title);
   const [canvasHeight, setCanvasHeight] = useState<number>(attributes.height ?? DEFAULT_CANVAS_HEIGHT);
   const [loadingScene, setLoadingScene] = useState(false);
+  const [sceneLoaded, setSceneLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sceneDirty, setSceneDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedSceneBlob, setLoadedSceneBlob] = useState<Blob | null>(null);
+  const [loadedSvgText, setLoadedSvgText] = useState<string | null>(null);
+  const [loadedSceneJson, setLoadedSceneJson] = useState<string | null>(null);
   const [localPreviewObjectUrl, setLocalPreviewObjectUrl] = useState<string | null>(null);
   const excalidrawHandleRef = useRef<EmbeddedExcalidrawHandle | null>(null);
+  const drawioHandleRef = useRef<EmbeddedDrawioPanelHandle | null>(null);
+  const mindMapHandleRef = useRef<EmbeddedMindMapPanelHandle | null>(null);
+  const handleSaveRef = useRef<() => Promise<void>>(async () => undefined);
 
   useEffect(() => {
     if (!editing) {
@@ -116,20 +147,33 @@ export const EmbeddedCanvasCard = ({
     }
   }, [attributes.height, attributes.title, editing]);
 
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setLightboxOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [lightboxOpen]);
+
+  const effectivePreviewResourceId = attributes.previewResourceId || (isDrawio ? attributes.resourceId : "");
+
   const directPreviewSrc = useMemo(() => {
-    const resolved = resolveEmbeddedCanvasPreviewSrc(attributes);
+    const resolved = resolveEmbeddedCanvasPreviewSrc({
+      previewUrl: attributes.previewUrl,
+      previewResourceId: effectivePreviewResourceId,
+    });
     if (!resolved) return "";
     if (attributes.previewUrl) return resolved;
     return isDesktopResourceRuntime() ? toDesktopResourceUrl(resolved) : resolved;
-  }, [attributes]);
+  }, [attributes.previewUrl, effectivePreviewResourceId]);
 
   useEffect(() => {
-    const resourceId = attributes.previewResourceId;
-    if (!resourceId || attributes.previewUrl || !repository || (!resourceId.startsWith("local_resource_") && !isDesktopResourceRuntime())) {
-      setLocalPreviewObjectUrl(null);
-      return;
-    }
-    if (!resourceId.startsWith("local_resource_")) {
+    const resourceId = effectivePreviewResourceId;
+    if (!resourceId || attributes.previewUrl || !repository || !resourceId.startsWith("local_resource_")) {
       setLocalPreviewObjectUrl(null);
       return;
     }
@@ -139,7 +183,11 @@ export const EmbeddedCanvasCard = ({
       .readResource(resourceId)
       .then((blob) => {
         if (!active) return;
-        objectUrl = URL.createObjectURL(blob);
+        const previewBlob =
+          isModalDiagram && (!blob.type || blob.type === "application/octet-stream")
+            ? new Blob([blob], { type: "image/svg+xml" })
+            : blob;
+        objectUrl = URL.createObjectURL(previewBlob);
         setLocalPreviewObjectUrl(objectUrl);
       })
       .catch(() => {
@@ -149,51 +197,83 @@ export const EmbeddedCanvasCard = ({
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [attributes.previewResourceId, attributes.previewUrl, repository]);
+  }, [attributes.previewUrl, effectivePreviewResourceId, isModalDiagram, repository]);
 
   const effectivePreviewSrc = localPreviewObjectUrl || directPreviewSrc;
 
   const beginEdit = useCallback(async () => {
-    if (!canEditWhiteboard || !repository) return;
+    if (!canEditCurrent || !repository) return;
     setError(null);
     setSceneDirty(false);
     setDraftTitle(attributes.title);
     setCanvasHeight(attributes.height ?? DEFAULT_CANVAS_HEIGHT);
     if (!attributes.resourceId) {
       setLoadedSceneBlob(null);
+      setLoadedSvgText(null);
+      setLoadedSceneJson(null);
+      setSceneLoaded(true);
       setEditing(true);
       return;
     }
     setLoadingScene(true);
     try {
-      const blob = await validateWhiteboardSceneBlob(
-        await repository.readResource(attributes.resourceId),
-        t("whiteboard.loadError"),
-      );
-      setLoadedSceneBlob(blob);
+      if (isWhiteboard) {
+        const blob = await validateWhiteboardSceneBlob(
+          await repository.readResource(attributes.resourceId),
+          t("whiteboard.loadError"),
+        );
+        setLoadedSceneBlob(blob);
+      } else if (isDrawio) {
+        const blob = await repository.readResource(attributes.resourceId);
+        setLoadedSvgText(await blob.text());
+      } else if (isMindMap) {
+        const blob = await repository.readResource(attributes.resourceId);
+        setLoadedSceneJson(await blob.text());
+      }
+      setSceneLoaded(true);
       setEditing(true);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("whiteboard.loadError"));
+      const fallbackMessage = isDrawio
+        ? t("drawio.offlineUnavailable")
+        : isMindMap
+          ? t("mindmap.saveFailed")
+          : t("whiteboard.loadError");
+      setError(caught instanceof Error ? caught.message : fallbackMessage);
     } finally {
       setLoadingScene(false);
     }
-  }, [attributes.height, attributes.resourceId, attributes.title, canEditWhiteboard, repository, t]);
+  }, [
+    attributes.height,
+    attributes.resourceId,
+    attributes.title,
+    canEditCurrent,
+    isDrawio,
+    isMindMap,
+    isWhiteboard,
+    repository,
+    t,
+  ]);
 
   useEffect(() => {
-    if (editing && attributes.resourceId && !loadedSceneBlob && !loadingScene) {
+    if (editing && attributes.resourceId && !sceneLoaded && !loadingScene) {
       void beginEdit();
     }
-  }, [attributes.resourceId, beginEdit, editing, loadedSceneBlob, loadingScene]);
+  }, [attributes.resourceId, beginEdit, editing, loadingScene, sceneLoaded]);
+
+  const resetEditState = () => {
+    setEditing(false);
+    setSceneDirty(false);
+    setSceneLoaded(false);
+    setLoadedSceneBlob(null);
+    setLoadedSvgText(null);
+    setLoadedSceneJson(null);
+  };
 
   const handleSave = async () => {
     if (!repository || saving) return;
-    const handle = excalidrawHandleRef.current;
-    if (!handle) {
-      setEditing(false);
-      return;
-    }
 
     const memoId = getMemoId?.() ?? null;
+    const trimmedTitle = draftTitle.trim().slice(0, 500);
     setSaving(true);
     setError(null);
     let uploadedSceneId = "";
@@ -201,8 +281,116 @@ export const EmbeddedCanvasCard = ({
     let committed = false;
 
     try {
+      if (isDrawio) {
+        const handle = drawioHandleRef.current;
+        if (!handle) {
+          resetEditState();
+          return;
+        }
+        const snapshot = await handle.captureSnapshot();
+        if (snapshot.isEmpty) {
+          updateAttributes({
+            resourceId: "",
+            previewResourceId: "",
+            previewUrl: "",
+            title: trimmedTitle,
+            texts: [],
+          } satisfies Partial<EmbeddedCanvasAttributes>);
+          committed = true;
+          resetEditState();
+          return;
+        }
+        if (!sceneDirty && attributes.resourceId) {
+          updateAttributes({
+            title: trimmedTitle,
+          } satisfies Partial<EmbeddedCanvasAttributes>);
+          committed = true;
+          resetEditState();
+          return;
+        }
+        if (!memoId) {
+          throw new Error(t("embeddedCanvas.missingNote"));
+        }
+        const svgFile = new File([snapshot.svgText], EMBEDDED_DRAWIO_SVG_FILENAME, {
+          type: "image/svg+xml",
+        });
+        const uploaded = await repository.uploadMemoResource(memoId, svgFile);
+        uploadedSceneId = uploaded.resource.id;
+        updateAttributes({
+          resourceId: uploadedSceneId,
+          previewResourceId: uploadedSceneId,
+          previewUrl: "",
+          title: trimmedTitle,
+          texts: snapshot.texts,
+        } satisfies Partial<EmbeddedCanvasAttributes>);
+        committed = true;
+        resetEditState();
+        return;
+      }
+
+      if (isMindMap) {
+        const handle = mindMapHandleRef.current;
+        if (!handle) {
+          resetEditState();
+          return;
+        }
+        const snapshot = await handle.captureSnapshot();
+        if (snapshot.isEmpty) {
+          updateAttributes({
+            resourceId: "",
+            previewResourceId: "",
+            previewUrl: "",
+            title: trimmedTitle,
+            texts: [],
+          } satisfies Partial<EmbeddedCanvasAttributes>);
+          committed = true;
+          resetEditState();
+          return;
+        }
+        if (!sceneDirty && attributes.resourceId) {
+          updateAttributes({
+            title: trimmedTitle,
+          } satisfies Partial<EmbeddedCanvasAttributes>);
+          committed = true;
+          resetEditState();
+          return;
+        }
+        if (!memoId) {
+          throw new Error(t("embeddedCanvas.missingNote"));
+        }
+        const sceneFile = new File([snapshot.sceneJson], EMBEDDED_MINDMAP_SCENE_FILENAME, {
+          type: "application/json",
+        });
+        const sceneUpload = await repository.uploadMemoResource(memoId, sceneFile);
+        uploadedSceneId = sceneUpload.resource.id;
+
+        if (snapshot.svgText) {
+          const previewFile = new File([snapshot.svgText], EMBEDDED_MINDMAP_PREVIEW_FILENAME, {
+            type: "image/svg+xml",
+          });
+          const previewUpload = await repository.uploadMemoResource(memoId, previewFile);
+          uploadedPreviewId = previewUpload.resource.id;
+        }
+
+        updateAttributes({
+          resourceId: uploadedSceneId,
+          previewResourceId: uploadedPreviewId,
+          previewUrl: "",
+          title: trimmedTitle,
+          texts: snapshot.texts,
+        } satisfies Partial<EmbeddedCanvasAttributes>);
+        committed = true;
+        resetEditState();
+        return;
+      }
+
+      const handle = excalidrawHandleRef.current;
+      if (!handle) {
+        resetEditState();
+        return;
+      }
+
       const snapshot = await handle.captureSnapshot();
-      const trimmedTitle = draftTitle.trim().slice(0, 500);
       if (snapshot.isEmpty) {
         updateAttributes({
           resourceId: "",
@@ -213,8 +401,7 @@ export const EmbeddedCanvasCard = ({
           texts: [],
         } satisfies Partial<EmbeddedCanvasAttributes>);
         committed = true;
-        setEditing(false);
-        setSceneDirty(false);
+        resetEditState();
         return;
       }
 
@@ -224,7 +411,7 @@ export const EmbeddedCanvasCard = ({
           height: canvasHeight,
         } satisfies Partial<EmbeddedCanvasAttributes>);
         committed = true;
-        setEditing(false);
+        resetEditState();
         return;
       }
 
@@ -258,25 +445,37 @@ export const EmbeddedCanvasCard = ({
         texts: snapshot.texts,
       } satisfies Partial<EmbeddedCanvasAttributes>);
       committed = true;
-      setEditing(false);
-      setSceneDirty(false);
-      setLoadedSceneBlob(null);
+      resetEditState();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("whiteboard.error"));
+      const fallbackError = isDrawio
+        ? t("drawio.saveFailed")
+        : isMindMap
+          ? t("mindmap.saveFailed")
+          : t("whiteboard.error");
+      setError(caught instanceof Error ? caught.message : fallbackError);
     } finally {
       if (!committed) {
         if (uploadedSceneId) await repository.deleteResource(uploadedSceneId).catch(() => undefined);
-        if (uploadedPreviewId) await repository.deleteResource(uploadedPreviewId).catch(() => undefined);
+        if (uploadedPreviewId && uploadedPreviewId !== uploadedSceneId) {
+          await repository.deleteResource(uploadedPreviewId).catch(() => undefined);
+        }
       }
       setSaving(false);
     }
   };
+  handleSaveRef.current = handleSave;
 
   const handleCancel = () => {
     setError(null);
-    setSceneDirty(false);
-    setLoadedSceneBlob(null);
-    setEditing(false);
+    resetEditState();
+  };
+
+  const handleModalSaveRequested = useCallback(() => {
+    void handleSaveRef.current();
+  }, []);
+
+  const stopBubble = (event: { stopPropagation: () => void }) => {
+    event.stopPropagation();
   };
 
   const KindIcon = kindIcon(attributes.kind);
@@ -284,6 +483,187 @@ export const EmbeddedCanvasCard = ({
     defaultValue: defaultEmbeddedCanvasLabel(attributes.kind),
   });
   const displayTitle = attributes.title || kindLabel;
+  const inlineWhiteboardEditing = editing && isWhiteboard;
+  const modalDiagramEditing = editing && isModalDiagram;
+
+  const handlePreviewClick = () => {
+    if (isWhiteboard) {
+      if (canEditWhiteboard) void beginEdit();
+      return;
+    }
+    if (isModalDiagram && (!canEditModalDiagram || isMobilePreviewViewport())) {
+      setLightboxOpen(true);
+    }
+  };
+
+  const handlePreviewDoubleClick = () => {
+    if (isModalDiagram && canEditModalDiagram) {
+      void beginEdit();
+    }
+  };
+
+  const editButtonLabel = isModalDiagram
+    ? t(isDrawio ? "drawio.edit" : "mindmap.edit")
+    : attributes.resourceId
+      ? t("embeddedCanvas.edit")
+      : t("embeddedCanvas.startDrawing");
+
+  const emptyHintText = isWhiteboard
+    ? canEditWhiteboard
+      ? t("embeddedCanvas.emptyPrompt")
+      : t("embeddedCanvas.emptyReadOnly")
+    : isDrawio
+      ? canEditModalDiagram
+        ? t("drawio.emptyHint")
+        : t("embeddedCanvas.emptyReadOnly")
+      : isMindMap
+        ? canEditModalDiagram
+          ? t("mindmap.emptyHint")
+          : t("embeddedCanvas.emptyReadOnly")
+        : t("embeddedCanvas.unsupportedKindPlaceholder", { kind: kindLabel });
+
+  const modalPortal =
+    modalDiagramEditing && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[2px]"
+            role="dialog"
+            aria-modal="true"
+            aria-label={displayTitle}
+            onKeyDown={stopBubble}
+            onKeyUp={stopBubble}
+            onPaste={stopBubble}
+            onCopy={stopBubble}
+            onCut={stopBubble}
+          >
+            <div className="fixed inset-4 z-50 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-card shadow-2xl dark:border-slate-700 sm:inset-6">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-4 py-2.5 dark:border-slate-800 dark:bg-slate-900/70">
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <KindIcon className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={draftTitle}
+                    onChange={(event) => setDraftTitle(event.target.value)}
+                    onKeyDown={stopBubble}
+                    placeholder={t("embeddedCanvas.titlePlaceholder")}
+                    aria-label={t("embeddedCanvas.titleLabel")}
+                    className="min-w-0 flex-1 max-w-md rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-8 gap-1.5 px-3 text-xs"
+                    disabled={saving}
+                    onClick={() => void handleSave()}
+                  >
+                    {saving ? (
+                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Check className="h-3.5 w-3.5" />
+                    )}
+                    {saving
+                      ? t(isDrawio ? "drawio.saving" : "mindmap.saving")
+                      : t(isDrawio ? "drawio.save" : "mindmap.save")}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-8 gap-1 px-2.5 text-xs"
+                    disabled={saving}
+                    aria-label={t(isDrawio ? "drawio.closeEditor" : "mindmap.closeEditor")}
+                    onClick={handleCancel}
+                  >
+                    <X className="h-4 w-4" />
+                    {t(isDrawio ? "drawio.closeEditor" : "mindmap.closeEditor")}
+                  </Button>
+                </div>
+              </div>
+
+              {error ? (
+                <div
+                  role="alert"
+                  className="shrink-0 border-b border-rose-100 bg-rose-50 px-4 py-1.5 text-xs text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300"
+                >
+                  {error}
+                </div>
+              ) : null}
+
+              <div className="relative min-h-0 flex-1 overflow-hidden bg-card">
+                <Suspense
+                  fallback={
+                    <div className="flex h-full w-full items-center justify-center gap-2 text-xs text-slate-500">
+                      <LoaderCircle className="h-4 w-4 animate-spin" />
+                      <span>{kindLabel}</span>
+                    </div>
+                  }
+                >
+                  {isDrawio ? (
+                    <EmbeddedDrawioPanel
+                      ref={drawioHandleRef}
+                      initialSvgText={loadedSvgText}
+                      onDirtyChange={setSceneDirty}
+                      onSaveRequested={handleModalSaveRequested}
+                    />
+                  ) : (
+                    <EmbeddedMindMapPanel
+                      ref={mindMapHandleRef}
+                      initialSceneJson={loadedSceneJson}
+                      onDirtyChange={setSceneDirty}
+                      onSaveRequested={handleModalSaveRequested}
+                    />
+                  )}
+                </Suspense>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  const lightboxPortal =
+    lightboxOpen && effectivePreviewSrc && typeof document !== "undefined"
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-50 flex flex-col bg-black/75 p-4 backdrop-blur-sm sm:p-6"
+            role="dialog"
+            aria-modal="true"
+            aria-label={displayTitle}
+            onClick={() => setLightboxOpen(false)}
+          >
+            <div
+              className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 pb-3 text-white"
+              onClick={stopBubble}
+            >
+              <div className="flex min-w-0 items-center gap-2">
+                <KindIcon className="h-4 w-4 shrink-0 text-emerald-300" aria-hidden="true" />
+                <span className="truncate text-sm font-medium">{displayTitle}</span>
+              </div>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8 shrink-0 text-white hover:bg-white/15 hover:text-white"
+                aria-label={t("common.close")}
+                onClick={() => setLightboxOpen(false)}
+              >
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
+            <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto">
+              <img
+                src={effectivePreviewSrc}
+                alt={displayTitle}
+                className="max-h-full max-w-full rounded-xl bg-[var(--workspace-editor,#faf8f5)] p-4 object-contain shadow-2xl dark:bg-slate-900"
+                onClick={stopBubble}
+              />
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
 
   return (
     <NodeViewWrapper
@@ -301,7 +681,7 @@ export const EmbeddedCanvasCard = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-900/40">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <KindIcon className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
-            {editing ? (
+            {inlineWhiteboardEditing ? (
               <input
                 type="text"
                 value={draftTitle}
@@ -316,7 +696,7 @@ export const EmbeddedCanvasCard = ({
                 {displayTitle}
               </span>
             )}
-            {!editing && attributes.kind !== "whiteboard" ? (
+            {!inlineWhiteboardEditing && !isWhiteboard && !isModalDiagram ? (
               <span className="shrink-0 rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                 {t("embeddedCanvas.previewOnlyBadge")}
               </span>
@@ -325,7 +705,7 @@ export const EmbeddedCanvasCard = ({
 
           <TooltipProvider delayDuration={0} skipDelayDuration={0}>
             <div className="flex shrink-0 items-center gap-1">
-              {editing ? (
+              {inlineWhiteboardEditing ? (
                 <>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -386,7 +766,24 @@ export const EmbeddedCanvasCard = ({
                 </>
               ) : (
                 <>
-                  {canEditWhiteboard ? (
+                  {isModalDiagram && effectivePreviewSrc ? (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-7 w-7 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+                          aria-label={t("drawio.zoomPreview")}
+                          onClick={() => setLightboxOpen(true)}
+                        >
+                          <ZoomIn className="h-3.5 w-3.5" />
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom">{t("drawio.zoomPreview")}</TooltipContent>
+                    </Tooltip>
+                  ) : null}
+                  {canEditCurrent ? (
                     <Button
                       type="button"
                       variant="outline"
@@ -400,7 +797,7 @@ export const EmbeddedCanvasCard = ({
                       ) : (
                         <Pencil className="h-3.5 w-3.5" />
                       )}
-                      {attributes.resourceId ? t("embeddedCanvas.edit") : t("embeddedCanvas.startDrawing")}
+                      {editButtonLabel}
                     </Button>
                   ) : null}
                   {editable ? (
@@ -426,13 +823,13 @@ export const EmbeddedCanvasCard = ({
           </TooltipProvider>
         </div>
 
-        {error ? (
+        {error && !modalDiagramEditing ? (
           <div role="alert" className="border-b border-rose-100 bg-rose-50 px-3 py-1.5 text-xs text-rose-700 dark:border-rose-900/40 dark:bg-rose-950/30 dark:text-rose-300">
             {error}
           </div>
         ) : null}
 
-        {editing ? (
+        {inlineWhiteboardEditing ? (
           <Suspense
             fallback={
               <div
@@ -455,8 +852,13 @@ export const EmbeddedCanvasCard = ({
           </Suspense>
         ) : effectivePreviewSrc ? (
           <div
-            className={`relative flex items-center justify-center bg-white p-3 ${canEditWhiteboard ? "cursor-pointer" : ""}`}
-            onClick={canEditWhiteboard ? () => void beginEdit() : undefined}
+            className={`relative flex items-center justify-center ${
+              isModalDiagram
+                ? "bg-[var(--workspace-editor,#faf8f5)] p-4 dark:bg-slate-900/60"
+                : "bg-white p-3"
+            } ${canEditCurrent || isModalDiagram ? "cursor-pointer" : ""}`}
+            onClick={handlePreviewClick}
+            onDoubleClick={handlePreviewDoubleClick}
           >
             <img
               src={effectivePreviewSrc}
@@ -467,18 +869,14 @@ export const EmbeddedCanvasCard = ({
           </div>
         ) : (
           <div
-            className={`flex min-h-40 flex-col items-center justify-center gap-2 bg-slate-50/50 px-4 py-8 text-center dark:bg-slate-900/20 ${canEditWhiteboard ? "cursor-pointer" : ""}`}
-            onClick={canEditWhiteboard ? () => void beginEdit() : undefined}
+            className={`flex min-h-40 flex-col items-center justify-center gap-2 bg-slate-50/50 px-4 py-8 text-center dark:bg-slate-900/20 ${canEditCurrent ? "cursor-pointer" : ""}`}
+            onClick={canEditCurrent ? () => void beginEdit() : undefined}
           >
             <KindIcon className="h-7 w-7 text-slate-400" aria-hidden="true" />
             <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-              {attributes.kind === "whiteboard"
-                ? canEditWhiteboard
-                  ? t("embeddedCanvas.emptyPrompt")
-                  : t("embeddedCanvas.emptyReadOnly")
-                : t("embeddedCanvas.unsupportedKindPlaceholder", { kind: kindLabel })}
+              {emptyHintText}
             </p>
-            {canEditWhiteboard ? (
+            {canEditCurrent ? (
               <Button
                 type="button"
                 size="sm"
@@ -490,13 +888,15 @@ export const EmbeddedCanvasCard = ({
                   void beginEdit();
                 }}
               >
-                <PenTool className="h-3.5 w-3.5" />
-                {t("embeddedCanvas.startDrawing")}
+                {isWhiteboard ? <PenTool className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+                {editButtonLabel}
               </Button>
             ) : null}
           </div>
         )}
       </div>
+      {modalPortal}
+      {lightboxPortal}
     </NodeViewWrapper>
   );
 };

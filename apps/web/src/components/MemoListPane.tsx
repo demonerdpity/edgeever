@@ -446,7 +446,7 @@ export const MemoListPane = ({
   };
 
   const handleCopyContextMemoToWeChat = async (memo: MemoSummary) => {
-    if (memo.diagramKind || memo.structuredTable || memo.infographic || memo.poster || memo.whiteboard || wechatCopyPendingRef.current) {
+    if (memo.diagramKind || memo.structuredTable || memo.infographic || memo.poster || memo.whiteboard || memo.drawio || memo.mindmap || wechatCopyPendingRef.current) {
       return;
     }
     wechatCopyPendingRef.current = true;

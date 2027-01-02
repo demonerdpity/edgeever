@@ -15,6 +15,8 @@ import {
   getNotebookScopeIds,
   getRecentNotebookUpdate,
   getStartupNotebookTarget,
+  hasDrawioDocumentMarker,
+  hasMindMapDocumentMarker,
   hasPosterDocumentMarker,
   hasTableDocumentMarker,
   hasWhiteboardDocumentMarker,
@@ -625,6 +627,8 @@ export function useWorkspaceQueries({
   const selectedTableNote = hasTableDocumentMarker(selectedMemo?.contentMarkdown);
   const selectedPosterNote = hasPosterDocumentMarker(selectedMemo?.contentMarkdown);
   const selectedWhiteboardNote = hasWhiteboardDocumentMarker(selectedMemo?.contentMarkdown);
+  const selectedDrawioNote = hasDrawioDocumentMarker(selectedMemo?.contentMarkdown);
+  const selectedMindMapNote = hasMindMapDocumentMarker(selectedMemo?.contentMarkdown);
   const selectedInfographicNote = Boolean(parseInfographicDocument(selectedMemo?.contentMarkdown));
 
   return {
@@ -664,6 +668,8 @@ export function useWorkspaceQueries({
     selectedTableNote,
     selectedPosterNote,
     selectedWhiteboardNote,
+    selectedDrawioNote,
+    selectedMindMapNote,
     selectedInfographicNote,
   };
 }

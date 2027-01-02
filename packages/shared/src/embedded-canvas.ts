@@ -1,4 +1,9 @@
 import { mergeAttributes, Node } from "@tiptap/core";
+import { EMBEDDED_DRAWIO_SVG_FILENAME } from "./drawio";
+import {
+  EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+  EMBEDDED_MINDMAP_SCENE_FILENAME,
+} from "./mindmap";
 import { resourceLinkToMarkdown, resourceNodeToMarkdown } from "./resource-links";
 import { normalizeWhiteboardTexts } from "./whiteboard";
 
@@ -10,6 +15,8 @@ export const EMBEDDED_CANVAS_KINDS = [
   "flowchart",
   "architecture",
   "infographic",
+  "drawio",
+  "mindmap",
 ] as const;
 
 export type EmbeddedCanvasKind = (typeof EMBEDDED_CANVAS_KINDS)[number];
@@ -39,6 +46,8 @@ const EMBEDDED_CANVAS_DEFAULT_LABEL: Record<EmbeddedCanvasKind, string> = {
   flowchart: "Flowchart",
   architecture: "Architecture Diagram",
   infographic: "Infographic",
+  drawio: "draw.io Diagram",
+  mindmap: "Mind Map (XMind)",
 };
 
 const normalizeResourceId = (value: unknown): string => {
@@ -89,7 +98,11 @@ export const isEmbeddedCanvasKind = (value: unknown): value is EmbeddedCanvasKin
   typeof value === "string" && EMBEDDED_CANVAS_KIND_SET.has(value);
 
 export const isEmbeddedCanvasInternalResourceFilename = (filename: string | null | undefined) =>
-  filename === EMBEDDED_CANVAS_SCENE_FILENAME || filename === EMBEDDED_CANVAS_PREVIEW_FILENAME;
+  filename === EMBEDDED_CANVAS_SCENE_FILENAME
+  || filename === EMBEDDED_CANVAS_PREVIEW_FILENAME
+  || filename === EMBEDDED_DRAWIO_SVG_FILENAME
+  || filename === EMBEDDED_MINDMAP_SCENE_FILENAME
+  || filename === EMBEDDED_MINDMAP_PREVIEW_FILENAME;
 
 export const defaultEmbeddedCanvasLabel = (kind: EmbeddedCanvasKind) =>
   EMBEDDED_CANVAS_DEFAULT_LABEL[kind];

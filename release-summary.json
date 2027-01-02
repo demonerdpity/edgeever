@@ -1,34 +1,32 @@
 {
-  "version": "2.85.9",
+  "version": "2.85.10",
   "changes": {
     "en-US": [
-      "Added the Bookshelf peer module on the 44px leftmost activity rail (Notes, Bookshelf, Quick Notes) and upgraded the top bar into a unified workspace tab strip supporting notes, Bookshelf home, and open book tabs with VS Code-style jump-or-open behavior.",
-      "Added native offline EPUB, PDF, and TXT readers with scroll, paginated, and two-page spread layouts, automatic warm-paper and dark theme inheritance, EPUB footnote popovers and image zoom, PDF interactive TextLayer and auto-crop margins, TXT UTF-8/GB18030 encoding detection and smart chapter splitting, in-book Ctrl+F search, and IndexedDB offline caching.",
-      "Added equal-height Left-Book / Right-Note split reading mode with a draggable divider, default-hidden note outline (manually toggleable without changing standalone notes), many-to-many note switching, and bidirectional edgeever-book:// quote cards that jump back and gently flash the cited passage.",
-      "Added book highlights, underlines, wavy underlines, attached thoughts, and bookmarks alongside built-in OPDS catalogs (Standard Ebooks, Project Gutenberg), custom LAN/Calibre-Web/Kavita OPDS, Legado JSON book source import, and online tech-book scraping."
+      "Added 100% offline draw.io engineering diagrams (standard .drawio.svg format) as both standalone documents and Markdown inline embedded blocks with zero-JS static SVG previews and full offline editor modal/pane.",
+      "Added XMind-compatible mind maps powered by simple-mind-map as both standalone documents and Markdown inline embedded blocks with Tab/Enter keyboard-first node entry, 6 structure layouts, .xmind/.svg/.png import & export, warm-paper/dark theme integration, and zero-JS static SVG previews.",
+      "Added draw.io and Mind Map (XMind) entries to the left sidebar New Note menu, / slash command menu, empty-line/right-click in-doc menu, and editor insert toolbar, with dedicated tree/card icons and Rust desktop sidecar recognition.",
+      "Added automated stripped offline draw.io asset preparation (jgraph/drawio v33.0.9) and XML/font/asset MIME types for self-hosted Docker and Electron desktop protocols."
     ],
     "zh-CN": [
-      "新增平级「书架（Bookshelf）」阅读模块：最左 44px 活动轨形成「笔记 / 书架 / 速记」三足鼎立，顶部标签栏升级为统一工作区标签栏，兼容笔记、书架首页与书本阅读标签并支持 VS Code 式点击直达。",
-      "新增 EPUB / PDF / TXT 纯阅读引擎与书架首页：支持拖拽导入与 SHA-256 自动去重、封面网格/列表切换、阅读状态与合集筛选；阅读器支持连续滚动/左右分页/双页对开、无缝继承 5 套暖纸与暗色主题、EPUB 原位脚注预览与插图缩放、PDF 交互式文本划词与自动切白边、TXT 自动编码检测与智能分章、书内搜索及 IndexedDB 离线秒开。",
-      "新增等高「左书右笔记」双栏精读模式：自动收起侧栏、中缝可拖拽调节比例、右侧大纲默认隐藏可手动唤出（不影响单开笔记）、支持多对多自由切换或新建笔记，并打通「书 → 笔记」标准 Markdown 书摘引用卡与「笔记 → 书」点击回跳自动分屏并闪烁高亮原文。",
-      "新增书内低饱和暖色高亮/下划线/波浪线/想法与书签管理，并内置 Standard Ebooks / Project Gutenberg OPDS 书源，支持接入自建 Calibre-Web/Kavita/Komga 书库、导入 Legado JSON 书源规则及抓取在线技术书入库离线阅读。"
+      "新增 100% 离线 draw.io 工程图（标准 .drawio.svg 格式）：支持独立工程图文档与 Markdown 正文内嵌，阅读态与移动端直接以 0 JS 开销静态 SVG 秒开预览，桌面端一键进入离线 draw.io 全功能编辑器（自动裁剪剔除无关云盘集成，完全断网可用）。",
+      "新增 XMind 兼容思维导图（simple-mind-map 引擎）：支持独立导图文档与 Markdown 正文内嵌静态 SVG 预览，原生 Tab 子节点 / Enter 同级节点键盘流（与全局双击 Tab 速记零冲突）、6 种导图结构切换、暖纸/暗色配色深度协调，以及标准 .xmind / .svg / .png 导入导出。",
+      "左栏「新建」菜单、正文「/」斜杠搜索菜单、空行/右键文档菜单与插入图表工具栏全面接入「思维导图 (XMind)」与「draw.io 工程图」，同步支持目录树/列表卡片专属图标、内部资源隐藏回收及 Rust 桌面侧车摘要识别。"
     ],
     "ja": [
-      "左端 44px アクティビティレールに「本棚（Bookshelf）」を追加し、ノート・本棚ホーム・読書タブを統一トップタブバーで切り替えられるようにしました。",
-      "EPUB / PDF / TXT ネイティブリーダー（スクロール/ページ送り/見開き、EPUB 脚注・画像拡大、PDF テキスト選択・余白自動カット、TXT 文字コード自動判定・章分割、オフラインキャッシュ）を追加しました。",
-      "左に本・右にノートの等高スプリット読書モードと、双方向ジャンプできる edgeever-book:// 引用カードを追加しました。",
-      "ハイライト・下線・メモ・しおりに加え、OPDS（Standard Ebooks / Project Gutenberg / 自前 Calibre-Web 等）、Legado JSON 書源、オンライン技術書の取り込みに対応しました。"
+      "100% オフラインの draw.io 図表（標準 .drawio.svg）を独立ノートおよび Markdown 埋め込み静的 SVG プレビューとして追加しました。",
+      "simple-mind-map による XMind 互換マインドマップ（Tab/Enter キーボード操作、6 種の構造、.xmind/.svg/.png 入出力、静的 SVG プレビュー）を独立ノート・Markdown 埋め込みの両方で追加しました。",
+      "新規作成メニュー、/ スラッシュメニュー、ドキュメント内メニューに draw.io とマインドマップを追加しました。"
     ]
   },
   "appStoreChanges": {
     "en-US": [
-      "Added the complete Bookshelf reading module: EPUB/PDF/TXT readers, highlights, OPDS & Legado book sources, unified top tabs, and Left-Book / Right-Note split reading with bidirectional citations."
+      "Added offline draw.io engineering diagrams (.drawio.svg) and XMind-compatible mind maps (simple-mind-map) as standalone documents and Markdown inline static SVG blocks."
     ],
     "zh-CN": [
-      "新增完整「书架」阅读模块：EPUB/PDF/TXT 纯阅读器、划线批注、OPDS/Legado 书源、统一顶栏标签及等高「左书右笔记」双向引用分屏。"
+      "新增 100% 离线 draw.io 工程图（.drawio.svg）与 XMind 兼容思维导图（支持独立文档、Markdown 静态 SVG 内嵌与 .xmind 互通）。"
     ],
     "ja": [
-      "本棚モジュール（EPUB/PDF/TXT リーダー、ハイライト、OPDS・Legado 書源、左右分割読書と双方向引用リンク）を追加しました。"
+      "オフライン draw.io 図表と XMind 互換マインドマップ（独立ノート・Markdown 埋め込み対応）を追加しました。"
     ]
   }
 }

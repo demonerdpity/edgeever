@@ -3,20 +3,32 @@ import {
   createExcerpt,
   docToMarkdown,
   docToText,
+  DRAWIO_SVG_FILENAME,
   EMBEDDED_CANVAS_PREVIEW_FILENAME,
   EMBEDDED_CANVAS_SCENE_FILENAME,
+  EMBEDDED_DRAWIO_SVG_FILENAME,
+  EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+  EMBEDDED_MINDMAP_SCENE_FILENAME,
   getTablePageField,
+  hasDrawioDocumentMarker,
+  hasMindMapDocumentMarker,
   hasPosterDocumentMarker,
   hasWhiteboardDocumentMarker,
   isMemoEditBindingValid,
   isSuspiciousMemoOverwrite,
+  listDrawioResourceIds,
   listEmbeddedCanvasResourceIds,
+  listMindMapResourceIds,
   listTableAttachmentResourceIds,
   listWhiteboardResourceIds,
   markdownToDoc,
   MemoCreateSchema,
   mergeTableHistory,
+  MINDMAP_PREVIEW_FILENAME,
+  MINDMAP_SCENE_FILENAME,
   normalizeTags,
+  parseDrawioDocument,
+  parseMindMapDocument,
   parsePosterDocument,
   parseTableDocument,
   parseWhiteboardDocument,
@@ -26,9 +38,11 @@ import {
   validateTableCalculationWrite,
   WHITEBOARD_PREVIEW_FILENAME,
   WHITEBOARD_SCENE_FILENAME,
+  type DrawioDocument,
   type MemoDetail,
   type MemoEditSession,
   type MemoUpdateInput,
+  type MindMapDocument,
   type TableDocument,
   type TableRecord,
   type TableRowReceipt,
@@ -305,18 +319,20 @@ const collectReleasedSnapshotResources = async (
   db: DatabaseAdapter,
   memoId: string,
   currentUpdatedAt: string,
-  filenames: readonly [string, string],
+  filenames: readonly string[],
   currentIdsList: readonly string[],
   nextIdsList: readonly string[],
   keepsCurrentRevision: boolean,
   extractRevisionIds: (revision: { content_json: string; content_markdown: string }) => readonly string[],
 ): Promise<ReleasedTableResource[]> => {
+  if (!filenames.length) return [];
+  const placeholders = filenames.map(() => "?").join(", ");
   const [{ results: candidates }, { results: revisions }] = await Promise.all([
     db.prepare(
       `SELECT id, object_key, storage_config_id, created_at
        FROM resources
-       WHERE memo_id = ? AND is_deleted = 0 AND filename IN (?, ?)`,
-    ).bind(memoId, filenames[0], filenames[1])
+       WHERE memo_id = ? AND is_deleted = 0 AND filename IN (${placeholders})`,
+    ).bind(memoId, ...filenames)
       .all<ReleasedTableResource & { object_key: string; storage_config_id: string; created_at: string }>(),
     db.prepare(
       `SELECT content_json, content_markdown
@@ -368,6 +384,44 @@ const collectReleasedWhiteboardResources = (
     (revision) => listWhiteboardResourceIds(parseWhiteboardDocument(revision.content_markdown)),
   );
 
+const collectReleasedDrawioResources = (
+  db: DatabaseAdapter,
+  memoId: string,
+  currentUpdatedAt: string,
+  currentDrawio: DrawioDocument | null,
+  nextDrawio: DrawioDocument,
+  keepsCurrentRevision: boolean,
+) =>
+  collectReleasedSnapshotResources(
+    db,
+    memoId,
+    currentUpdatedAt,
+    [DRAWIO_SVG_FILENAME],
+    listDrawioResourceIds(currentDrawio),
+    listDrawioResourceIds(nextDrawio),
+    keepsCurrentRevision,
+    (revision) => listDrawioResourceIds(revision.content_markdown),
+  );
+
+const collectReleasedMindMapResources = (
+  db: DatabaseAdapter,
+  memoId: string,
+  currentUpdatedAt: string,
+  currentMindMap: MindMapDocument | null,
+  nextMindMap: MindMapDocument,
+  keepsCurrentRevision: boolean,
+) =>
+  collectReleasedSnapshotResources(
+    db,
+    memoId,
+    currentUpdatedAt,
+    [MINDMAP_SCENE_FILENAME, MINDMAP_PREVIEW_FILENAME],
+    listMindMapResourceIds(currentMindMap),
+    listMindMapResourceIds(nextMindMap),
+    keepsCurrentRevision,
+    (revision) => listMindMapResourceIds(revision.content_markdown),
+  );
+
 const collectReleasedEmbeddedCanvasResources = (
   db: DatabaseAdapter,
   memoId: string,
@@ -380,7 +434,13 @@ const collectReleasedEmbeddedCanvasResources = (
     db,
     memoId,
     currentUpdatedAt,
-    [EMBEDDED_CANVAS_SCENE_FILENAME, EMBEDDED_CANVAS_PREVIEW_FILENAME],
+    [
+      EMBEDDED_CANVAS_SCENE_FILENAME,
+      EMBEDDED_CANVAS_PREVIEW_FILENAME,
+      EMBEDDED_DRAWIO_SVG_FILENAME,
+      EMBEDDED_MINDMAP_SCENE_FILENAME,
+      EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+    ],
     currentIds,
     nextIds,
     keepsCurrentRevision,
@@ -570,6 +630,18 @@ export const updateMemoRecord = retryAtTableCutover(async (
   if (hasWhiteboardDocumentMarker(contentMarkdown) && !parseWhiteboardDocument(contentMarkdown)) {
     return { error: "invalid_whiteboard", message: "Invalid whiteboard source.", status: 400 };
   }
+  if (hasDrawioDocumentMarker(current.content_markdown) && !parseDrawioDocument(contentMarkdown)) {
+    return { error: "drawio_update_required", message: "draw.io diagram source must be edited on a supported client.", status: 409 };
+  }
+  if (hasDrawioDocumentMarker(contentMarkdown) && !parseDrawioDocument(contentMarkdown)) {
+    return { error: "invalid_drawio", message: "Invalid draw.io diagram source.", status: 400 };
+  }
+  if (hasMindMapDocumentMarker(current.content_markdown) && !parseMindMapDocument(contentMarkdown)) {
+    return { error: "mindmap_update_required", message: "Mind map source must be edited on a supported client.", status: 409 };
+  }
+  if (hasMindMapDocumentMarker(contentMarkdown) && !parseMindMapDocument(contentMarkdown)) {
+    return { error: "invalid_mindmap", message: "Invalid mind map source.", status: 400 };
+  }
   const currentTable = parseTableDocument(current.content_markdown);
   const nextTable = parseTableDocument(contentMarkdown);
   if (hasDocumentUpdate && nextTable && !commit?.restoreRevision) {
@@ -637,6 +709,10 @@ export const updateMemoRecord = retryAtTableCutover(async (
   const activeTable = hasDocumentUpdate && nextTable ? await readActiveTableStorage(db, workspaceId, id) : null;
   const currentWhiteboard = parseWhiteboardDocument(current.content_markdown);
   const nextWhiteboard = parseWhiteboardDocument(contentMarkdown);
+  const currentDrawio = parseDrawioDocument(current.content_markdown);
+  const nextDrawio = parseDrawioDocument(contentMarkdown);
+  const currentMindMap = parseMindMapDocument(current.content_markdown);
+  const nextMindMap = parseMindMapDocument(contentMarkdown);
   const contentHash = hasDocumentUpdate ? await sha256(contentMarkdown + JSON.stringify(contentJson)) : current.content_hash;
   const unchanged =
     notebookId === current.notebook_id
@@ -684,10 +760,11 @@ export const updateMemoRecord = retryAtTableCutover(async (
     ).bind(id, ...removedAttachmentIds).all<ReleasedTableResource & { object_key: string; storage_config_id: string }>()
     : { results: [] };
   const currentDoc = parseDoc(current.content_json);
-  const nextEmbeddedCanvasIds = hasDocumentUpdate && !nextTable && !nextWhiteboard
+  const isRichNoteUpdate = hasDocumentUpdate && !nextTable && !nextWhiteboard && !nextDrawio && !nextMindMap;
+  const nextEmbeddedCanvasIds = isRichNoteUpdate
     ? listEmbeddedCanvasResourceIds(contentJson)
     : [];
-  const currentEmbeddedCanvasIds = hasDocumentUpdate && !nextTable && !nextWhiteboard
+  const currentEmbeddedCanvasIds = isRichNoteUpdate
     ? listEmbeddedCanvasResourceIds(currentDoc)
     : [];
   const releasedWhiteboardRows = hasDocumentUpdate && nextWhiteboard
@@ -700,7 +777,27 @@ export const updateMemoRecord = retryAtTableCutover(async (
       revisionStatements.length > 0,
     )
     : [];
-  const releasedEmbeddedCanvasRows = hasDocumentUpdate && !nextTable && !nextWhiteboard
+  const releasedDrawioRows = hasDocumentUpdate && nextDrawio
+    ? await collectReleasedDrawioResources(
+      db,
+      id,
+      current.updated_at,
+      currentDrawio,
+      nextDrawio,
+      revisionStatements.length > 0,
+    )
+    : [];
+  const releasedMindMapRows = hasDocumentUpdate && nextMindMap
+    ? await collectReleasedMindMapResources(
+      db,
+      id,
+      current.updated_at,
+      currentMindMap,
+      nextMindMap,
+      revisionStatements.length > 0,
+    )
+    : [];
+  const releasedEmbeddedCanvasRows = isRichNoteUpdate
     && (nextEmbeddedCanvasIds.length > 0 || currentEmbeddedCanvasIds.length > 0)
     ? await collectReleasedEmbeddedCanvasResources(
       db,
@@ -718,6 +815,8 @@ export const updateMemoRecord = retryAtTableCutover(async (
       storageConfigId: row.storage_config_id,
     })),
     ...releasedWhiteboardRows,
+    ...releasedDrawioRows,
+    ...releasedMindMapRows,
     ...releasedEmbeddedCanvasRows,
   ];
   const releaseResourceStatements = releasedResourceRows.map((resource) => db.prepare(

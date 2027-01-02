@@ -349,6 +349,8 @@ const RichEditorPane = ({
     editorCanvasInteractionVersionRef,
     openNoteLinkPickerRef,
     insertEmbeddedWhiteboardRef: extensions.insertEmbeddedWhiteboardRef,
+    insertEmbeddedDrawioRef: extensions.insertEmbeddedDrawioRef,
+    insertEmbeddedMindMapRef: extensions.insertEmbeddedMindMapRef,
     validateSuggestedNoteTargetRef: extensions.validateSuggestedNoteTargetRef,
     loadTargetMemoHeadingsRef: extensions.loadTargetMemoHeadingsRef,
     onBookmarkUrlPastedRef,
@@ -929,6 +931,8 @@ const RichEditorPane = ({
           onPickNoteLink={linkInteractions.openNoteLinkPicker}
           onPickMathFormula={() => linkDialogs.openMathFormula()}
           onInsertEmbeddedWhiteboard={() => extensions.insertEmbeddedWhiteboardRef.current()}
+          onInsertEmbeddedDrawio={() => extensions.insertEmbeddedDrawioRef.current()}
+          onInsertEmbeddedMindMap={() => extensions.insertEmbeddedMindMapRef.current()}
           onConvertPastedUrlToBookmarkCard={linkInteractions.convertPastedUrlToBookmarkCard}
           onAdoptCloudAndReload={persistence.handleAdoptCloudAndReload}
           onCopyLocalDraft={persistence.handleCopyLocalDraft}
@@ -994,6 +998,8 @@ const RichEditorPane = ({
           onPickNoteLink={linkInteractions.openNoteLinkPicker}
           onPickMathFormula={() => linkDialogs.openMathFormula()}
           onInsertEmbeddedWhiteboard={() => extensions.insertEmbeddedWhiteboardRef.current()}
+          onInsertEmbeddedDrawio={() => extensions.insertEmbeddedDrawioRef.current()}
+          onInsertEmbeddedMindMap={() => extensions.insertEmbeddedMindMapRef.current()}
           onToggleMarkdownMode={prefs.readOnly ? undefined : () => shortcuts.selectEditorView(useMarkdownSourceEditor ? "rich" : "markdown")}
           pluginTaskActions={extensions.pluginTaskActions}
           onSyncMarkdownAiMenu={selectionAi.syncMarkdownAiMenu}

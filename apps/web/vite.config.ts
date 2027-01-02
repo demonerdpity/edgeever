@@ -208,7 +208,7 @@ export default defineConfig({
       ? false
       : {
           resolveDependencies: (_filename, dependencies) => dependencies.filter((dependency) =>
-            !/(?:vendor-code-highlight|vendor-(?:mermaid|d2|D3|tiptap|prosemirror|floating|codemirror|x6|infographic|excalidraw|zod|streamdown)|vendor~(?:wasm|emacs-lisp)-|vendor-radix(?!-slot)|ui-primitives|ui-button-tooltip|i18n-(?:en-US|ja|pl|ru|zh-TW|es|de|fr)-)/.test(dependency),
+            !/(?:vendor-code-highlight|vendor-(?:mermaid|d2|D3|tiptap|prosemirror|floating|codemirror|x6|infographic|excalidraw|simple-mind-map|zod|streamdown)|vendor~(?:wasm|emacs-lisp)-|vendor-radix(?!-slot)|ui-primitives|ui-button-tooltip|i18n-(?:en-US|ja|pl|ru|zh-TW|es|de|fr)-)/.test(dependency),
           ),
         },
     rolldownOptions: {
@@ -320,6 +320,11 @@ export default defineConfig({
             {
               name: "vendor-excalidraw",
               test: /node_modules[\\/]@excalidraw[\\/](?!excalidraw[\\/]dist[\\/]prod[\\/]locales[\\/])/,
+              priority: 39,
+            },
+            {
+              name: "vendor-simple-mind-map",
+              test: /node_modules[\\/]simple-mind-map[\\/]/,
               priority: 39,
             },
             {

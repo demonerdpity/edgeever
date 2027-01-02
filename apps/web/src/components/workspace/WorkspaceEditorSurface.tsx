@@ -49,7 +49,7 @@ import {
   applySavedMemoToWorkspaceCache,
   invalidateSavedMemoWorkspaceQueries,
 } from "@/lib/workspace-memo-cache";
-import { EditorPane } from "@/lib/workspace-panes";
+import { DrawioEditorPane, EditorPane, MindMapEditorPane } from "@/lib/workspace-panes";
 import type { WorkspaceRefreshMode } from "@/lib/workspace-refresh";
 
 const DiagramEditorPane = lazyWithRetry(() => import("@/components/DiagramEditorPane"));
@@ -149,6 +149,8 @@ export type WorkspaceEditorSurfaceProps = {
   selectedDiagram: boolean;
   selectedPosterNote: boolean;
   selectedWhiteboardNote: boolean;
+  selectedDrawioNote: boolean;
+  selectedMindMapNote: boolean;
   selectedInfographicNote: boolean;
   selectedTableNote: boolean;
   selectedTableView: { memoId: string; viewId: string } | null;
@@ -240,6 +242,8 @@ export const WorkspaceEditorSurface = ({
   selectedDiagram,
   selectedPosterNote,
   selectedWhiteboardNote,
+  selectedDrawioNote,
+  selectedMindMapNote,
   selectedInfographicNote,
   selectedTableNote,
   selectedTableView,
@@ -334,6 +338,8 @@ export const WorkspaceEditorSurface = ({
     && !selectedDiagram
     && !selectedPosterNote
     && !selectedWhiteboardNote
+    && !selectedDrawioNote
+    && !selectedMindMapNote
     && !selectedInfographicNote
     && !selectedTableNote
     ? selectedMemo
@@ -762,6 +768,32 @@ export const WorkspaceEditorSurface = ({
         />
       ) : selectedMemo && selectedWhiteboardNote ? (
         <WhiteboardEditorPane
+          memo={selectedMemo}
+          notebooks={notebooks}
+          repository={repository}
+          readOnly={isReadOnlyStructuredNote}
+          desktopFocusMode={desktopFocusModeActive}
+          onRegisterPendingSave={onRegisterPendingEditorSave}
+          onBackToList={onBackToListClearingSelection}
+          onOpenExecutionCenter={onOpenExecutionCenter}
+          onToggleDesktopFocusMode={toggleDesktopFocusMode}
+          onSaved={handleStructuredMemoSaved}
+        />
+      ) : selectedMemo && selectedDrawioNote ? (
+        <DrawioEditorPane
+          memo={selectedMemo}
+          notebooks={notebooks}
+          repository={repository}
+          readOnly={isReadOnlyStructuredNote}
+          desktopFocusMode={desktopFocusModeActive}
+          onRegisterPendingSave={onRegisterPendingEditorSave}
+          onBackToList={onBackToListClearingSelection}
+          onOpenExecutionCenter={onOpenExecutionCenter}
+          onToggleDesktopFocusMode={toggleDesktopFocusMode}
+          onSaved={handleStructuredMemoSaved}
+        />
+      ) : selectedMemo && selectedMindMapNote ? (
+        <MindMapEditorPane
           memo={selectedMemo}
           notebooks={notebooks}
           repository={repository}

@@ -1,0 +1,362 @@
+import {
+  DEFAULT_DRAWIO_XML,
+  extractDrawioTextsFromXml,
+  extractDrawioXmlFromSvg,
+} from "@edgeever/shared";
+import { AlertCircle, LoaderCircle } from "lucide-react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { useAppearanceTheme } from "@/components/ThemeProvider";
+import { cn } from "@/lib/utils";
+
+export type DrawioExportResult = {
+  svgText: string;
+  xml: string;
+  texts: string[];
+};
+
+export type DrawioEmbedCanvasHandle = {
+  exportXmlSvg: () => Promise<DrawioExportResult>;
+  loadXml: (xml: string) => void;
+  getLatestXml: () => string;
+  isReady: () => boolean;
+};
+
+export type DrawioEmbedCanvasProps = {
+  initialXml?: string | null;
+  className?: string;
+  onReadyChange?: (ready: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
+  onSaveRequested?: () => void;
+};
+
+type DrawioIncomingMessage = {
+  event?: string;
+  xml?: string;
+  data?: string;
+  message?: string;
+};
+
+type PendingExport = {
+  resolve: (value: DrawioExportResult) => void;
+  reject: (reason: Error) => void;
+  timer: number;
+};
+
+const DRAWIO_EXPORT_TIMEOUT_MS = 15_000;
+const DRAWIO_INIT_TIMEOUT_MS = 15_000;
+
+const resolveDrawioLang = (language: string | undefined): string => {
+  const normalized = (language ?? "en").toLowerCase();
+  if (
+    normalized === "zh-tw"
+    || normalized === "zh-hk"
+    || normalized.startsWith("zh-hant")
+  ) {
+    return "zh-tw";
+  }
+  if (normalized.startsWith("zh")) return "zh";
+  if (normalized.startsWith("ja")) return "ja";
+  return "en";
+};
+
+const decodeBase64Utf8 = (base64: string): string => {
+  const binary = window.atob(base64.replace(/\s+/g, ""));
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder("utf-8").decode(bytes);
+};
+
+const decodeSvgDataUrl = (data: string): string => {
+  const trimmed = data.trim();
+  if (trimmed.startsWith("<svg") || trimmed.startsWith("<?xml")) {
+    return trimmed;
+  }
+  const base64Prefix = /^data:image\/svg\+xml;base64,/i;
+  if (base64Prefix.test(trimmed)) {
+    return decodeBase64Utf8(trimmed.replace(base64Prefix, ""));
+  }
+  const utf8Prefix = /^data:image\/svg\+xml(?:;charset=[^,]+)?,/i;
+  if (utf8Prefix.test(trimmed)) {
+    const payload = trimmed.replace(utf8Prefix, "");
+    try {
+      return decodeURIComponent(payload);
+    } catch {
+      return payload;
+    }
+  }
+  return trimmed;
+};
+
+export const DrawioEmbedCanvas = forwardRef<DrawioEmbedCanvasHandle, DrawioEmbedCanvasProps>(
+  ({ initialXml, className, onReadyChange, onDirtyChange, onSaveRequested }, ref) => {
+    const { t, i18n } = useTranslation();
+    const { resolvedTheme } = useAppearanceTheme();
+
+    const iframeRef = useRef<HTMLIFrameElement | null>(null);
+    const readyRef = useRef(false);
+    const latestXmlRef = useRef<string>(initialXml?.trim() || DEFAULT_DRAWIO_XML);
+    const baselineXmlRef = useRef<string>(initialXml?.trim() || DEFAULT_DRAWIO_XML);
+    const pendingExportRef = useRef<PendingExport | null>(null);
+    const onReadyChangeRef = useRef(onReadyChange);
+    onReadyChangeRef.current = onReadyChange;
+    const onDirtyChangeRef = useRef(onDirtyChange);
+    onDirtyChangeRef.current = onDirtyChange;
+    const onSaveRequestedRef = useRef(onSaveRequested);
+    onSaveRequestedRef.current = onSaveRequested;
+
+    const [ready, setReady] = useState(false);
+    const [unavailable, setUnavailable] = useState(false);
+
+    const drawioLang = resolveDrawioLang(i18n.resolvedLanguage ?? i18n.language);
+    const isDark = resolvedTheme === "dark";
+
+    const iframeUrl = useMemo(() => {
+      const base = import.meta.env.BASE_URL || "/";
+      const normalizedBase = base.endsWith("/") ? base : `${base}/`;
+      const url = new URL(`${normalizedBase}drawio/index.html`, window.location.href);
+      url.searchParams.set("embed", "1");
+      url.searchParams.set("proto", "json");
+      url.searchParams.set("spin", "1");
+      url.searchParams.set("ui", "min");
+      url.searchParams.set("offline", "1");
+      url.searchParams.set("noExitBtn", "1");
+      url.searchParams.set("libraries", "1");
+      url.searchParams.set("stealth", "1");
+      url.searchParams.set("sync", "manual");
+      url.searchParams.set("configure", "1");
+      url.searchParams.set("lang", drawioLang);
+      url.searchParams.set("dark", isDark ? "1" : "0");
+      return url.toString();
+    }, [drawioLang, isDark]);
+
+    const postToDrawio = useCallback((payload: Record<string, unknown>) => {
+      const target = iframeRef.current?.contentWindow;
+      if (!target) return false;
+      target.postMessage(JSON.stringify(payload), "*");
+      return true;
+    }, []);
+
+    const clearPendingExport = useCallback((error?: Error) => {
+      const pending = pendingExportRef.current;
+      if (!pending) return;
+      pendingExportRef.current = null;
+      window.clearTimeout(pending.timer);
+      if (error) pending.reject(error);
+    }, []);
+
+    const loadXmlIntoEditor = useCallback(
+      (xml: string, options?: { markBaseline?: boolean }) => {
+        const normalized = xml.trim() || DEFAULT_DRAWIO_XML;
+        latestXmlRef.current = normalized;
+        if (options?.markBaseline) {
+          baselineXmlRef.current = normalized;
+        }
+        if (readyRef.current) {
+          postToDrawio({ action: "load", xml: normalized, autosave: 1 });
+        }
+      },
+      [postToDrawio],
+    );
+
+    useEffect(() => {
+      const nextXml = initialXml?.trim() || DEFAULT_DRAWIO_XML;
+      if (nextXml === baselineXmlRef.current) return;
+      loadXmlIntoEditor(nextXml, { markBaseline: true });
+    }, [initialXml, loadXmlIntoEditor]);
+
+    useEffect(() => {
+      readyRef.current = false;
+      setReady(false);
+      setUnavailable(false);
+      onReadyChangeRef.current?.(false);
+      clearPendingExport(new Error(t("drawio.saveFailed")));
+
+      const initTimer = window.setTimeout(() => {
+        if (!readyRef.current) {
+          setUnavailable(true);
+        }
+      }, DRAWIO_INIT_TIMEOUT_MS);
+
+      const handleMessage = (event: MessageEvent) => {
+        if (event.source !== iframeRef.current?.contentWindow) return;
+        if (typeof event.data !== "string" || !event.data.trim()) return;
+
+        let msg: DrawioIncomingMessage;
+        try {
+          msg = JSON.parse(event.data) as DrawioIncomingMessage;
+        } catch {
+          return;
+        }
+        if (!msg || typeof msg !== "object" || typeof msg.event !== "string") return;
+
+        switch (msg.event) {
+          case "configure": {
+            postToDrawio({
+              action: "configure",
+              config: {
+                defaultFonts: ["Noto Sans SC", "Helvetica", "Arial"],
+              },
+            });
+            break;
+          }
+          case "init": {
+            window.clearTimeout(initTimer);
+            readyRef.current = true;
+            setUnavailable(false);
+            setReady(true);
+            onReadyChangeRef.current?.(true);
+            postToDrawio({
+              action: "load",
+              xml: latestXmlRef.current || DEFAULT_DRAWIO_XML,
+              autosave: 1,
+            });
+            break;
+          }
+          case "autosave": {
+            if (typeof msg.xml === "string" && msg.xml.trim()) {
+              latestXmlRef.current = msg.xml;
+              if (msg.xml !== baselineXmlRef.current) {
+                onDirtyChangeRef.current?.(true);
+              }
+            }
+            break;
+          }
+          case "save": {
+            if (typeof msg.xml === "string" && msg.xml.trim()) {
+              latestXmlRef.current = msg.xml;
+            }
+            onSaveRequestedRef.current?.();
+            break;
+          }
+          case "export": {
+            const pending = pendingExportRef.current;
+            if (!pending) break;
+            pendingExportRef.current = null;
+            window.clearTimeout(pending.timer);
+            if (typeof msg.data !== "string" || !msg.data.trim()) {
+              pending.reject(new Error(t("drawio.saveFailed")));
+              break;
+            }
+            const svgText = decodeSvgDataUrl(msg.data);
+            const extractedXml = extractDrawioXmlFromSvg(svgText);
+            const finalXml = extractedXml ?? latestXmlRef.current;
+            if (extractedXml) {
+              latestXmlRef.current = extractedXml;
+            }
+            baselineXmlRef.current = finalXml;
+            const texts = extractDrawioTextsFromXml(finalXml);
+            pending.resolve({
+              svgText,
+              xml: finalXml,
+              texts,
+            });
+            break;
+          }
+          default:
+            break;
+        }
+      };
+
+      window.addEventListener("message", handleMessage);
+      return () => {
+        window.clearTimeout(initTimer);
+        window.removeEventListener("message", handleMessage);
+        clearPendingExport(new Error(t("drawio.saveFailed")));
+      };
+    }, [clearPendingExport, iframeUrl, postToDrawio, t]);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        exportXmlSvg: () => {
+          if (!readyRef.current || unavailable) {
+            return Promise.reject(new Error(t("drawio.offlineUnavailable")));
+          }
+          clearPendingExport(new Error(t("drawio.saveFailed")));
+          return new Promise<DrawioExportResult>((resolve, reject) => {
+            const timer = window.setTimeout(() => {
+              if (pendingExportRef.current?.timer === timer) {
+                pendingExportRef.current = null;
+              }
+              reject(new Error(t("drawio.saveFailed")));
+            }, DRAWIO_EXPORT_TIMEOUT_MS);
+
+            pendingExportRef.current = { resolve, reject, timer };
+            const sent = postToDrawio({
+              action: "export",
+              format: "xmlsvg",
+              xml: latestXmlRef.current || DEFAULT_DRAWIO_XML,
+              spinKey: "saving",
+            });
+            if (!sent) {
+              clearPendingExport(new Error(t("drawio.offlineUnavailable")));
+            }
+          });
+        },
+        loadXml: (xml: string) => {
+          loadXmlIntoEditor(xml, { markBaseline: false });
+          onDirtyChangeRef.current?.(true);
+        },
+        getLatestXml: () => latestXmlRef.current || DEFAULT_DRAWIO_XML,
+        isReady: () => readyRef.current,
+      }),
+      [clearPendingExport, loadXmlIntoEditor, postToDrawio, t, unavailable],
+    );
+
+    if (unavailable) {
+      return (
+        <div
+          role="alert"
+          className={cn(
+            "flex h-full w-full flex-col items-center justify-center gap-3 bg-[#f7f4ee] px-6 text-center text-sm text-slate-600 dark:bg-[#1c1e21] dark:text-slate-300",
+            className,
+          )}
+        >
+          <AlertCircle className="h-6 w-6 text-amber-600 dark:text-amber-400" />
+          <p className="max-w-md leading-relaxed">{t("drawio.offlineUnavailable")}</p>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={cn(
+          "relative h-full w-full overflow-hidden bg-[#f7f4ee] dark:bg-[#1c1e21]",
+          className,
+        )}
+      >
+        {!ready && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-2 bg-[#f7f4ee]/90 text-sm text-slate-500 dark:bg-[#1c1e21]/90 dark:text-slate-300">
+            <LoaderCircle className="h-4 w-4 animate-spin" />
+            <span>{t("common.loading")}</span>
+          </div>
+        )}
+        <iframe
+          ref={iframeRef}
+          src={iframeUrl}
+          title={t("drawio.title")}
+          className="block h-full w-full border-0"
+          onError={() => {
+            setUnavailable(true);
+            setReady(false);
+            readyRef.current = false;
+            onReadyChangeRef.current?.(false);
+          }}
+        />
+      </div>
+    );
+  },
+);
+
+DrawioEmbedCanvas.displayName = "DrawioEmbedCanvas";

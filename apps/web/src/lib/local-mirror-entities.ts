@@ -1,8 +1,12 @@
 import { summarizeResources } from "@/lib/resource-summary-cache";
 import {
   getNotebookDescendantIds,
+  hasDrawioDocumentMarker,
+  hasMindMapDocumentMarker,
   hasWhiteboardDocumentMarker,
+  isDrawioInternalResourceFilename,
   isEmbeddedCanvasInternalResourceFilename,
+  isMindMapInternalResourceFilename,
   isWhiteboardInternalResourceFilename,
   listEmbeddedCanvasResourceIds,
   markdownToDoc,
@@ -223,11 +227,15 @@ export const listLocalResources = async (scope: string): Promise<{ resources: Re
     rawResources
       .filter((resource) => (
         isWhiteboardInternalResourceFilename(resource.filename)
+        || isDrawioInternalResourceFilename(resource.filename)
+        || isMindMapInternalResourceFilename(resource.filename)
         || isEmbeddedCanvasInternalResourceFilename(resource.filename)
       ))
       .map((resource) => resource.memoId),
   )];
   const whiteboardMemoIds = new Set<string>();
+  const drawioMemoIds = new Set<string>();
+  const mindmapMemoIds = new Set<string>();
   const embeddedCanvasMemoIds = new Set<string>();
   if (candidateMemoIds.length > 0) {
     const memos = await localDb.memos.bulkGet(candidateMemoIds.map((id) => [scope, id]));
@@ -235,15 +243,28 @@ export const listLocalResources = async (scope: string): Promise<{ resources: Re
       if (memo && (memo.whiteboard || hasWhiteboardDocumentMarker(memo.contentMarkdown))) {
         whiteboardMemoIds.add(memo.id);
       }
+      if (memo && (memo.drawio || hasDrawioDocumentMarker(memo.contentMarkdown))) {
+        drawioMemoIds.add(memo.id);
+      }
+      if (memo && (memo.mindmap || hasMindMapDocumentMarker(memo.contentMarkdown))) {
+        mindmapMemoIds.add(memo.id);
+      }
       if (memo && listEmbeddedCanvasResourceIds(memo.contentJson).length > 0) {
         embeddedCanvasMemoIds.add(memo.id);
       }
     }
   }
-  const resources = whiteboardMemoIds.size > 0 || embeddedCanvasMemoIds.size > 0
+  const hasInternalMemo =
+    whiteboardMemoIds.size > 0
+    || drawioMemoIds.size > 0
+    || mindmapMemoIds.size > 0
+    || embeddedCanvasMemoIds.size > 0;
+  const resources = hasInternalMemo
     ? rawResources.filter(
       (resource) =>
         !(isWhiteboardInternalResourceFilename(resource.filename) && whiteboardMemoIds.has(resource.memoId))
+        && !(isDrawioInternalResourceFilename(resource.filename) && drawioMemoIds.has(resource.memoId))
+        && !(isMindMapInternalResourceFilename(resource.filename) && mindmapMemoIds.has(resource.memoId))
         && !(isEmbeddedCanvasInternalResourceFilename(resource.filename) && embeddedCanvasMemoIds.has(resource.memoId)),
     )
     : rawResources;

@@ -174,7 +174,7 @@ export const buildMemoActionGroups = ({
     }] : []),
   ];
 
-  const canCopyToWeChat = !memo.diagramKind && !memo.structuredTable && !memo.infographic && !memo.poster && !memo.whiteboard;
+  const canCopyToWeChat = !memo.diagramKind && !memo.structuredTable && !memo.infographic && !memo.poster && !memo.whiteboard && !memo.drawio && !memo.mindmap;
   const shareExportItems: MemoActionGroup["items"] = [
     ...(canCopyToWeChat ? [{
       id: "copy-wechat",

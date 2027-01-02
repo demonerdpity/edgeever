@@ -6,6 +6,9 @@ import {
   EMBEDDED_CANVAS_NODE_TYPE,
   EMBEDDED_CANVAS_PREVIEW_FILENAME,
   EMBEDDED_CANVAS_SCENE_FILENAME,
+  EMBEDDED_DRAWIO_SVG_FILENAME,
+  EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+  EMBEDDED_MINDMAP_SCENE_FILENAME,
   embeddedCanvasFallbackMarkdown,
   isEmbeddedCanvasInternalResourceFilename,
   listEmbeddedCanvasResourceIds,
@@ -49,8 +52,13 @@ describe("embedded canvas unified schema and helpers", () => {
   });
 
   test("identifies internal snapshot filenames and collects referenced resource IDs", () => {
+    expect(EMBEDDED_CANVAS_KINDS).toContain("drawio");
+    expect(EMBEDDED_CANVAS_KINDS).toContain("mindmap");
     expect(isEmbeddedCanvasInternalResourceFilename(EMBEDDED_CANVAS_SCENE_FILENAME)).toBe(true);
     expect(isEmbeddedCanvasInternalResourceFilename(EMBEDDED_CANVAS_PREVIEW_FILENAME)).toBe(true);
+    expect(isEmbeddedCanvasInternalResourceFilename(EMBEDDED_DRAWIO_SVG_FILENAME)).toBe(true);
+    expect(isEmbeddedCanvasInternalResourceFilename(EMBEDDED_MINDMAP_SCENE_FILENAME)).toBe(true);
+    expect(isEmbeddedCanvasInternalResourceFilename(EMBEDDED_MINDMAP_PREVIEW_FILENAME)).toBe(true);
     expect(isEmbeddedCanvasInternalResourceFilename("diagram.png")).toBe(false);
 
     const doc = {

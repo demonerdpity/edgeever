@@ -7,6 +7,7 @@ import {
   Bookmark,
   Bot,
   Braces,
+  BrainCircuit,
   CalendarClock,
   CalendarDays,
   ChartNoAxesCombined,
@@ -28,6 +29,7 @@ import {
   Pilcrow,
   Quote,
   Search,
+  Shapes,
   Sigma,
   Table,
 } from "lucide-react";
@@ -76,6 +78,8 @@ export type SlashCommandId =
   | "external-link"
   | "bookmark-card"
   | "embedded-whiteboard"
+  | "embedded-drawio"
+  | "embedded-mindmap"
   | (typeof DIAGRAM_TEMPLATES)[number]["id"];
 
 type SlashCommandGroup = "suggested" | "basic" | "insert";
@@ -97,6 +101,8 @@ export type SlashCommandActions = {
   openNoteLinkPicker: () => void;
   openMathFormula: (kind: "inline" | "block", range?: { from: number; to: number }) => void;
   insertEmbeddedWhiteboard: () => void;
+  insertEmbeddedDrawio: () => void;
+  insertEmbeddedMindMap: () => void;
 };
 
 export type SlashCommandItem = {
@@ -157,6 +163,8 @@ export const createSlashCommandItems = (labels: SlashCommandLabels): SlashComman
   { id: "external-link", command: "link", group: "insert", icon: Link, label: labels.items["external-link"], keywords: ["url", "web", "链接", "网址"] },
   { id: "bookmark-card", command: "bookmark", group: "insert", icon: Bookmark, label: labels.items["bookmark-card"], keywords: ["url", "web", "card", "bookmark", "书签", "卡片", "链接卡片"] },
   { id: "embedded-whiteboard", command: "draw", group: "insert", icon: PenTool, label: labels.items["embedded-whiteboard"], keywords: ["whiteboard", "draw", "sketch", "canvas", "excalidraw", "手写", "绘图", "画板", "涂鸦", "草图"] },
+  { id: "embedded-drawio", command: "drawio", group: "insert", icon: Shapes, label: labels.items["embedded-drawio"], keywords: ["drawio", "draw.io", "diagram", "flowchart", "architecture", "uml", "工程图", "流程图", "架构图", "图表"] },
+  { id: "embedded-mindmap", command: "xmind", group: "insert", icon: BrainCircuit, label: labels.items["embedded-mindmap"], keywords: ["mindmap", "xmind", "mind-map", "思维导图", "脑图", "导图"] },
   ...DIAGRAM_TEMPLATES.map((template) => ({
     id: template.id,
     command: DIAGRAM_SLASH_META[template.id].command,
@@ -423,6 +431,14 @@ const runSlashCommand = ({
     case "embedded-whiteboard":
       chain.run();
       window.requestAnimationFrame(actions.insertEmbeddedWhiteboard);
+      break;
+    case "embedded-drawio":
+      chain.run();
+      window.requestAnimationFrame(actions.insertEmbeddedDrawio);
+      break;
+    case "embedded-mindmap":
+      chain.run();
+      window.requestAnimationFrame(actions.insertEmbeddedMindMap);
       break;
     case "mermaid-flowchart":
     case "mermaid-sequence":

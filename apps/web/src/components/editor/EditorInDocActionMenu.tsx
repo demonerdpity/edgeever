@@ -5,6 +5,7 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { useTranslation } from "react-i18next";
 import {
   Bell,
+  BrainCircuit,
   CalendarClock,
   ChartNoAxesCombined,
   Check,
@@ -32,6 +33,7 @@ import {
   RemoveFormatting,
   Scissors,
   Search,
+  Shapes,
   Sigma,
   Sparkles,
   SquareCode,
@@ -60,6 +62,8 @@ export type EditorInDocActionMenuProps = {
   onPickNoteLink?: () => void;
   onPickMathFormula?: () => void;
   onInsertEmbeddedWhiteboard?: () => void;
+  onInsertEmbeddedDrawio?: () => void;
+  onInsertEmbeddedMindMap?: () => void;
   onToggleMarkdownMode?: () => void;
   pluginTaskActions?: EditorToolbarPluginTaskAction[];
 };
@@ -212,6 +216,8 @@ const EditorInDocActionMenuContent = ({
   onPickNoteLink,
   onPickMathFormula,
   onInsertEmbeddedWhiteboard,
+  onInsertEmbeddedDrawio,
+  onInsertEmbeddedMindMap,
   onToggleMarkdownMode,
   pluginTaskActions = [],
 }: EditorInDocActionMenuProps & { anchor: { x: number; y: number } }) => {
@@ -467,6 +473,12 @@ const EditorInDocActionMenuContent = ({
   }
   if (onInsertEmbeddedWhiteboard) {
     insertItems.push({ key: "embedded-whiteboard", icon: PenTool, label: t("editorToolbar.embeddedWhiteboard"), keywords: ["whiteboard", "draw", "白板"], disabled: !editable, onSelect: pick(onInsertEmbeddedWhiteboard) });
+  }
+  if (onInsertEmbeddedDrawio) {
+    insertItems.push({ key: "embedded-drawio", icon: Shapes, label: t("editorToolbar.embeddedDrawio"), keywords: ["drawio", "draw.io", "diagram", "flowchart", "architecture", "工程图", "流程图", "架构图"], disabled: !editable, onSelect: pick(onInsertEmbeddedDrawio) });
+  }
+  if (onInsertEmbeddedMindMap) {
+    insertItems.push({ key: "embedded-mindmap", icon: BrainCircuit, label: t("editorToolbar.embeddedMindmap"), keywords: ["mindmap", "xmind", "脑图", "思维导图"], disabled: !editable, onSelect: pick(onInsertEmbeddedMindMap) });
   }
   if (onPickNoteLink) {
     insertItems.push({ key: "note-link", icon: Link2, label: t("editorToolbar.noteLink"), keywords: ["note-link", "双链", "笔记链接"], disabled: !editable, onSelect: pick(onPickNoteLink) });

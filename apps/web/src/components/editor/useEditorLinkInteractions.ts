@@ -98,6 +98,8 @@ type UseEditorLinkInteractionsParams = {
   editorCanvasInteractionVersionRef: MutableRefObject<number>;
   openNoteLinkPickerRef: MutableRefObject<() => void>;
   insertEmbeddedWhiteboardRef: MutableRefObject<() => void>;
+  insertEmbeddedDrawioRef: MutableRefObject<() => void>;
+  insertEmbeddedMindMapRef: MutableRefObject<() => void>;
   validateSuggestedNoteTargetRef: MutableRefObject<(item: MemoSummary) => Promise<boolean>>;
   loadTargetMemoHeadingsRef: MutableRefObject<LoadTargetMemoHeadings>;
   onBookmarkUrlPastedRef: MutableRefObject<(memoId: string | null, url: string | null) => void>;
@@ -132,6 +134,8 @@ export function useEditorLinkInteractions({
   editorCanvasInteractionVersionRef,
   openNoteLinkPickerRef,
   insertEmbeddedWhiteboardRef,
+  insertEmbeddedDrawioRef,
+  insertEmbeddedMindMapRef,
   validateSuggestedNoteTargetRef,
   loadTargetMemoHeadingsRef,
   onBookmarkUrlPastedRef,
@@ -255,6 +259,8 @@ export function useEditorLinkInteractions({
         || detail.infographic
         || detail.poster
         || detail.whiteboard
+        || detail.drawio
+        || detail.mindmap
         || detail.videoNote
       ) {
         return { ok: true, headings: [] };
@@ -305,7 +311,7 @@ export function useEditorLinkInteractions({
     setNoteLinkQuery("");
   }, [editor, effectiveReadOnly, getNoteLinkInsertBlockedMessage, memoId, memoRef, t, validateTargetForInsert]);
 
-  insertEmbeddedWhiteboardRef.current = () => {
+  const insertEmbeddedCanvas = (kind: "whiteboard" | "drawio" | "mindmap") => {
     if (!isEditorReady(editor) || effectiveReadOnly || useMarkdownSourceEditor || useMobilePlainTextEditor) {
       return;
     }
@@ -314,11 +320,15 @@ export function useEditorLinkInteractions({
       .chain()
       .focus()
       .insertContent([
-        { type: EMBEDDED_CANVAS_NODE_TYPE, attrs: { kind: "whiteboard" } },
+        { type: EMBEDDED_CANVAS_NODE_TYPE, attrs: { kind } },
         { type: "paragraph" },
       ])
       .run();
   };
+
+  insertEmbeddedWhiteboardRef.current = () => insertEmbeddedCanvas("whiteboard");
+  insertEmbeddedDrawioRef.current = () => insertEmbeddedCanvas("drawio");
+  insertEmbeddedMindMapRef.current = () => insertEmbeddedCanvas("mindmap");
 
   const [pastedBookmarkPrompt, setPastedBookmarkPrompt] = useState<{ memoId: string; url: string } | null>(null);
   const pastedBookmarkDismissTimerRef = useRef<number | null>(null);

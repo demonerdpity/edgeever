@@ -227,6 +227,8 @@ export type EditorPaneHeaderProps = {
   onPickNoteLink: () => void;
   onPickMathFormula: () => void;
   onInsertEmbeddedWhiteboard: () => void;
+  onInsertEmbeddedDrawio?: () => void;
+  onInsertEmbeddedMindMap?: () => void;
   onConvertPastedUrlToBookmarkCard: () => void;
   onAdoptCloudAndReload: () => void;
   onCopyLocalDraft: () => void;
@@ -382,6 +384,8 @@ export const EditorPaneHeader = ({
   onPickNoteLink,
   onPickMathFormula,
   onInsertEmbeddedWhiteboard,
+  onInsertEmbeddedDrawio,
+  onInsertEmbeddedMindMap,
   onConvertPastedUrlToBookmarkCard,
   onAdoptCloudAndReload,
   onCopyLocalDraft,
@@ -917,6 +921,8 @@ export const EditorPaneHeader = ({
           onPickNoteLink={onPickNoteLink}
           onPickMathFormula={onPickMathFormula}
           onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
+          onInsertEmbeddedDrawio={onInsertEmbeddedDrawio}
+          onInsertEmbeddedMindMap={onInsertEmbeddedMindMap}
           pluginTaskActions={pluginTaskActions}
           isActiveTab={isActiveTab}
         />

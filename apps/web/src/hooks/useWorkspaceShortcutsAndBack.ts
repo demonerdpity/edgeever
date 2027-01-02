@@ -660,7 +660,7 @@ export function useWorkspaceShortcutsAndBack({
     // Double Tab there would fight the control the user is typing in.
     const isIgnoredTabTarget = (target: EventTarget | null) =>
       target instanceof Element && Boolean(target.closest(
-        "input, textarea, select, [role='menu'], [role='listbox'], [role='dialog'], .edgeever-markdown-source-editor",
+        "input, textarea, select, [role='menu'], [role='listbox'], [role='dialog'], .edgeever-markdown-source-editor, [data-mindmap-canvas], .smm-node-edit-wrap",
       ));
 
     // Code blocks, lists and tables indent or jump on Tab; the caret's block decides.

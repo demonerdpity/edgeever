@@ -1,10 +1,21 @@
 import {
+  DRAWIO_MARKER,
+  DRAWIO_SVG_FILENAME,
   EMBEDDED_CANVAS_NODE_TYPE,
   EMBEDDED_CANVAS_PREVIEW_FILENAME,
   EMBEDDED_CANVAS_SCENE_FILENAME,
+  EMBEDDED_DRAWIO_SVG_FILENAME,
+  EMBEDDED_MINDMAP_PREVIEW_FILENAME,
+  EMBEDDED_MINDMAP_SCENE_FILENAME,
+  MINDMAP_MARKER,
+  MINDMAP_PREVIEW_FILENAME,
+  MINDMAP_SCENE_FILENAME,
   SUPPORTED_IMAGE_MIME_TYPES,
   WHITEBOARD_PREVIEW_FILENAME,
   WHITEBOARD_SCENE_FILENAME,
+  isDrawioInternalResourceFilename,
+  isEmbeddedCanvasInternalResourceFilename,
+  isMindMapInternalResourceFilename,
   isPdfAttachment,
   resolvePlayableMediaMimeType,
   setSvgResourceSecurityHeaders,
@@ -247,8 +258,14 @@ const INTERNAL_WHITEBOARD_RESOURCE_FILTER = `AND NOT (
   instr(COALESCE(mc.content_markdown, ''), '<!-- edgeever-whiteboard-v1:') > 0
   AND COALESCE(r.filename, '') IN (?, ?)
 ) AND NOT (
-  instr(COALESCE(mc.content_json, ''), '"${EMBEDDED_CANVAS_NODE_TYPE}"') > 0
+  instr(COALESCE(mc.content_markdown, ''), '<!-- ${DRAWIO_MARKER}:') > 0
+  AND COALESCE(r.filename, '') = ?
+) AND NOT (
+  instr(COALESCE(mc.content_markdown, ''), '<!-- ${MINDMAP_MARKER}:') > 0
   AND COALESCE(r.filename, '') IN (?, ?)
+) AND NOT (
+  instr(COALESCE(mc.content_json, ''), '"${EMBEDDED_CANVAS_NODE_TYPE}"') > 0
+  AND COALESCE(r.filename, '') IN (?, ?, ?, ?, ?)
 )`;
 
 export const listWorkspaceResources = async (
@@ -266,8 +283,14 @@ export const listWorkspaceResources = async (
   const internalResourceBinds = [
     WHITEBOARD_SCENE_FILENAME,
     WHITEBOARD_PREVIEW_FILENAME,
+    DRAWIO_SVG_FILENAME,
+    MINDMAP_SCENE_FILENAME,
+    MINDMAP_PREVIEW_FILENAME,
     EMBEDDED_CANVAS_SCENE_FILENAME,
     EMBEDDED_CANVAS_PREVIEW_FILENAME,
+    EMBEDDED_DRAWIO_SVG_FILENAME,
+    EMBEDDED_MINDMAP_SCENE_FILENAME,
+    EMBEDDED_MINDMAP_PREVIEW_FILENAME,
   ];
   const [rows, stats] = await Promise.all([
     database.prepare(
@@ -580,7 +603,20 @@ export const setResourceContentHeaders = (
     else if (media) contentType = resource.mime_type && parsed.type === media ? parsed.header : media;
     else contentType = parsed.header;
 
+    // Internal draw.io / mindmap / embedded-canvas SVG previews may be uploaded
+    // as either image or attachment resources; allow inline display for <img>
+    // previews while keeping nosniff + sandboxed SVG CSP via
+    // setSvgResourceSecurityHeaders so direct navigation cannot run scripts.
+    const isInternalSvgPreview =
+      parsed.type === "image/svg+xml"
+      && (
+        isDrawioInternalResourceFilename(resource.filename)
+        || isMindMapInternalResourceFilename(resource.filename)
+        || isEmbeddedCanvasInternalResourceFilename(resource.filename)
+      );
+
     inline = pdf || Boolean(media)
+      || isInternalSvgPreview
       || (resource.kind === "image" && SUPPORTED_IMAGE_MIME_TYPES.has(parsed.type));
   }
 

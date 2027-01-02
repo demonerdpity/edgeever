@@ -11,6 +11,7 @@ import {
   List,
   ListTodo,
   Bell,
+  BrainCircuit,
   CalendarClock,
   Puzzle,
   Sparkles,
@@ -34,6 +35,7 @@ import {
   Palette,
   PanelTopClose,
   PenTool,
+  Shapes,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { EditorToolbarColorMenu } from "@/components/EditorToolbarColorMenu";
@@ -54,6 +56,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
@@ -201,6 +204,8 @@ export const EditorToolbar = ({
   onPickNoteLink,
   onPickMathFormula,
   onInsertEmbeddedWhiteboard,
+  onInsertEmbeddedDrawio,
+  onInsertEmbeddedMindMap,
   pluginTaskActions = [],
   externalLinkActive = false,
   onCollapseToolbar,
@@ -223,6 +228,8 @@ export const EditorToolbar = ({
   onPickNoteLink?: () => void;
   onPickMathFormula?: () => void;
   onInsertEmbeddedWhiteboard?: () => void;
+  onInsertEmbeddedDrawio?: () => void;
+  onInsertEmbeddedMindMap?: () => void;
   pluginTaskActions?: EditorToolbarPluginTaskAction[];
   externalLinkActive?: boolean;
   onCollapseToolbar?: () => void;
@@ -699,6 +706,29 @@ export const EditorToolbar = ({
             </Tooltip>
             <DropdownMenuContent align="start" className="w-56 border border-slate-200 bg-card py-1 shadow-md">
               <DropdownMenuLabel className="text-xs text-slate-500">{t("editorToolbar.diagramMenu")}</DropdownMenuLabel>
+              {(onInsertEmbeddedDrawio || onInsertEmbeddedMindMap) && (
+                <>
+                  {onInsertEmbeddedDrawio && (
+                    <DropdownMenuItem
+                      className="gap-2 text-xs leading-5"
+                      onSelect={onInsertEmbeddedDrawio}
+                    >
+                      <Shapes className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t("editorToolbar.embeddedDrawio")}</span>
+                    </DropdownMenuItem>
+                  )}
+                  {onInsertEmbeddedMindMap && (
+                    <DropdownMenuItem
+                      className="gap-2 text-xs leading-5"
+                      onSelect={onInsertEmbeddedMindMap}
+                    >
+                      <BrainCircuit className="h-3.5 w-3.5 shrink-0" />
+                      <span>{t("editorToolbar.embeddedMindmap")}</span>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuSeparator />
+                </>
+              )}
               {DIAGRAM_TEMPLATES.map((template) => (
                 <DropdownMenuItem
                   key={template.id}

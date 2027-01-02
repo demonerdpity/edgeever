@@ -57,6 +57,14 @@ pub(crate) fn note_list_metadata(markdown: &str) -> Value {
         "whiteboard".to_owned(),
         json!(markdown.contains("<!-- edgeever-whiteboard-v1:")),
     );
+    metadata.insert(
+        "drawio".to_owned(),
+        json!(markdown.contains("<!-- edgeever-drawio-v1:")),
+    );
+    metadata.insert(
+        "mindmap".to_owned(),
+        json!(markdown.contains("<!-- edgeever-mindmap-v1:")),
+    );
     match table_preview(markdown) {
         Some(preview) => {
             metadata.insert("structuredTable".to_owned(), json!(true));
@@ -610,6 +618,8 @@ mod tests {
             );
             assert!(metadata.get("diagramPreview").is_none(), "{markdown}");
             assert_eq!(metadata["infographic"], false, "{markdown}");
+            assert_eq!(metadata["drawio"], false, "{markdown}");
+            assert_eq!(metadata["mindmap"], false, "{markdown}");
             assert_eq!(metadata["structuredTable"], false, "{markdown}");
             assert!(metadata.get("tablePreview").is_none(), "{markdown}");
         }
@@ -704,6 +714,21 @@ mod tests {
                 version <= 4
             );
         }
+    }
+
+    #[test]
+    fn drawio_and_mindmap_markers_are_recognized() {
+        let drawio_payload = encode_json(r#"{"schemaVersion":1,"engine":"drawio"}"#);
+        let drawio_meta = note_list_metadata(&wrap("edgeever-drawio-v1", &drawio_payload));
+        assert_eq!(drawio_meta["drawio"], true);
+        assert_eq!(drawio_meta["mindmap"], false);
+        assert_eq!(drawio_meta["whiteboard"], false);
+
+        let mindmap_payload = encode_json(r#"{"schemaVersion":1,"engine":"simple-mind-map"}"#);
+        let mindmap_meta = note_list_metadata(&wrap("edgeever-mindmap-v1", &mindmap_payload));
+        assert_eq!(mindmap_meta["mindmap"], true);
+        assert_eq!(mindmap_meta["drawio"], false);
+        assert_eq!(mindmap_meta["whiteboard"], false);
     }
 
     fn encode_json(json: &str) -> String {

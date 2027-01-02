@@ -123,6 +123,8 @@ type EditorPaneCanvasProps = {
   onPickNoteLink?: () => void;
   onPickMathFormula?: () => void;
   onInsertEmbeddedWhiteboard?: () => void;
+  onInsertEmbeddedDrawio?: () => void;
+  onInsertEmbeddedMindMap?: () => void;
   onToggleMarkdownMode?: () => void;
   pluginTaskActions?: EditorToolbarPluginTaskAction[];
   onSyncMarkdownAiMenu: () => void;
@@ -201,6 +203,8 @@ export const EditorPaneCanvas = ({
   onPickNoteLink,
   onPickMathFormula,
   onInsertEmbeddedWhiteboard,
+  onInsertEmbeddedDrawio,
+  onInsertEmbeddedMindMap,
   onToggleMarkdownMode,
   pluginTaskActions = [],
   onSyncMarkdownAiMenu,
@@ -533,6 +537,8 @@ export const EditorPaneCanvas = ({
                   onPickNoteLink={onPickNoteLink}
                   onPickMathFormula={onPickMathFormula}
                   onInsertEmbeddedWhiteboard={onInsertEmbeddedWhiteboard}
+                  onInsertEmbeddedDrawio={onInsertEmbeddedDrawio}
+                  onInsertEmbeddedMindMap={onInsertEmbeddedMindMap}
                   onToggleMarkdownMode={onToggleMarkdownMode}
                   pluginTaskActions={pluginTaskActions}
                 />

@@ -1,21 +1,31 @@
 import { sha256Hex } from "./github-plugin-distribution";
 import {
   applyDiagramOperations, applyTableOperations, diagramSemanticGraph,
-  hasDiagramDocumentMarker, hasTableDocumentMarker, hasPosterDocumentMarker, hasInfographicDocumentMarker, hasWhiteboardDocumentMarker,
+  hasDiagramDocumentMarker, hasTableDocumentMarker, hasPosterDocumentMarker, hasInfographicDocumentMarker, hasWhiteboardDocumentMarker, hasDrawioDocumentMarker, hasMindMapDocumentMarker,
   posterCapabilities, parsePosterDocument, parseInfographicDocument, applyPosterEdits, applyInfographicOperations, serializePosterDocument, serializeInfographicDocument,
   parseDiagramDocument, parseTableDocument, serializeTableDocument, tableFallbackMarkdown, markdownToDoc,
   StructuredNoteError, type MemoDetail,
 } from "@edgeever/shared";
 import type { PluginApiErrorCode, PluginNoteKind, PluginStructuredEditInput } from "@edgeever/plugin-api";
 
-export const pluginNoteKind = (note: { diagramKind?: string | null; structuredTable?: boolean; poster?: boolean; infographic?: boolean; whiteboard?: boolean; videoNote?: boolean; contentMarkdown?: string }): PluginNoteKind => {
+export const pluginNoteKind = (note: { diagramKind?: string | null; structuredTable?: boolean; poster?: boolean; infographic?: boolean; whiteboard?: boolean; drawio?: boolean; mindmap?: boolean; videoNote?: boolean; contentMarkdown?: string }): PluginNoteKind => {
   const markdown = note.contentMarkdown;
-  const marker = markdown?.match(/<!--\s*edgeever-(diagram|table|poster|infographic|whiteboard)-v1\s*:/)?.[1];
+  const marker = markdown?.match(/<!--\s*edgeever-(diagram|table|poster|infographic|whiteboard|drawio|mindmap)-v1\s*:/)?.[1];
   if (note.diagramKind || marker === "diagram" || hasDiagramDocumentMarker(markdown)) return parseDiagramDocument(markdown)?.kind ?? (note.diagramKind as PluginNoteKind | undefined) ?? "mind-map";
   if (note.structuredTable || marker === "table" || hasTableDocumentMarker(markdown)) return "table";
   if (note.poster || marker === "poster" || hasPosterDocumentMarker(markdown)) return "poster";
   if (note.infographic || marker === "infographic" || hasInfographicDocumentMarker(markdown)) return "infographic";
-  if (note.whiteboard || marker === "whiteboard" || hasWhiteboardDocumentMarker(markdown)) return "whiteboard";
+  if (
+    note.whiteboard
+    || note.drawio
+    || note.mindmap
+    || marker === "whiteboard"
+    || marker === "drawio"
+    || marker === "mindmap"
+    || hasWhiteboardDocumentMarker(markdown)
+    || hasDrawioDocumentMarker(markdown)
+    || hasMindMapDocumentMarker(markdown)
+  ) return "whiteboard";
   if (note.videoNote) return "video";
   return "text";
 };

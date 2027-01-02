@@ -90,6 +90,8 @@ export function useEditorExtensionSetup({
       "external-link": "",
       "bookmark-card": "",
       "embedded-whiteboard": "",
+      "embedded-drawio": "",
+      "embedded-mindmap": "",
       "mermaid-flowchart": "",
       "mermaid-sequence": "",
       "mermaid-mindmap": "",
@@ -133,6 +135,8 @@ export function useEditorExtensionSetup({
       "external-link": t("editorToolbar.externalLink"),
       "bookmark-card": t("slashMenu.items.bookmarkCard"),
       "embedded-whiteboard": t("editorToolbar.embeddedWhiteboard"),
+      "embedded-drawio": t("editorToolbar.embeddedDrawio"),
+      "embedded-mindmap": t("editorToolbar.embeddedMindmap"),
       "mermaid-flowchart": t("editorToolbar.diagramFlowchart"),
       "mermaid-sequence": t("editorToolbar.diagramSequence"),
       "mermaid-mindmap": t("editorToolbar.diagramMindmap"),
@@ -141,6 +145,8 @@ export function useEditorExtensionSetup({
   };
 
   const insertEmbeddedWhiteboardRef = useRef<() => void>(() => undefined);
+  const insertEmbeddedDrawioRef = useRef<() => void>(() => undefined);
+  const insertEmbeddedMindMapRef = useRef<() => void>(() => undefined);
   const startVoiceRecordingRef = useRef<() => void>(() => undefined);
   const slashCommandActionsRef = useRef<SlashCommandActions | null>(null);
   if (!slashCommandActionsRef.current) {
@@ -152,6 +158,8 @@ export function useEditorExtensionSetup({
       openNoteLinkPicker: () => openNoteLinkPickerRef.current(),
       openMathFormula: (kind, range) => openMathFormulaRef.current(kind, range),
       insertEmbeddedWhiteboard: () => insertEmbeddedWhiteboardRef.current(),
+      insertEmbeddedDrawio: () => insertEmbeddedDrawioRef.current(),
+      insertEmbeddedMindMap: () => insertEmbeddedMindMapRef.current(),
     };
   }
   const slashCommandExtensionRef = useRef<ReturnType<typeof createSlashCommandExtension> | null>(null);
@@ -277,6 +285,8 @@ export function useEditorExtensionSetup({
     inlineFieldExtension,
     repositoryRef,
     insertEmbeddedWhiteboardRef,
+    insertEmbeddedDrawioRef,
+    insertEmbeddedMindMapRef,
     startVoiceRecordingRef,
     validateSuggestedNoteTargetRef,
     loadTargetMemoHeadingsRef,

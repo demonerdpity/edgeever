@@ -1,6 +1,6 @@
 {
   "name": "@edgeever/desktop",
-  "version": "2.85.9",
+  "version": "2.85.10",
   "desktopName": "EdgeEver",
   "private": true,
   "description": "Native EdgeEver desktop client",

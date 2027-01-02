@@ -446,7 +446,11 @@ export const WorkspaceSidebarAndList = ({
             const openTextNote = queries.selectedMemo?.id === memoId
               && !queries.selectedDiagram
               && !queries.selectedTableNote
-              && !queries.selectedInfographicNote && !queries.selectedPosterNote && !queries.selectedWhiteboardNote;
+              && !queries.selectedInfographicNote
+              && !queries.selectedPosterNote
+              && !queries.selectedWhiteboardNote
+              && !queries.selectedDrawioNote
+              && !queries.selectedMindMapNote;
             if (openTextNote) {
               memoDocumentActionIdRef.current += 1;
               setMemoDocumentActionRequest({

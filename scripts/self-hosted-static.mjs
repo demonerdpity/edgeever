@@ -4,14 +4,23 @@ import { isPublicPagePath, PUBLIC_PAGE_HEADERS } from "../packages/shared/src/pu
 
 const contentTypes = {
   ".css": "text/css; charset=utf-8",
+  ".gif": "image/gif",
   ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".jpeg": "image/jpeg",
+  ".jpg": "image/jpeg",
   ".js": "text/javascript; charset=utf-8",
-  ".mjs": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
   ".png": "image/png",
   ".svg": "image/svg+xml",
+  ".ttf": "font/ttf",
+  ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
   ".webp": "image/webp",
+  ".woff": "font/woff",
   ".woff2": "font/woff2",
+  ".xml": "application/xml; charset=utf-8",
 };
 const immutable = "public, max-age=31536000, immutable";
 const fresh = "no-cache, no-store, must-revalidate";
@@ -56,7 +65,7 @@ export const serveSelfHostedStatic = async (request, webDirectory) => {
   const sendGzip = hasGzip && gzip > 0 && gzip >= (identity ?? 0);
   const hasIdentity = !sendGzip && path && await file.exists();
   if (hasGzip || hasIdentity) {
-    const extension = extname(path);
+    const extension = extname(path).toLowerCase();
     const headers = new Headers({ "Content-Type": contentTypes[extension] ?? "application/octet-stream" });
     if (isPublicPagePath(pathname)) {
       for (const [name, value] of Object.entries(PUBLIC_PAGE_HEADERS)) headers.set(name, value);

@@ -50,6 +50,8 @@ const labels = {
     "external-link": "插入超链接",
     "bookmark-card": "外部链接卡片",
     "embedded-whiteboard": "内嵌手写白板",
+    "embedded-drawio": "插入 draw.io 工程图",
+    "embedded-mindmap": "插入思维导图 (XMind)",
     "mermaid-flowchart": "Mermaid 流程图",
     "mermaid-sequence": "Mermaid 时序图",
     "mermaid-mindmap": "Mermaid 思维导图",
@@ -65,7 +67,7 @@ describe("slash command menu", () => {
     const unfilteredItems = filterSlashCommandItems(items, "");
     const heading6Index = unfilteredItems.findIndex((item) => item.id === "heading-6");
 
-    expect(unfilteredItems).toHaveLength(31);
+    expect(unfilteredItems).toHaveLength(33);
     expect(unfilteredItems.slice(heading6Index + 1, heading6Index + 4).map((item) => item.id)).toEqual([
       "current-date",
       "current-time",
@@ -93,7 +95,7 @@ describe("slash command menu", () => {
     expect(await search("daimakuai")).toEqual(["code-block"]);
     expect(await search("bg")).toEqual(["table"]);
     // "dm" is a literal match inside "mindmap", so it no longer falls back to 代码块.
-    expect(await search("DM")).toEqual(["mermaid-mindmap"]);
+    expect(await search("DM")).toEqual(["embedded-mindmap", "mermaid-mindmap"]);
     expect(await search("db")).toEqual(["task-list"]);
     expect(await search("bt2")).toEqual(["heading-2"]);
     expect(await search("zzz")).toEqual([]);
@@ -136,6 +138,8 @@ describe("slash command menu", () => {
       "link",
       "bookmark",
       "draw",
+      "drawio",
+      "xmind",
       "mermaid",
       "sequence",
       "mindmap",
@@ -152,7 +156,10 @@ describe("slash command menu", () => {
     expect(filterSlashCommandItems(items, "卡片").map((item) => item.id)).toEqual(["note-link", "bookmark-card"]);
     expect(filterSlashCommandItems(items, "card").map((item) => item.id)).toEqual(["note-link", "bookmark-card"]);
     expect(filterSlashCommandItems(items, "手写").map((item) => item.id)).toEqual(["embedded-whiteboard"]);
-    expect(filterSlashCommandItems(items, "draw").map((item) => item.id)).toEqual(["embedded-whiteboard"]);
+    expect(filterSlashCommandItems(items, "draw").map((item) => item.id)).toEqual(["embedded-whiteboard", "embedded-drawio"]);
+    expect(filterSlashCommandItems(items, "drawio").map((item) => item.id)).toEqual(["embedded-drawio"]);
+    expect(filterSlashCommandItems(items, "xmind").map((item) => item.id)).toEqual(["embedded-mindmap"]);
+    expect(filterSlashCommandItems(items, "思维导图").map((item) => item.id)).toEqual(["embedded-mindmap", "mermaid-mindmap"]);
     expect(filterSlashCommandItems(items, "书签").map((item) => item.id)).toEqual(["bookmark-card"]);
     expect(filterSlashCommandItems(items, "bookmark").map((item) => item.id)).toEqual(["bookmark-card"]);
     expect(filterSlashCommandItems(items, "录音").map((item) => item.id)).toEqual(["voice-recording"]);
@@ -492,7 +499,7 @@ describe("slash command menu", () => {
         await act(async () => root.render(createElement(EditorContent, { editor })));
         editor.view.coordsAtPos = () => ({ top: 10, bottom: 28, left: 20, right: 20 });
         await typeText("/");
-        expect(menuItems()).toHaveLength(31);
+        expect(menuItems()).toHaveLength(33);
 
         // Hold back search results, as on a slow connection.
         updateSpy = spyOn(ReactRenderer.prototype, "updateProps").mockImplementation(function (props) {

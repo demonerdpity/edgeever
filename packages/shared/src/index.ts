@@ -89,6 +89,8 @@ export * from "./front-matter";
 
 export * from "./poster";
 export * from "./whiteboard";
+export * from "./drawio";
+export * from "./mindmap";
 export * from "./embedded-canvas";
 
 export * from "./poster-fonts";

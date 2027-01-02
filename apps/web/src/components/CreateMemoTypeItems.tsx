@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
 import {
+  BrainCircuit,
   Component,
   FileText,
   GitFork,
@@ -7,6 +8,7 @@ import {
   LayoutTemplate,
   PenTool,
   PieChart,
+  Shapes,
   Table2,
   Upload,
   Workflow,
@@ -73,6 +75,14 @@ const CreateMemoTypeMenuItems = ({
 
       <Group>
         <Label className={GROUP_LABEL_CLASS}>{t("diagram.createGroups.diagramsAndWhiteboard")}</Label>
+        <Item className={MENU_ITEM_CLASS} onSelect={() => onCreateMemo("mindmap")}>
+          <BrainCircuit className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{t("diagram.createTypes.mindmap")}</span>
+        </Item>
+        <Item className={MENU_ITEM_CLASS} onSelect={() => onCreateMemo("drawio")}>
+          <Shapes className="h-4 w-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate">{t("diagram.createTypes.drawio")}</span>
+        </Item>
         <Item className={MENU_ITEM_CLASS} onSelect={() => onCreateMemo("mind-map")}>
           <GitFork className="h-4 w-4 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{t("diagram.mindMap")}</span>

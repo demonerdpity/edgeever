@@ -4,21 +4,29 @@ import type { i18n as I18nInstance, TFunction } from "i18next";
 import {
   createDefaultDiagramDocument,
   createDefaultInfographicDocument,
+  createEmptyDrawioDocument,
+  createEmptyMindMapDocument,
   createStarterTableDocument,
   createWhiteboardDocument,
   diagramFallbackMarkdown,
+  drawioFallbackMarkdown,
   getBrowserTimeZone,
   getNotebookDescendantIds,
+  hasDrawioDocumentMarker,
+  hasMindMapDocumentMarker,
   hasPosterDocumentMarker,
   infographicFallbackMarkdown,
   markdownToDoc,
+  mindMapFallbackMarkdown,
   parseDiagramDocument,
   parseInfographicDocument,
   parseTableDocument,
   parseWhiteboardDocument,
   posterFallbackMarkdown,
   serializeDiagramDocument,
+  serializeDrawioDocument,
   serializeInfographicDocument,
+  serializeMindMapDocument,
   serializePosterDocument,
   serializeTableDocument,
   serializeWhiteboardDocument,
@@ -236,6 +244,8 @@ export function useWorkspaceMutations({
     || parseTableDocument(contentMarkdown)
     || parseInfographicDocument(contentMarkdown)
     || parseWhiteboardDocument(contentMarkdown)
+    || hasDrawioDocumentMarker(contentMarkdown)
+    || hasMindMapDocumentMarker(contentMarkdown)
     || hasPosterDocumentMarker(contentMarkdown),
   );
 
@@ -640,6 +650,28 @@ export function useWorkspaceMutations({
         title: t("whiteboard.name"),
         contentJson: markdownToDoc(whiteboardFallbackMarkdown(whiteboard)),
         contentMarkdown: serializeWhiteboardDocument(whiteboard),
+        tags: [],
+      });
+      return;
+    }
+    if (kind === "drawio") {
+      const drawio = createEmptyDrawioDocument();
+      createMemoMutation.mutate({
+        notebookId: resolvedNotebookId,
+        title: t("drawio.title"),
+        contentJson: markdownToDoc(drawioFallbackMarkdown(drawio)),
+        contentMarkdown: serializeDrawioDocument(drawio),
+        tags: [],
+      });
+      return;
+    }
+    if (kind === "mindmap") {
+      const mindmap = createEmptyMindMapDocument();
+      createMemoMutation.mutate({
+        notebookId: resolvedNotebookId,
+        title: t("mindmap.title"),
+        contentJson: markdownToDoc(mindMapFallbackMarkdown(mindmap)),
+        contentMarkdown: serializeMindMapDocument(mindmap),
         tags: [],
       });
       return;
